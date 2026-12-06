@@ -22,6 +22,7 @@ transfers go on from where they stopped wherever the target allows it.
 
 - [Overview](#overview)
 - [Features](#features)
+- [Comparison](#comparison)
 - [Security Audit](#security-audit)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
@@ -127,6 +128,36 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
   Ctrl+S (or the `⇅` button) keeps it and its pane in the same directory, whichever of
   the two moves.
 - **Languages**: English and Simplified Chinese, following the system locale.
+
+## Comparison
+
+rse beside the programs closest to it, each as its documentation describes the version
+named (checked on 2026-12-05). "FUSE" means the program reaches the server only through a
+file system mounted with FUSE (sshfs, curlftpfs and the like), which you set up yourself.
+
+| | rse | [lftp](https://lftp.yar.ru/) 4.9.3 | [mc](https://midnight-commander.org) 4.8.33 | [vifm](https://vifm.info) 0.14.5 | [termscp](https://github.com/veeso/termscp) 1.2.3 | [yazi](https://github.com/sxyazi/yazi) 26.9.1 | [far2l](https://github.com/elfmz/far2l) 2.9.1 |
+|---|---|---|---|---|---|---|---|
+| Interface | TUI | command line | TUI | TUI | TUI | TUI | TUI |
+| Two panes | yes | no | yes | yes | yes | no (tabs) | yes |
+| SFTP | yes | yes | yes | FUSE | yes | yes | yes |
+| FTP | yes | yes | yes | FUSE | yes | no | yes |
+| SMB | yes | no | no | FUSE | yes | no | yes |
+| WebDAV | yes | HTTP only | no | FUSE | yes | no | yes |
+| S3 and cloud storage | every rclone backend (S3, Google Drive, OneDrive, …) | no | S3, through a script | FUSE | S3, Google Cloud Storage | no | S3 |
+| SFTP through OpenSSH and `~/.ssh/config` | yes | yes | `sh://` only | through sshfs | own SSH library, reads a config file | no | through libssh |
+| Transfers in the background while you browse | yes, with a queue | yes (`&`, `queue`) | copy and move | yes (`:copy &`) | progress panel | yes | yes |
+| rsync delta transfer | yes | no | no | no | no | no | no |
+| vi keys | vi mode | — | optional keymap file | yes | no | yes | no |
+| Terminal inside the interface | yes | `!` runs a shell | yes | `:shell`, leaving the interface | yes | no | yes |
+| Mouse | yes | — | yes | optional | no | yes | yes |
+| Simplified Chinese interface | yes | yes | yes | no | no | no | no |
+| License | Apache-2.0 | GPL-3.0-or-later | GPL-3.0-or-later | GPL-2.0-or-later | MIT | MIT | GPL-2.0 |
+
+What I use myself:
+
+- Remote, on the command line: [lftp](https://lftp.yar.ru/)
+- Remote, in a terminal UI: rse
+- Local, in a terminal UI with vi keys: [vifm](https://vifm.info)
 
 ## Security Audit
 
@@ -1017,6 +1048,14 @@ This project is not affiliated with, endorsed by, or sponsored by rsync or its m
 This project is not affiliated with, endorsed by, or sponsored by lftp or its maintainers. "lftp" refers to the software developed by Alexander V. Lukyanov (https://github.com/lavv17/lftp) and is referenced here solely for descriptive purposes.
 
 This project is not affiliated with, endorsed by, or sponsored by vifm or its maintainers. "vifm" refers to the software developed by the vifm project (https://github.com/vifm/vifm) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by Midnight Commander or its maintainers. "Midnight Commander" refers to the software developed by the Midnight Commander project (https://github.com/MidnightCommander/mc) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by termscp or its maintainers. "termscp" refers to the software developed by the termscp project (https://github.com/veeso/termscp) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by yazi or its maintainers. "yazi" refers to the software developed by the yazi project (https://github.com/sxyazi/yazi) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by far2l or its maintainers. "far2l" refers to the software developed by the far2l project (https://github.com/elfmz/far2l) and is referenced here solely for descriptive purposes.
 
 ## License
 

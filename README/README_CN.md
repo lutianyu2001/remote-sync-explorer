@@ -18,6 +18,7 @@ remote-sync-explorer（命令为 `rse`）是一个双栏终端文件管理器，
 
 - [概述](#概述)
 - [功能特性](#功能特性)
+- [同类产品对比](#同类产品对比)
 - [安全审计](#安全审计)
 - [前置要求](#前置要求)
 - [安装](#安装)
@@ -76,6 +77,34 @@ remote-sync-explorer（命令为 `rse`）是一个双栏终端文件管理器，
 - **通过 OpenSSH 使用 SFTP**：`~/.ssh/config`（ProxyJump、证书、硬件密钥）照常生效，每台服务器只登录一次。
 - **终端**：Ctrl+O 在窗格下方打开你的 shell，从窗格所在目录开始：本地磁盘上直接打开，服务器上走同一个 ssh 登录；Ctrl+S（或 `⇅` 按钮）让它和窗格保持在同一个目录，哪一边换目录，另一边都跟着走。
 - **语言**：英文和简体中文，跟随系统语言。
+
+## 同类产品对比
+
+rse 和与它最接近的几个程序放在一起比较，每个程序都按它的文档对所列版本的说明来填（2026-12-05 核对）。“FUSE”表示这个程序只能通过用 FUSE 挂载的文件系统（sshfs、curlftpfs 之类）访问服务器，需要你自己先挂载好。
+
+| | rse | [lftp](https://lftp.yar.ru/) 4.9.3 | [mc](https://midnight-commander.org) 4.8.33 | [vifm](https://vifm.info) 0.14.5 | [termscp](https://github.com/veeso/termscp) 1.2.3 | [yazi](https://github.com/sxyazi/yazi) 26.9.1 | [far2l](https://github.com/elfmz/far2l) 2.9.1 |
+|---|---|---|---|---|---|---|---|
+| 界面 | TUI | 命令行 | TUI | TUI | TUI | TUI | TUI |
+| 双窗格 | 有 | 无 | 有 | 有 | 有 | 无（标签页） | 有 |
+| SFTP | 有 | 有 | 有 | FUSE | 有 | 有 | 有 |
+| FTP | 有 | 有 | 有 | FUSE | 有 | 无 | 有 |
+| SMB | 有 | 无 | 无 | FUSE | 有 | 无 | 有 |
+| WebDAV | 有 | 仅 HTTP | 无 | FUSE | 有 | 无 | 有 |
+| S3 和云存储 | rclone 的所有后端（S3、Google Drive、OneDrive 等） | 无 | S3，通过脚本 | FUSE | S3、Google Cloud Storage | 无 | S3 |
+| 通过 OpenSSH 和 `~/.ssh/config` 连接 SFTP | 有 | 有 | 仅 `sh://` | 通过 sshfs | 自带 SSH 库，读一个配置文件 | 无 | 通过 libssh |
+| 浏览的同时在后台传输 | 有，带队列 | 有（`&`、`queue`） | 复制和移动 | 有（`:copy &`） | 进度面板 | 有 | 有 |
+| rsync 增量传输 | 有 | 无 | 无 | 无 | 无 | 无 | 无 |
+| vi 键位 | vi 模式 | — | 可选的键位文件 | 有 | 无 | 有 | 无 |
+| 界面内的终端 | 有 | `!` 启动 shell | 有 | `:shell`，会离开界面 | 有 | 无 | 有 |
+| 鼠标 | 有 | — | 有 | 可选 | 无 | 有 | 有 |
+| 简体中文界面 | 有 | 有 | 有 | 无 | 无 | 无 | 无 |
+| 协议 | Apache-2.0 | GPL-3.0-or-later | GPL-3.0-or-later | GPL-2.0-or-later | MIT | MIT | GPL-2.0 |
+
+我自己用的：
+
+- 远程，命令行：[lftp](https://lftp.yar.ru/)
+- 远程，终端界面：rse
+- 本地，终端界面、vi 风格：[vifm](https://vifm.info)
 
 ## 安全审计
 
@@ -601,6 +630,14 @@ This project is not affiliated with, endorsed by, or sponsored by rsync or its m
 This project is not affiliated with, endorsed by, or sponsored by lftp or its maintainers. "lftp" refers to the software developed by Alexander V. Lukyanov (https://github.com/lavv17/lftp) and is referenced here solely for descriptive purposes.
 
 This project is not affiliated with, endorsed by, or sponsored by vifm or its maintainers. "vifm" refers to the software developed by the vifm project (https://github.com/vifm/vifm) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by Midnight Commander or its maintainers. "Midnight Commander" refers to the software developed by the Midnight Commander project (https://github.com/MidnightCommander/mc) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by termscp or its maintainers. "termscp" refers to the software developed by the termscp project (https://github.com/veeso/termscp) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by yazi or its maintainers. "yazi" refers to the software developed by the yazi project (https://github.com/sxyazi/yazi) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by far2l or its maintainers. "far2l" refers to the software developed by the far2l project (https://github.com/elfmz/far2l) and is referenced here solely for descriptive purposes.
 
 ## 许可证
 
