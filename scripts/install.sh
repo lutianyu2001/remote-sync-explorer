@@ -7,7 +7,8 @@
 #   ./install.sh --prefix=$HOME/.local  into a directory of your own
 #   ./install.sh --uninstall            takes out what it installed
 #
-# Each installed file is listed in LIBDIR/NAME/manifest, and the script copies itself there
+# Each installed file (file:PATH) and directory (dir:PATH) is listed in LIBDIR/NAME/manifest,
+# as in Rust's installer, and the script copies itself there
 # as uninstall.sh, which takes out every file the manifest lists without the archive. The
 # archive's uninstall.sh is this script too: run under that name, it uninstalls.
 #
@@ -86,17 +87,20 @@ else
     lib=$destdir$libdir/$NAME
 fi
 
-# Takes out each file the manifest lists, then the directories they were in that are left
-# empty, the deepest first.
+# Takes out each file and directory the manifest lists, then the directories they were in
+# that are left empty, the deepest first.
 uninstall() {
     [ -f "$lib/manifest" ] || die "$NAME is not installed there: no $lib/manifest"
-    while IFS= read -r file; do
-        [ -n "$file" ] || continue
-        rm -f "$file"
-        verbose "removed $file"
+    while IFS= read -r entry; do
+        case $entry in
+            file:*) rm -f "${entry#file:}" ;;
+            dir:*) rm -rf "${entry#dir:}" ;;
+            *) continue ;;
+        esac
+        verbose "removed ${entry#*:}"
     done <"$lib/manifest"
-    while IFS= read -r file; do
-        [ -n "$file" ] && dirname "$file"
+    while IFS= read -r entry; do
+        case $entry in file:* | dir:*) dirname "${entry#*:}" ;; esac
     done <"$lib/manifest" | sort -ru | while IFS= read -r dir; do
         rmdir "$dir" 2>/dev/null || true
     done
@@ -128,14 +132,26 @@ if [ -f "$lib/manifest" ]; then uninstall; fi
 mkdir -p "$lib"
 : >"$lib/manifest"
 
-# Puts $1 at $2 with mode $3, through a name beside it, so that a running program keeps its
-# old file and nothing is left half written; then lists $2 in the manifest.
+# Puts the file $1 at $2 with mode $3, through a name beside it, so that a running program
+# keeps its old file and nothing is left half written; then lists $2 in the manifest.
 put() {
     mkdir -p "$(dirname "$2")"
     cp "$1" "$2.tmp.$$"
     chmod "$3" "$2.tmp.$$"
     mv -f "$2.tmp.$$" "$2"
-    printf '%s\n' "$2" >>"$lib/manifest"
+    printf 'file:%s\n' "$2" >>"$lib/manifest"
+    verbose "installed $2"
+}
+
+# Puts the directory $1 at $2, its files readable by all, and lists $2 in the manifest.
+put_dir() {
+    mkdir -p "$(dirname "$2")"
+    rm -rf "$2.tmp.$$"
+    cp -R "$1" "$2.tmp.$$"
+    find "$2.tmp.$$" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+    rm -rf "$2"
+    mv "$2.tmp.$$" "$2"
+    printf 'dir:%s\n' "$2" >>"$lib/manifest"
     verbose "installed $2"
 }
 
@@ -147,9 +163,7 @@ for doc in $DOCS; do
     if [ -f "$here/$doc" ]; then
         put "$here/$doc" "$destdir$docdir/$doc" 644
     elif [ -d "$here/$doc" ]; then
-        (cd "$here" && find "$doc" -type f) | while IFS= read -r file; do
-            put "$here/$file" "$destdir$docdir/$file" 644
-        done
+        put_dir "$here/$doc" "$destdir$docdir/$doc"
     fi
 done
 cp "$0" "$lib/uninstall.sh.tmp.$$"

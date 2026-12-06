@@ -41,7 +41,7 @@ fn shells() -> Vec<Vec<String>> {
 /// An archive's directory as release.yml packs it, with a stand-in for the program.
 fn archive(dir: &Path) -> PathBuf {
     let a = dir.join("rse-0.0.0-test");
-    fs::create_dir_all(a.join("third-party")).unwrap();
+    fs::create_dir_all(a.join("third-party/go/github.com/x")).unwrap();
     fs::write(a.join("rse"), "#!/bin/sh\necho rse\n").unwrap();
     fs::set_permissions(a.join("rse"), fs::Permissions::from_mode(0o755)).unwrap();
     for f in ["README.md", "LICENSE"] {
@@ -49,6 +49,7 @@ fn archive(dir: &Path) -> PathBuf {
     }
     fs::write(a.join("VERSIONS"), "rse 0.0.0\n").unwrap();
     fs::write(a.join("third-party/licenses.txt"), "licenses\n").unwrap();
+    fs::write(a.join("third-party/go/github.com/x/LICENSE"), "MIT\n").unwrap();
     for page in ["man/man1/rse.1", "man/zh_CN/man1/rse.1"] {
         fs::create_dir_all(a.join(page).parent().unwrap()).unwrap();
         fs::copy(repo(page), a.join(page)).unwrap();
@@ -75,13 +76,14 @@ fn text(o: &Output) -> String {
     format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
 }
 
-const INSTALLED: [&str; 8] = [
+const INSTALLED: [&str; 9] = [
     "bin/rse",
     "share/man/man1/rse.1",
     "share/man/zh_CN/man1/rse.1",
     "share/doc/rse/README.md",
     "share/doc/rse/LICENSE",
     "share/doc/rse/third-party/licenses.txt",
+    "share/doc/rse/third-party/go/github.com/x/LICENSE",
     "lib/rse/manifest",
     "lib/rse/uninstall.sh",
 ];
@@ -124,7 +126,7 @@ fn install_and_uninstall_under_each_posix_shell() {
         for f in INSTALLED {
             assert!(!prefix.join(f).exists(), "{shell:?}: {f} left");
         }
-        for d in ["share/doc/rse", "share/man/zh_CN/man1", "lib/rse"] {
+        for d in ["share/doc/rse", "share/man/man1", "share/man/zh_CN/man1", "lib/rse"] {
             assert!(!prefix.join(d).exists(), "{shell:?}: {d} left");
         }
         assert!(prefix.join("bin/other").exists(), "{shell:?}: another program removed");
