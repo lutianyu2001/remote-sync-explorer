@@ -162,6 +162,32 @@ rse 经手密码、ssh 登录和远端服务器上的文件，所以它的代码
 
 首次构建会编译 rclone 和 `librclone-rse/` 里 rse 自己加的部分，需要一分钟以上。因为包含了整个 rclone，二进制文件约 90–115 MB。构建时会用 `librclone.h` 核对手写的绑定，rclone 导出的四个函数一旦变化，构建就会失败；在 glibc 上，rse 手写声明的那个 libintl 函数也会这样核对。
 
+### 从发布的压缩包安装
+
+每个 [GitHub release](https://github.com/lutianyu2001/remote-sync-explorer/releases) 都附有构建好的压缩包，分别给 x86_64 的 Linux 和 Apple 芯片的 macOS，不需要 Rust 和 Go。下载适合你系统的那个，解压后运行里面的 `install.sh`：
+
+```sh
+tar xzf rse-<VERSION>-<SYSTEM>.tar.gz
+cd rse-<VERSION>-<SYSTEM>
+sudo ./install.sh
+```
+
+`<VERSION>` 和 `<SYSTEM>` 照压缩包的文件名填，例如 `rse-0.2.0-linux-x86_64.tar.gz`（只是举例）。这样会装到 `/usr/local`：`rse` 装进 `bin`，手册装进 `share/man`，`man rse` 能找到，README 和许可证装进 `share/doc/rse`。不想用 `sudo`、只给自己装时，指定一个你自己的目录：
+
+```sh
+./install.sh --prefix=$HOME/.local
+```
+
+`--bindir`、`--mandir`、`--docdir` 和 `--libdir` 可以把各部分放到别处，`--destdir=<DIR>` 把整个安装放到 `<DIR>` 下，供打包用；`--help` 会列出这些选项。`bin` 目录不在 `PATH` 里时，脚本会提示。新版本的压缩包照样安装，会替换旧的。
+
+脚本把装下的每个文件记在 `<PREFIX>/lib/rse/manifest` 里，并在旁边留下一个 `uninstall.sh`，不需要压缩包就能删掉它们：
+
+```sh
+sudo /usr/local/lib/rse/uninstall.sh
+```
+
+（装在 `~/.local` 时是 `~/.local/lib/rse/uninstall.sh`。）压缩包里的 `uninstall.sh` 和 `./install.sh --uninstall` 接受和安装时相同的 `--prefix`。`~/.config/rse` 里的设置和书签会保留。脚本是纯 POSIX `sh`。
+
 ### 从源码构建
 
 ```bash

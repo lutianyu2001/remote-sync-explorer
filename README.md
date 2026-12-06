@@ -238,6 +238,45 @@ build checks `librclone.h` against the hand-written bindings and fails if rclone
 changes the four exported functions; on glibc, it checks the one libintl function rse
 declares the same way.
 
+### From a Release Archive
+
+Each [GitHub release](https://github.com/lutianyu2001/remote-sync-explorer/releases) has
+a ready-built archive for Linux on x86_64 and for macOS on Apple silicon, which needs
+neither Rust nor Go. Download the one for your system, unpack it and run its
+`install.sh`:
+
+```sh
+tar xzf rse-<VERSION>-<SYSTEM>.tar.gz
+cd rse-<VERSION>-<SYSTEM>
+sudo ./install.sh
+```
+
+`<VERSION>` and `<SYSTEM>` are as in the archive's name, such as
+`rse-0.2.0-linux-x86_64.tar.gz` (only an example). This installs into `/usr/local`:
+`rse` in `bin`, the manual in `share/man` where `man rse` finds it, and the README and
+licenses in `share/doc/rse`. To install without `sudo`, for yourself alone, give a
+directory of your own:
+
+```sh
+./install.sh --prefix=$HOME/.local
+```
+
+`--bindir`, `--mandir`, `--docdir` and `--libdir` place each part elsewhere, and
+`--destdir=<DIR>` stages the whole installation under `<DIR>` for packaging; `--help`
+lists them. When the `bin` directory is not on your `PATH`, the script says so. Installing
+a newer archive the same way replaces the old one.
+
+The script lists every file it installed in `<PREFIX>/lib/rse/manifest` and leaves an
+`uninstall.sh` beside it, which removes them without the archive:
+
+```sh
+sudo /usr/local/lib/rse/uninstall.sh
+```
+
+(`~/.local/lib/rse/uninstall.sh` after an install into `~/.local`.) The archive's own
+`uninstall.sh`, or `./install.sh --uninstall`, takes the same `--prefix` as the install.
+Your settings and bookmarks in `~/.config/rse` stay. The script is plain POSIX `sh`.
+
 ### Building from Source
 
 ```bash

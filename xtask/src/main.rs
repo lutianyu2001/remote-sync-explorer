@@ -261,11 +261,12 @@ const PROBES: [(&str, &str, &[&str]); 0] = [];
 // release uses (the script collecting the dependencies' license texts, its configuration): a
 // change to them changes no result. A directory counts with all under it. What every task
 // reads (the manifests, .cargo/, xtask/) counts whether listed or not. Here what the release
-// job runs to collect the license texts.
-const READ_BY_NO_TASK: [&str; 6] = [
+// job runs to collect the license texts, and the script it packs to install the program.
+const READ_BY_NO_TASK: [&str; 7] = [
     "about.hbs",
     "about.toml",
     "scripts/check-embedded-licenses.sh",
+    "scripts/install.sh",
     "scripts/license-texts",
     "scripts/notices.py",
     "scripts/third-party-licenses.sh",
