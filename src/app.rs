@@ -19,6 +19,7 @@ use crate::rclone::RpcError;
 use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
 use crate::ui::text::shown;
 
+mod bookmarks;
 mod settings;
 mod term;
 mod vi;
@@ -454,6 +455,12 @@ pub enum Dialog {
     Settings(Box<SettingsPage>),
     /// Typing a name filter for the active pane.
     Filter,
+    /// The bookmarks menu, a half under each address bar; `side` is the half with the
+    /// cursor, `cursor` each half's.
+    Bookmarks {
+        side: PaneId,
+        cursor: [usize; 2],
+    },
     /// Vi mode: a command or a search typed on the message line.
     Line {
         kind: LineKind,
@@ -499,6 +506,7 @@ impl Dialog {
             | Self::Errors { .. }
             | Self::Settings(_)
             | Self::Filter
+            | Self::Bookmarks { .. }
             | Self::Line { .. } => Vec::new(),
         }
     }
@@ -692,6 +700,8 @@ pub struct AppInit {
     pub retry: crate::jobs::RetryPolicy,
     /// Where the settings are from, for the settings page.
     pub settings: crate::settings::Source,
+    /// The bookmarks, and the file they are kept in.
+    pub bookmarks: crate::bookmarks::Bookmarks,
 }
 
 pub struct App {
@@ -764,6 +774,8 @@ pub struct App {
     terminal_allowed: bool,
     /// Where the settings are from, and the file the settings page writes.
     settings: crate::settings::Source,
+    /// The bookmarks, and the file they are kept in.
+    pub bookmarks: crate::bookmarks::Bookmarks,
 }
 
 impl App {
@@ -820,6 +832,7 @@ impl App {
             term_sync: [false; 2],
             terminal_allowed: init.terminal,
             settings: init.settings,
+            bookmarks: init.bookmarks,
         };
         app.queue.set_retry(init.retry);
         app.navigate(0, init.left);
@@ -1160,6 +1173,8 @@ impl App {
         if self.dialog.is_some() {
             if ctrl_c {
                 self.dialog = None;
+            } else if matches!(self.dialog, Some(Dialog::Bookmarks { .. })) {
+                self.bookmarks_key(key);
             } else {
                 self.dialog_key(key, now);
             }
@@ -1307,6 +1322,9 @@ impl App {
                     self.rebuild_all();
                 }
             }
+            Action::Bookmark => self.bookmark(None),
+            Action::Unbookmark => self.bookmark(Some(false)),
+            Action::Bookmarks => self.open_bookmarks(),
             Action::Command => self.open_line(LineKind::Command),
             Action::Search => self.open_line(LineKind::Search),
             Action::SearchBack => self.open_line(LineKind::SearchBack),
@@ -1474,6 +1492,7 @@ impl App {
             | Dialog::Drop { .. }
             | Dialog::SshConfirm { .. }
             | Dialog::Quit { .. }
+            | Dialog::Bookmarks { .. }
             | Dialog::Leave { .. } => {
                 if !self.button_key(&mut dialog, key, now) {
                     return;
@@ -2007,6 +2026,7 @@ impl App {
             | Dialog::Errors { .. }
             | Dialog::Settings(_)
             | Dialog::Filter
+            | Dialog::Bookmarks { .. }
             | Dialog::Line { .. } => {}
         }
     }
@@ -2646,6 +2666,10 @@ impl App {
     }
 
     fn click_dialog_spot(&mut self, mut dialog: Dialog, spot: crate::hitmap::Spot) {
+        if let crate::hitmap::Spot::Bookmark { pane, row } = spot {
+            self.open_bookmark(pane, row);
+            return;
+        }
         if let Dialog::Settings(page) = &mut dialog {
             self.settings_spot(page, spot);
         }

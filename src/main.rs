@@ -30,6 +30,7 @@ use rse::engine::Engines;
 use rse::event::Event;
 use rse::exec::Exec;
 use rse::hitmap::HitMap;
+use rse::bookmarks::Bookmarks;
 use rse::keymap::Keymap;
 use rse::location::{Destination, Location};
 use rse::rclone::ssh_passwords::PasswordFile;
@@ -52,6 +53,8 @@ struct Cli {
     config: Option<PathBuf>,
     #[arg(short = 'c', long = "set")]
     set: Vec<String>,
+    #[arg(long)]
+    bookmarks: Option<PathBuf>,
     #[arg(long)]
     rclone_config: Option<PathBuf>,
     #[arg(long)]
@@ -97,6 +100,7 @@ fn command() -> clap::Command {
         .mut_arg("right", |a| a.help(tr!("cli-right")).value_name(tr!("cli-right-value")))
         .mut_arg("config", |a| a.help(tr!("cli-config")).value_name(tr!("cli-path-value")))
         .mut_arg("set", |a| a.help(tr!("cli-set")).value_name(tr!("cli-set-value")))
+        .mut_arg("bookmarks", |a| a.help(tr!("cli-bookmarks")).value_name(tr!("cli-path-value")))
         .mut_arg("rclone_config", |a| {
             a.help(tr!("cli-rclone-config")).value_name(tr!("cli-path-value"))
         })
@@ -338,6 +342,11 @@ fn run(cli: &Cli) -> Result<()> {
         return forget_password(login);
     }
     let keymap = Keymap::new(&config.keys, config.ui.key_mode).context(tr!("startup-keys"))?;
+    // A file given on the command line stands in for the default one entirely.
+    let bookmarks = match cli.bookmarks.clone().or_else(Bookmarks::default_path) {
+        Some(file) => Bookmarks::load(&file).context(tr!("startup-bookmarks"))?,
+        None => Bookmarks::in_memory(),
+    };
 
     let mut backend = make_backend(cli)?;
     if cli.version {
@@ -411,6 +420,7 @@ fn run(cli: &Cli) -> Result<()> {
             overrides: cli.set.clone(),
             environment: layeredcfg::Environment::process(),
         },
+        bookmarks,
     };
     let mut app = App::new(init, exec);
     if let Some(e) = unsaved.or(held) {

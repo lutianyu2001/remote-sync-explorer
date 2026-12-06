@@ -21,6 +21,9 @@ use crate::keymap::Action;
 use crate::location::Location;
 
 const NAME_MIN: usize = 12;
+/// The least the address bar keeps for the path beside the filter and the spinner: room
+/// for `« dir`, which a path too long for the bar shows.
+const TITLE_MIN: usize = 8;
 const SIZE_W: usize = 9;
 const TIME_W: usize = 16;
 /// Panes narrower than this hide the modification time.
@@ -30,6 +33,9 @@ const REFRESH: &str = "↻";
 /// The box left of it while the pane has a terminal: the two keep to one directory while
 /// it is lit.
 const SYNC: &str = "⇅";
+/// The bookmark star: filled while the pane's address is bookmarked for its side.
+const STAR_ON: &str = "★";
+const STAR_OFF: &str = "☆";
 const GO: &str = ">";
 const BUTTON_W: u16 = 5;
 /// The address window keeps at least this width before the boxes beside it are dropped.
@@ -99,7 +105,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) -> PaneArea {
         Some((purpose, text)) => input_tag(app, purpose, text),
         None => tag_text(app, &pane.loc),
     };
-    let (tag_box, bar, sync, button) =
+    let (tag_box, star, bar, sync, button) =
         address_row(top, tag.as_deref(), app.terminals[id].is_some());
 
     let selected = editing || (id == app.active && app.focus == Focus::Address);
@@ -109,6 +115,12 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) -> PaneArea {
     {
         let inner = super::window(buf, tag_box, Window::new().border_style(bar_border));
         buf.set_stringn(inner.x + 1, inner.y, tag, width(tag), TAG);
+    }
+    if !star.is_empty() {
+        let inner = super::window(buf, star, Window::new().border_style(bar_border));
+        let on = app.bookmarks.contains(&pane.loc, id);
+        let style = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
+        buf.set_stringn(inner.x + 1, inner.y, if on { STAR_ON } else { STAR_OFF }, 1, style);
     }
     let address = tr!("window-address");
     let title =
@@ -148,7 +160,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) -> PaneArea {
         frame,
         super::named(app, action, &name).note(&marked).border_style(border),
     );
-    PaneArea { frame, bar, title, button, sync, edit, ..draw_entries(buf, inner, app, id) }
+    PaneArea { frame, bar, title, button, sync, star, edit, ..draw_entries(buf, inner, app, id) }
 }
 
 /// What the pane's window `inner` holds: the column headers, the entries under them, the
@@ -266,9 +278,14 @@ fn draw_header(buf: &mut Buffer, area: Rect, pane: &Pane, columns: Columns) -> [
     rects
 }
 
-/// Splits the address row into the protocol box, the address window and the button box.
-/// A box is left out (an empty rect) when the address window would get too narrow.
-fn address_row(row: Rect, tag: Option<&str>, with_sync: bool) -> (Rect, Rect, Rect, Rect) {
+/// Splits the address row into the protocol box, the bookmark star, the address window,
+/// the terminal's sync box and the button box. A box is left out (an empty rect) when the
+/// address window would get too narrow: the sync box first, then the star.
+fn address_row(
+    row: Rect,
+    tag: Option<&str>,
+    with_sync: bool,
+) -> (Rect, Rect, Rect, Rect, Rect) {
     let mut bar = row;
     let mut button = Rect::default();
     let mut sync = Rect::default();
@@ -285,12 +302,18 @@ fn address_row(row: Rect, tag: Option<&str>, with_sync: bool) -> (Rect, Rect, Re
             bar.width -= w;
         }
     }
+    let mut star = Rect::default();
+    if !button.is_empty() && bar.width >= BUTTON_W + BAR_MIN {
+        star = Rect { x: bar.x, width: BUTTON_W, ..row };
+        bar.x += BUTTON_W;
+        bar.width -= BUTTON_W;
+    }
     // Last, so that it is the first to go when the row is narrow.
     if with_sync && !button.is_empty() && bar.width >= BUTTON_W + BAR_MIN {
         bar.width -= BUTTON_W;
         sync = Rect { x: bar.x + bar.width, width: BUTTON_W, ..row };
     }
-    (tag_box, bar, sync, button)
+    (tag_box, star, bar, sync, button)
 }
 
 /// What the protocol box shows for a location: `sftp://`, or `Local` on the local disk.
@@ -324,7 +347,7 @@ fn draw_title(buf: &mut Buffer, area: Rect, app: &App, pane: &Pane) {
     }
     // One cell of padding on each side.
     let w = usize::from(area.width).saturating_sub(1);
-    let extra = super::text::take_width(&extra, w.saturating_sub(NAME_MIN)).to_owned();
+    let extra = super::text::take_width(&extra, w.saturating_sub(TITLE_MIN)).to_owned();
     let room = w.saturating_sub(width(&extra) + 1);
 
     let base = area.x + 1;

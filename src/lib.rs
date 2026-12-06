@@ -5,6 +5,7 @@
 pub mod i18n;
 
 pub mod app;
+pub mod bookmarks;
 pub mod config;
 pub mod endpoint;
 pub mod engine;

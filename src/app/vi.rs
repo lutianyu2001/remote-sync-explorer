@@ -242,6 +242,8 @@ impl App {
                 p.marks.extend(marks);
             }
             _ if !arg.is_empty() => self.say(tr!("vi-no-argument", command = word)),
+            // `:bmark` bookmarks, as in vifm; the star changes over.
+            Action::Bookmark => self.bookmark(Some(true)),
             other => self.action(other, now),
         }
     }

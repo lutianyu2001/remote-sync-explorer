@@ -158,6 +158,7 @@ impl App {
                 self.settings_next(page, matches!(spot, Spot::Back(_)));
             }
             Spot::Choice(at) => self.settings_choose(page, at),
+            Spot::Bookmark { .. } => {}
         }
     }
 

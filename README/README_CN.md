@@ -226,8 +226,8 @@ rse -c ui.language=zh-CN --man > "$man_dir/zh_CN/man1/rse.1"
 ## 用法
 
 ```text
-rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-password]
-     [--forget-password <LOGIN>] [--rcd <URL> --rc-user <USER> --rc-pass <PASS>]
+rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config <PATH>]
+     [--ask-password] [--forget-password <LOGIN>] [--rcd <URL> --rc-user <USER> --rc-pass <PASS>]
      [-T] [--version] [--licenses] [--man] [-h] [LEFT] [RIGHT]
 ```
 
@@ -239,6 +239,8 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
     - remote-sync-explorer 的配置文件
 - `-c`、`--set <KEY=VALUE>`
     - 只在这次运行时改一个配置项，例如 `ui.show_hidden=true`；可以给多次（见[配置](#配置)）
+- `--bookmarks <FILE>`（默认：`~/.config/rse/bookmarks.toml`）
+    - 用这个书签文件代替默认的，见[书签](#书签)
 - `--rclone-config <PATH>`
     - rclone 的配置文件
 - `--ask-password`
@@ -297,11 +299,29 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
 
 ### 地址栏
 
-每个窗格上方有一行三个框：协议（`sftp://`、`smb://`、`s3://`……，本地磁盘显示 `Local`）、地址栏和一个按钮：`↻` 重新加载窗格（窗格开着[终端](#终端)时，它左边还有一个 `⇅`）。只有地址栏能获得焦点（按键 `1` 或 `3`），旁边的框会随它一起高亮，点击协议框没有反应。路径太长放不下时，地址栏只在 `«` 后显示当前目录，和 Windows Explorer 一样（`« photos`）；编辑时显示完整路径。
+每个窗格上方有一行框：协议（`sftp://`、`smb://`、`s3://`……，本地磁盘显示 `Local`）、[书签](#书签)星星、地址栏和一个按钮：`↻` 重新加载窗格（窗格开着[终端](#终端)时，它左边还有一个 `⇅`）。只有地址栏能获得焦点（按键 `1` 或 `3`），旁边的框会随它一起高亮，点击协议框没有反应。路径太长放不下时，地址栏只在 `«` 后显示当前目录，和 Windows Explorer 一样（`« photos`）；编辑时显示完整路径。
 
 在获得焦点的地址栏按 Enter、在窗格里按 `:`，或点击地址栏，都会开始编辑地址：地址栏下方打开一个窗口，有箭头从地址栏指向它，同时地址栏显示 `[Revising]`（终端高度不够放下这个窗口时，直接在地址栏里编辑）。地址太长时输入框会滚动，两端高亮的 `<` 或 `>` 表示那一侧有文字被截断，与 readline 和 nano 相同。地址改动后按钮变成 `>`，点击即跳转（和 Enter 一样；地址未改动时 Enter 会重新加载）。Esc 或点击别处取消。编辑时协议框会跟随输入：输入 `ftp://` 会把它移进协议框，在输入框开头按 Backspace 会把它取回，Ctrl+U 清空输入框和协议。
 
 已标记的条目数显示在窗格右下角（`[2 marked]`）。按 Esc 或点击窗格空白处清除标记。
+
+### 书签
+
+地址栏左边的星星表示窗格的地址有没有收藏：收藏了是 `★`，没有是 `☆`。点击它收藏这个地址，或者取消收藏。书签和地址栏一样分左右，在左窗格收藏的列在左窗格的书签里。
+
+按 `b` 打开书签菜单（[vi 模式](#vi-模式)里是 `:bmarks`）。菜单分成两半，各在一个地址栏下面，每一半列出它的窗格当前所在服务器的书签。例如窗格在本地磁盘上时列本地的书签，在 `sftp://me@box` 上时列在那里收藏的。光标一开始在活动窗格那一半，按 Tab 或 ←、→ 换到另一半。Enter 或点击在这一半的窗格里打开书签，Delete 或 `d` 删除，Esc 关闭菜单。
+
+书签立即保存到 `~/.config/rse/bookmarks.toml`，每台服务器一张表（本地磁盘是 `local`，远程是 `nas:` 这样的名字，服务器是带登录名的地址，例如 `sftp://me@box`），表里是 `left` 和 `right` 两个地址列表。密码不会保存。
+
+```toml
+[local]
+left = ["/home/sky/projects"]
+
+["sftp://me@box"]
+right = ["sftp://me@box/srv/www"]
+```
+
+`--bookmarks <FILE>` 在这次运行中用另一个文件代替它。这时 rse 只读写 `<FILE>`（收藏第一个书签时创建），默认文件保持原样，这样可以给某个项目单独留一套书签。
 
 ### 按键
 
@@ -326,6 +346,7 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
 <tr><td>显示或隐藏点文件</td><td>.</td><td>Alt+.</td></tr>
 <tr><td>跳转到路径、远程或地址，例如 <code>nas:backup</code>、<code>ftp://me@box/pub</code></td><td>:</td><td>Alt+C</td></tr>
 <tr><td>从本地磁盘和 <code>rclone.conf</code> 里的远程组成的列表中，选择窗格要显示的内容（输入文字缩小范围；没有远程时会说明怎样添加）</td><td>F9 / g</td><td>—</td></tr>
+<tr><td>两个窗格各自所在服务器的<a href="#书签">书签</a></td><td>b</td><td>Ctrl+\</td></tr>
 <tr><td>交换窗格</td><td colspan="2">Ctrl+U</td></tr>
 <tr><td>重新加载窗格</td><td colspan="2">Ctrl+R</td></tr>
 <tr><td>复制到另一个窗格</td><td>F5 / c</td><td>F5</td></tr>
@@ -376,6 +397,7 @@ key_mode = "vi"
 <tr><td>点文件：切换、显示、隐藏</td><td>za、zo、zm</td></tr>
 <tr><td>前往目录：相对窗格当前目录（<code>:cd ..</code>、<code>:cd photos</code>）、绝对路径、<code>~/…</code>、<code>remote:path</code> 或 <code>sftp://me@box</code> 这样的地址；后面什么都不写则回到主目录</td><td>:cd</td></tr>
 <tr><td>从本地磁盘和各个远程中选择窗格显示什么</td><td>F9</td></tr>
+<tr><td><a href="#书签">书签</a>：打开菜单；收藏窗格的地址；取消收藏</td><td>:bmarks；:bmark；:delbmarks</td></tr>
 <tr><td>交换窗格</td><td>Ctrl+W x</td></tr>
 <tr><td>重新加载窗格</td><td>Ctrl+L</td></tr>
 <tr><td>复制、移动到另一个窗格</td><td>:copy、:move（F5、F6）</td></tr>
@@ -392,7 +414,7 @@ key_mode = "vi"
 </tbody>
 </table>
 
-命令可以像在 vifm 里一样缩写：`:co` 即 `:copy`，`:m` 即 `:move`，`:d` 即 `:delete`，`:sor` 即 `:sort`，`:sh` 即 `:shell`，`:h` 即 `:help`，`:q` 即 `:quit`。Ctrl+W 之后的第二个键也可以按住 Ctrl 一起按（`Ctrl+W Ctrl+X`）。rse 自己的按键（F9、O、Ctrl+T、Ctrl+S、E、F3、F4、s、S）都是 vifm 没有占用的。vifm 里有而 rse 没有对应功能的部分没有做：可视模式、复制粘贴（`yy`、`p`）、寄存器、书签、撤销、标签页、`:cd -`、`:%select` 以外的范围，以及 `:copy`、`:move` 后面跟目标路径。和 vifm 不同的地方都来自 rse 自己的操作：`dd` 确认后永久删除，相当于 vifm 的 `DD`，因为 rse 没有回收站。配置文件里的 `[keys]` 只修改默认模式的按键。
+命令可以像在 vifm 里一样缩写：`:co` 即 `:copy`，`:m` 即 `:move`，`:d` 即 `:delete`，`:sor` 即 `:sort`，`:sh` 即 `:shell`，`:h` 即 `:help`，`:q` 即 `:quit`。Ctrl+W 之后的第二个键也可以按住 Ctrl 一起按（`Ctrl+W Ctrl+X`）。rse 自己的按键（F9、O、Ctrl+T、Ctrl+S、E、F3、F4、s、S）都是 vifm 没有占用的。vifm 里有而 rse 没有对应功能的部分没有做：可视模式、复制粘贴（`yy`、`p`）、寄存器、标记（`m`）、书签的标签、撤销、标签页、`:cd -`、`:%select` 以外的范围，以及 `:copy`、`:move` 后面跟目标路径。和 vifm 不同的地方都来自 rse 自己的操作：`dd` 确认后永久删除，相当于 vifm 的 `DD`，因为 rse 没有回收站。配置文件里的 `[keys]` 只修改默认模式的按键。
 
 ### 鼠标
 
@@ -411,6 +433,7 @@ key_mode = "vi"
 | 单击列标题（名称、大小、修改日期） | 按该列排序；再点一次则反过来 |
 | 单击窗格空白处 | 清除标记，聚焦该窗格 |
 | 单击地址栏 | 编辑地址 |
+| 单击地址左侧的 ☆ / ★ | 收藏地址 / 取消收藏 |
 | 单击地址右侧的 ↻ / > 按钮 | 重新加载该窗格 / 跳转到编辑后的地址 |
 | 单击它左边的 ⇅ 按钮（窗格开着终端时才有） | 让窗格和它的终端保持在同一个目录，或者停止；按键留在原处 |
 | 拖动 | 复制或移动（见下文） |

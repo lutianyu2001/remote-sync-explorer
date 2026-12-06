@@ -328,8 +328,8 @@ fn protocol_tags_in_titles_and_go_to() {
         &[],
     );
     let mut h = Harness::new(backend, home(), nas());
-    assert!(h.screen.contains("│ smb:// ││ nas:backup"), "{}", h.screen);
-    assert!(h.screen.contains("│ Local ││ /home/sky"), "{}", h.screen);
+    assert!(h.screen.contains("│ smb:// ││ ☆ ││ nas:backup"), "{}", h.screen);
+    assert!(h.screen.contains("│ Local ││ ☆ ││ /home/sky"), "{}", h.screen);
 
     // On the local disk Go to takes a whole address. A protocol typed becomes the tag;
     // Backspace at the start removes it, keeping the text.
@@ -396,7 +396,7 @@ fn login_asks_once_per_server_and_again_after_a_failure() {
     assert_eq!(h.calls("core/obscure"), [json!({"clear": "pw"})]);
     assert_eq!(h.app.panes[0].loc.fs_string(), smb);
     assert_eq!(names(&h, 0), ["..", "d"]);
-    assert!(h.screen.contains("│ smb:// ││ me@nas/share"), "{}", h.screen);
+    assert!(h.screen.contains("│ smb:// ││ ☆ ││ me@nas/share"), "{}", h.screen);
 
     // Known now: no question. This listing fails, which forgets the password.
     goto(&mut h, "other");
@@ -442,12 +442,12 @@ fn address_bar_is_edited_below_it_with_one_refresh_or_go_button() {
     assert_eq!(h.app.active, 1);
     assert!(matches!(&h.app.dialog, Some(Dialog::Input { text, .. }) if text == "backup"));
     let line = bar_line(&h);
-    assert!(line.contains("│ smb:// ││ [Revising] ") && line.ends_with("│ ↻ │"), "{}", h.screen);
+    assert!(line.contains("│ smb:// ││ ☆ ││ [Revising] ") && line.ends_with("│ ↻ │"), "{}", h.screen);
     assert!(edit_line(&h).ends_with("││ backup                               │"), "{}", h.screen);
     // An arrow leads from the address bar down to the window that edits it.
     let lines: Vec<&str> = h.screen.lines().collect();
-    assert!(lines[2].ends_with("╰─┬─────────────────────╯╰───╯"), "{}", h.screen);
-    assert!(lines[3].ends_with("╭───────────▼──────────────────────────╮"), "{}", h.screen);
+    assert!(lines[2].ends_with("╰─┬────────────────╯╰───╯"), "{}", h.screen);
+    assert!(lines[3].ends_with("╭────────────────▼─────────────────────╮"), "{}", h.screen);
     let listed = h.calls("operations/list").len();
     h.press(KeyCode::Enter);
     assert_eq!(h.app.dialog, None);
@@ -3724,4 +3724,93 @@ fn vi_hints_and_window_names_show_vi_keys() {
     let screen = h.render().to_owned();
     let last = screen.lines().last().unwrap_or_default();
     assert!(last.starts_with(":cd ~"), "{last}");
+}
+
+// ----- bookmarks -----------------------------------------------------------------
+
+/// The column of the right pane's star on the 80-column screen.
+fn right_star(h: &Harness) -> (u16, u16) {
+    let line = h.screen.lines().nth(1).unwrap_or_default();
+    let half = crate::ui::text::width(line) / 2;
+    let col = line
+        .char_indices()
+        .map(|(i, c)| (crate::ui::text::width(&line[..i]), c))
+        .find(|&(col, c)| col >= half && (c == '☆' || c == '★'))
+        .map_or_else(|| panic!("no right star:\n{}", h.screen), |(col, _)| col);
+    (u16::try_from(col).unwrap_or(0), 1)
+}
+
+#[test]
+fn the_star_bookmarks_the_address_for_its_pane() {
+    let mut h = standard();
+    let (x, y) = h.find("☆");
+    h.click(x, y);
+    assert!(h.app.bookmarks.contains(&home(), 0));
+    assert!(!h.app.bookmarks.contains(&home(), 1), "only for the left pane");
+    h.render();
+    assert_eq!(h.find("★"), (x, y));
+    assert_eq!(h.app.status.as_deref(), Some("Bookmarked /home/sky"));
+    h.click(x, y);
+    assert!(!h.app.bookmarks.contains(&home(), 0));
+    // The right pane's star is its own.
+    let (x, y) = right_star(&h);
+    h.click(x, y);
+    assert!(h.app.bookmarks.contains(&nas(), 1) && h.app.active == 1);
+}
+
+#[test]
+fn the_menu_lists_each_panes_server_and_opens_in_that_pane() {
+    let mut h = standard();
+    let projects = Location::new("/", "home/sky/projects");
+    h.app.bookmarks.set(&projects, 0, true).unwrap();
+    h.app.bookmarks.set(&Location::new("/", "home"), 0, true).unwrap();
+    h.app.bookmarks.set(&Location::new("nas:", "backup/photos"), 1, true).unwrap();
+    // A left bookmark of nas: is not the right pane's.
+    h.app.bookmarks.set(&Location::new("nas:", "elsewhere"), 0, true).unwrap();
+    h.press(KeyCode::Char('b'));
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 0, .. })));
+    h.render();
+    assert!(h.screen.contains("~/projects") && h.screen.contains("/home"), "{}", h.screen);
+    assert!(h.screen.contains("backup/photos") && !h.screen.contains("elsewhere"));
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[1].loc, Location::new("nas:", "backup/photos"));
+    assert_eq!(h.app.active, 1);
+    // A click on a row opens it too.
+    h.app.active = 0;
+    h.press(KeyCode::Char('b'));
+    h.render();
+    let (x, y) = h.find("~/projects");
+    h.click(x, y);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].loc, projects);
+    assert!(h.app.dialog.is_none());
+}
+
+#[test]
+fn the_menu_removes_bookmarks_and_says_when_there_are_none() {
+    let mut h = standard();
+    h.app.bookmarks.set(&Location::new("/", "home"), 0, true).unwrap();
+    h.press(KeyCode::Char('b'));
+    h.press(KeyCode::Delete);
+    assert_eq!(h.app.bookmark_list(0), [] as [String; 0]);
+    h.render();
+    assert!(h.screen.contains("None on this server yet"), "{}", h.screen);
+    h.press(KeyCode::Esc);
+    assert!(h.app.dialog.is_none());
+}
+
+#[test]
+fn vi_mode_has_vifms_bookmark_commands() {
+    let mut h = vi();
+    vi_line(&mut h, ":bmark");
+    assert!(h.app.bookmarks.contains(&home(), 0));
+    vi_line(&mut h, ":bmark");
+    assert!(h.app.bookmarks.contains(&home(), 0), ":bmark only adds");
+    vi_line(&mut h, ":bmarks");
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { .. })));
+    h.press(KeyCode::Esc);
+    vi_line(&mut h, ":delbmarks");
+    assert!(!h.app.bookmarks.contains(&home(), 0));
 }

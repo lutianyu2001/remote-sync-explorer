@@ -11,6 +11,8 @@ servers and rclone remotes
 .IR PATH ]
 .RB [ \-c
 .IR KEY = VALUE ]...\&
+.RB [ \-\-bookmarks
+.IR FILE ]
 .RB [ \-\-rclone\-config
 .IR PATH ]
 .RB [ \-\-ask\-password ]
@@ -117,7 +119,11 @@ over each pane: the protocol
 .BR smb:// ,
 \&..., or
 .B Local
-on the local disk), the address bar
+on the local disk), the bookmark star
+.RB ( ☆ ,
+or
+.B ★
+when the address is bookmarked), the address bar
 .RB ( [1]
 and
 .BR [3] ),
@@ -207,6 +213,13 @@ A setting for this run only, such as
 may be given more than once.
 See
 .BR CONFIGURATION .
+.TP
+.BI \-\-bookmarks " FILE"
+The bookmarks file to read and save instead of
+.IR ~/.config/rse/bookmarks.toml ,
+which stays as it is; created with the first bookmark.
+See
+.BR BOOKMARKS .
 .TP
 .BI \-\-rclone\-config " PATH"
 The rclone config file.
@@ -306,6 +319,44 @@ An entry a server lists under a name that could lead out of the directory
 or one with
 .B /
 in it) is left out, and the message line says how many were.
+.SH BOOKMARKS
+The star left of the address bar is
+.B ★
+while the pane's address is bookmarked and
+.B ☆
+otherwise; a click bookmarks the address or takes the bookmark away.
+A bookmark belongs to the pane it was made in: one made in the left pane is the left
+pane's.
+.PP
+.B b
+.RB ( :bmarks
+in vi mode) opens the bookmarks menu, in two halves, one under each address bar.
+Each half lists the bookmarks of the server its pane is on now.
+The cursor starts in the active pane's half; Tab, or Left and Right, moves it to the
+other.
+Enter or a click opens the bookmark in that half's pane, Delete or
+.B d
+removes it, Esc closes the menu.
+.PP
+Bookmarks are saved at once in
+.IR ~/.config/rse/bookmarks.toml :
+a table for each server
+.RB ( local ,
+a remote such as
+.BR nas: ,
+or an address with its login such as
+.BR sftp://me@box ),
+holding a
+.B left
+and a
+.B right
+list of addresses.
+No password is saved.
+.B \-\-bookmarks
+.I FILE
+reads and saves
+.I FILE
+in its place for that run.
 .SH KEYS
 These are the default mode's keys;
 .B VI MODE
@@ -326,6 +377,7 @@ know it; a key the two share spans both columns.
 allbox tab(	);
 lb lbw(16n) lbw(14n)
 lx lw(16n) s
+lx lw(16n) lw(14n)
 lx lw(16n) lw(14n)
 lx lw(16n) lw(14n)
 lx lw(16n) lw(14n)
@@ -435,6 +487,14 @@ Choose what the pane shows from a list of the local disk and the remotes in \fIr
 T}	T{
 \fBF9\fR, \fBg\fR
 T}	\(em
+T{
+The bookmarks of the server each pane is on: see
+.BR BOOKMARKS .
+T}	T{
+\fBb\fR
+T}	T{
+\fBCtrl+\e\fR
+T}
 T{
 Swap the panes.
 T}	T{
@@ -622,6 +682,10 @@ or an address; with nothing after it, home.
 .BR "Ctrl+W x" "; " Ctrl+L
 Swap the panes; reload the pane.
 .TP
+.BR :bmarks "; " :bmark "; " :delbmarks
+The bookmarks menu; bookmark the pane's address; take it out (see
+.BR BOOKMARKS ).
+.TP
 .BR :copy ", " :move
 Copy, move to the other pane
 .RB ( F5 ", " F6 ).
@@ -653,7 +717,7 @@ keys are the default mode's), terminal sync, the error log, settings.
 A command may be shortened as in vifm:
 .BR :co ", " :m ", " :d ", " :sor ", " :sh ", " :h ", " :q .
 After Ctrl+W, the second key may be pressed with Ctrl too.
-Visual mode, yanking and putting, registers, bookmarks, undo, tabs,
+Visual mode, yanking and putting, registers, marks, the tags of bookmarks, undo, tabs,
 .BR ":cd \-" ,
 ranges other than
 .B :%select
@@ -684,6 +748,10 @@ scrolls one row;
 a click on a column header sorts by it, and again the other way round;
 a click on blank space in a pane clears the marks;
 a click on the address edits it, on
+.B ☆
+or
+.B ★
+bookmarks it or takes the bookmark away, on
 .B ↻
 reloads the pane, on
 .B ⇅
@@ -914,6 +982,11 @@ Where the files below are.
 .I ~/.config/rse/config.toml
 The config file
 .RI ( $XDG_CONFIG_HOME/rse/config.toml ).
+.TP
+.I ~/.config/rse/bookmarks.toml
+The bookmarks
+.RB ( \-\-bookmarks
+names another file).
 .TP
 .I ~/.local/state/rse/queue.json
 Unfinished jobs, which come back at the next start; readable by you alone.

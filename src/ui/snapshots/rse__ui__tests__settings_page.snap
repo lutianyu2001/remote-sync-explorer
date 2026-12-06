@@ -2,7 +2,7 @@
 source: src/ui/tests.rs
 expression: h.render()
 ---
-╭───────╮╭─[1] Address────────────╮╭───╮╭────────╮╭─[3] Address───────────╮╭───╮
+╭───────╮╭───╮╭─[1] Address───────╮╭───╮╭────────╮╭───╮╭─[3] Address──────╮╭───╮
 │ ╭ Settings ────────────────────────────────────────────────────────────────╮ │
 ╰─│   rclone config file          config                     ""              │─╯
 ╭─│   Parallel transfers          transfers                  4               │─╮

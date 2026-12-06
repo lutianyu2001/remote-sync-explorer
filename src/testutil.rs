@@ -160,6 +160,7 @@ impl Harness {
             queue_file: None,
             terminal: true,
             settings: crate::settings::Source::none(),
+            bookmarks: crate::bookmarks::Bookmarks::in_memory(),
         };
         let mut app = App::new(init, exec);
         app.display_tz = Some(jiff::tz::TimeZone::UTC);

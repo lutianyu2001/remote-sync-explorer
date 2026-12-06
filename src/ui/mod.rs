@@ -144,6 +144,10 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
     if let Some(dialog) = &app.dialog {
         if *dialog == Dialog::Filter {
             cursor = draw_filter(buf, &map, app);
+        } else if let Dialog::Bookmarks { side, cursor: at } = dialog {
+            let (rect, spots) = draw_bookmarks(buf, &map, app, *side, *at);
+            map.dialog = Some(rect);
+            map.dialog_spots = spots;
         } else if let Dialog::Line { kind, text, cursor: at } = dialog {
             let line = Rect::new(area.x, message_y, area.width, 1);
             cursor = Some(draw_line(buf, line, kind.prompt(), text, *at));
@@ -263,6 +267,64 @@ fn draw_overwrite_mode(buf: &mut Buffer, area: Rect, app: &App) {
     let key = app.keymap.label(Action::OverwriteMode);
     let note = format!(" {}", tr!("overwrite-mode-note", key = key));
     buf.set_stringn(x, area.y, &note, w.saturating_sub(usize::from(x - area.x)), style);
+}
+
+/// The bookmarks menu: under each address bar, the bookmarks of that pane's server for
+/// its side, the half with the cursor framed as focused. Returns the area both halves
+/// take, which clicks inside do not close, and each bookmark's row.
+fn draw_bookmarks(
+    buf: &mut Buffer,
+    map: &HitMap,
+    app: &App,
+    side: usize,
+    cursor: [usize; 2],
+) -> (Rect, Vec<(Rect, crate::hitmap::Spot)>) {
+    let mut spots = Vec::new();
+    let mut whole: Option<Rect> = None;
+    let title = tr!("bookmarks-title");
+    for (pane, area) in map.panes.iter().enumerate() {
+        let below = area.bar.y + area.bar.height;
+        let bottom = area.frame.y + area.frame.height;
+        let list = app.bookmark_list(pane);
+        let rows = u16::try_from(list.len().max(1)).unwrap_or(u16::MAX);
+        let height = (rows + 2).min(bottom.saturating_sub(below));
+        let width = area.frame.width.saturating_sub(4);
+        if height < 3 || width < 10 {
+            continue;
+        }
+        let rect = Rect::new(area.frame.x + 2, below, width, height);
+        buf.set_style(rect, Style::new());
+        for y in rect.y..rect.y + rect.height {
+            for x in rect.x..rect.x + rect.width {
+                buf[(x, y)].set_symbol(" ");
+            }
+        }
+        let border = if pane == side { FOCUSED } else { Style::new() };
+        let inner = window(buf, rect, Window::new().name("", &title).border_style(border));
+        let w = usize::from(inner.width);
+        if list.is_empty() {
+            let dim = Style::new().add_modifier(Modifier::DIM);
+            buf.set_stringn(inner.x + 1, inner.y, tr!("bookmarks-empty"), w - 1, dim);
+        }
+        // The rows that fit, scrolled to keep the cursor in view.
+        let shown = usize::from(inner.height);
+        let first = cursor[pane].saturating_sub(shown.saturating_sub(1));
+        for (i, address) in list.iter().enumerate().skip(first).take(shown) {
+            let y = inner.y + u16::try_from(i - first).unwrap_or(0);
+            let row = Rect::new(inner.x, y, inner.width, 1);
+            let label = text::ellipsize_middle(&app.bookmark_label(address), w - 2);
+            let style = if pane == side && i == cursor[pane] {
+                Style::new().add_modifier(Modifier::REVERSED)
+            } else {
+                Style::new()
+            };
+            buf.set_style(row, style);
+            buf.set_stringn(inner.x + 1, y, label, w - 1, style);
+            spots.push((row, crate::hitmap::Spot::Bookmark { pane, row: i }));
+        }
+        whole = Some(whole.map_or(rect, |r| r.union(rect)));
+    }
+    (whole.unwrap_or_default(), spots)
 }
 
 /// Vi mode's command or search line, over the message line as in vifm; returns where

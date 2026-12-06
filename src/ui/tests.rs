@@ -149,7 +149,7 @@ fn long_path_keeps_name_column_and_ellipsizes_title() {
     let mut h = harness(80, 24, deep, projects());
     let screen = h.render().to_owned();
     let bar = screen.lines().nth(1).unwrap_or_default();
-    assert!(bar.starts_with("│ Local ││ « 2026 "), "{bar}");
+    assert!(bar.starts_with("│ Local ││ ☆ ││ « 2026 "), "{bar}");
     // The name column still shows names, not just sizes.
     assert!(screen.contains("report-final-v3.pdf"), "{screen}");
     insta::assert_snapshot!(screen);

@@ -82,6 +82,13 @@ pub enum Action {
     /// Vi mode: show dot files, or hide them.
     ShowHidden,
     HideHidden,
+    /// Bookmark the active pane's address, or take the bookmark away (the star beside the
+    /// address bar); `:bmark` in vi mode only adds.
+    Bookmark,
+    /// Vi mode: take the active pane's address out of the bookmarks.
+    Unbookmark,
+    /// The bookmarks menu, under the address bars.
+    Bookmarks,
 }
 
 /// Where an action applies: in the panes or in the transfer queue (or both).
@@ -141,6 +148,8 @@ const BINDINGS: &[Binding] = &[
         scope: Scope::Panes,
     },
     Binding { action: Action::Goto, name: "goto", keys: &[":"], scope: Scope::Panes },
+    Binding { action: Action::Bookmarks, name: "bookmarks", keys: &["b"], scope: Scope::Panes },
+    Binding { action: Action::Bookmark, name: "bookmark", keys: &[], scope: Scope::Panes },
     Binding { action: Action::Remote, name: "remote", keys: &["F9", "g"], scope: Scope::Panes },
     Binding { action: Action::Swap, name: "swap", keys: &["Ctrl+U"], scope: Scope::Panes },
     Binding { action: Action::Refresh, name: "refresh", keys: &["Ctrl+R"], scope: Scope::Panes },
@@ -266,6 +275,24 @@ const VI_BINDINGS: &[Binding] = &[
         scope: Scope::Panes,
     },
     Binding { action: Action::Goto, name: "goto", keys: &[":cd"], scope: Scope::Panes },
+    Binding {
+        action: Action::Bookmarks,
+        name: "bookmarks",
+        keys: &[":bmarks"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::Bookmark,
+        name: "bookmark_add",
+        keys: &[":bmark"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::Unbookmark,
+        name: "bookmark_delete",
+        keys: &[":delbmarks"],
+        scope: Scope::Panes,
+    },
     Binding { action: Action::Remote, name: "remote", keys: &["F9"], scope: Scope::Panes },
     Binding {
         action: Action::Swap,
@@ -688,6 +715,8 @@ impl Keymap {
                 keys.dedup();
                 (keys.join(" / "), describe(b.name))
             })
+            // An action with no key, such as the bookmark star's, is not one to look up.
+            .filter(|(keys, _)| !keys.is_empty())
             .collect()
     }
 }
@@ -973,7 +1002,7 @@ mod tests {
     #[test]
     fn help_lists_every_action() {
         let help = Keymap::default().help();
-        assert_eq!(help.len(), BINDINGS.len());
+        assert_eq!(help.len(), BINDINGS.iter().filter(|b| !b.keys.is_empty()).count());
         assert!(help.iter().any(|(k, d)| k == "F5 / c" && d.starts_with("Copy")));
     }
 }

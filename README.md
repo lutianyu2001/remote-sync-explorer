@@ -320,8 +320,8 @@ rse -c ui.language=zh-CN --man > "$man_dir/zh_CN/man1/rse.1"
 ## Usage
 
 ```text
-rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-password]
-     [--forget-password <LOGIN>] [--rcd <URL> --rc-user <USER> --rc-pass <PASS>]
+rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config <PATH>]
+     [--ask-password] [--forget-password <LOGIN>] [--rcd <URL> --rc-user <USER> --rc-pass <PASS>]
      [-T] [--version] [--licenses] [--man] [-h] [LEFT] [RIGHT]
 ```
 
@@ -335,6 +335,8 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
 - `-c`, `--set <KEY=VALUE>`
     - Set a setting for this run, e.g. `ui.show_hidden=true`; may be given more than once
       (see [Configuration](#configuration))
+- `--bookmarks <FILE>` (default: `~/.config/rse/bookmarks.toml`)
+    - Bookmarks file to use instead of the default one; see [Bookmarks](#bookmarks)
 - `--rclone-config <PATH>`
     - rclone config file
 - `--ask-password`
@@ -429,9 +431,10 @@ Any other rclone backend can be opened with a connection string, such as
 
 ### Address Bar
 
-Above each pane is a row of three boxes: the protocol (`sftp://`, `smb://`, `s3://`, …,
-or `Local` on the local disk), the address bar, and one button: `↻` reloads the pane (a second one, `⇅`, stands left of
-it while the pane has a [terminal](#terminal)).
+Above each pane is a row of boxes: the protocol (`sftp://`, `smb://`, `s3://`, …,
+or `Local` on the local disk), the [bookmark](#bookmarks) star, the address bar, and one
+button: `↻` reloads the pane (a second one, `⇅`, stands left of it while the pane has a
+[terminal](#terminal)).
 Only the address bar can be focused (its key is `1` or `3`); the boxes beside it light
 up with it, and clicking the protocol box does nothing. A path too long for the bar
 shows only the current directory after `«`, as Windows Explorer does (`« photos`);
@@ -453,6 +456,35 @@ disk.
 
 Marked entries are counted in the pane's bottom right corner (`[2 marked]`). Esc, or a
 click on blank space in the pane, clears the marks.
+
+### Bookmarks
+
+The star left of the address bar shows whether the pane's address is bookmarked: `★` if
+it is, `☆` if not. Clicking it bookmarks the address, or takes the bookmark away. A
+bookmark belongs to the pane it was made in, as the address bar does: one made in the
+left pane is listed for the left pane.
+
+`b` opens the bookmarks menu (`:bmarks` in [vi mode](#vi-mode)). It has two halves, one
+under each address bar, and each half lists the bookmarks of the server its pane is on
+now: on the local disk, the local ones; on `sftp://me@box`, those made there. The cursor
+starts in the active pane's half; Tab, or ← and →, moves it to the other half. Enter or a
+click opens a bookmark in that half's pane, Delete or `d` removes it, Esc closes the menu.
+
+Bookmarks are saved at once in `~/.config/rse/bookmarks.toml`, a table for each server
+(`local`, a remote such as `nas:`, or a server address with its login such as
+`sftp://me@box`) with a `left` and a `right` list of addresses. No password is saved.
+
+```toml
+[local]
+left = ["/home/sky/projects"]
+
+["sftp://me@box"]
+right = ["sftp://me@box/srv/www"]
+```
+
+`--bookmarks <FILE>` uses another file in its place, for that run: rse then reads and
+saves only `<FILE>` (creating it with the first bookmark) and leaves the default file as
+it is, so a set of bookmarks can be kept apart for one project.
 
 ### Keys
 
@@ -484,6 +516,7 @@ action, for those who know it; a key the two share spans both columns.
 <tr><td>Show or hide dot files</td><td>.</td><td>Alt+.</td></tr>
 <tr><td>Go to a path, remote or address, e.g. <code>nas:backup</code>, <code>ftp://me@box/pub</code></td><td>:</td><td>Alt+C</td></tr>
 <tr><td>Choose what the pane shows from a list of the local disk and the remotes in <code>rclone.conf</code> (type to narrow it; with no remotes, it says how to add one)</td><td>F9 / g</td><td>—</td></tr>
+<tr><td><a href="#bookmarks">Bookmarks</a> of the server each pane is on</td><td>b</td><td>Ctrl+\</td></tr>
 <tr><td>Swap panes</td><td colspan="2">Ctrl+U</td></tr>
 <tr><td>Reload the pane</td><td colspan="2">Ctrl+R</td></tr>
 <tr><td>Copy to the other pane</td><td>F5 / c</td><td>F5</td></tr>
@@ -542,6 +575,7 @@ mode's keys.
 <tr><td>Dot files: toggle, show, hide</td><td>za, zo, zm</td></tr>
 <tr><td>Go to a directory: from the pane's own (<code>:cd ..</code>, <code>:cd photos</code>), absolute, <code>~/…</code>, <code>remote:path</code> or an address such as <code>sftp://me@box</code>; with nothing after it, home</td><td>:cd</td></tr>
 <tr><td>Choose what the pane shows from the local disk and the remotes</td><td>F9</td></tr>
+<tr><td><a href="#bookmarks">Bookmarks</a>: the menu; bookmark the pane's address; take it out</td><td>:bmarks; :bmark; :delbmarks</td></tr>
 <tr><td>Swap panes</td><td>Ctrl+W x</td></tr>
 <tr><td>Reload the pane</td><td>Ctrl+L</td></tr>
 <tr><td>Copy, move to the other pane</td><td>:copy, :move (F5, F6)</td></tr>
@@ -562,7 +596,7 @@ A command may be shortened as far as vifm allows: `:co` for `:copy`, `:m` for `:
 `:d` for `:delete`, `:sor` for `:sort`, `:sh` for `:shell`, `:h` for `:help`, `:q` for
 `:quit`. After Ctrl+W, the second key may be pressed with Ctrl too (`Ctrl+W Ctrl+X`). rse's own keys (F9, O, Ctrl+T, Ctrl+S, E, F3, F4, s, S) are ones vifm leaves
 unbound. What vifm does and rse has no counterpart for is left out: visual mode, yanking
-and putting (`yy`, `p`), registers, bookmarks, undo, tabs, `:cd -`, ranges other than
+and putting (`yy`, `p`), registers, marks (`m`), the tags of bookmarks, undo, tabs, `:cd -`, ranges other than
 `:%select`, and `:copy` or `:move` to a path of their own. Where rse does differ, it is
 in what an action is in rse: `dd` deletes after a confirmation, permanently, as `DD`
 does in vifm, since rse has no trash. `[keys]` in the config file changes the default
@@ -585,6 +619,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click a column header (Name, Size, Modified) | Sort by it; again, the other way round |
 | Click blank space in a pane | Clear marks, focus that pane |
 | Click the address bar | Edit the address |
+| Click the ☆ / ★ left of the address | Bookmark the address / take the bookmark away |
 | Click the ↻ / > button right of the address | Reload that pane / go to the edited address |
 | Click the ⇅ button left of it (there while the pane has a terminal) | Keep the pane and its terminal in the same directory, or stop; the keys stay where they are |
 | Drag | Copy or move (see below) |

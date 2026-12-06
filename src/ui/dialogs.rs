@@ -89,7 +89,7 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
             boxed(buf, screen, &tr!("ssh-title"), &lines, &dialog.buttons(), Some(*focus))
         }
         Dialog::Settings(page) => super::settings::draw(buf, screen, app, page),
-        Dialog::Filter | Dialog::Line { .. } => Drawn::default(),
+        Dialog::Filter | Dialog::Line { .. } | Dialog::Bookmarks { .. } => Drawn::default(),
     }
 }
 

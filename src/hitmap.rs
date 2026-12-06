@@ -19,6 +19,9 @@ pub struct PaneArea {
     /// The box left of it that keeps the pane and its terminal in one directory; empty
     /// without a terminal, and when the row has no room for it.
     pub sync: Rect,
+    /// The star right of the protocol box, which bookmarks the address; empty when the
+    /// row has no room for it.
+    pub star: Rect,
     /// Where Go to edits the address: the edit window's inside, or the title.
     pub edit: Rect,
     /// The rows of entries, below the column headers, left of the scrollbar's column.
@@ -73,6 +76,8 @@ pub enum Spot {
     Forward(usize),
     /// A choice in the list opened under a row.
     Choice(usize),
+    /// A bookmark in the menu: the `row`th of `pane`'s half.
+    Bookmark { pane: usize, row: usize },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -186,6 +191,9 @@ impl HitMap {
             if area.sync.contains(p) {
                 return Target::PaneButton { pane, action: Action::TerminalSync };
             }
+            if area.star.contains(p) {
+                return Target::PaneButton { pane, action: Action::Bookmark };
+            }
             if area.bar.contains(p) {
                 return Target::Title { pane };
             }
@@ -225,6 +233,7 @@ mod tests {
             title: Rect::new(0, 0, 10, 1),
             button: Rect::new(6, 0, 2, 1),
             sync: Rect::new(4, 0, 2, 1),
+            star: Rect::default(),
             edit: Rect::default(),
             frame: Rect::default(),
             bar: Rect::new(0, 0, 10, 1),
