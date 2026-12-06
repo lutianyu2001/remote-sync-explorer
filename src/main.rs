@@ -296,7 +296,7 @@ fn main() {
     set_language(language_before_parsing());
     let cli = parse_cli();
     if cli.man {
-        print!("{}", MANUAL[usize::from(rse::i18n::is_chinese())]);
+        print_out(MANUAL[usize::from(rse::i18n::is_chinese())]);
         return;
     }
     if cli.licenses {
@@ -350,13 +350,13 @@ fn run(cli: &Cli) -> Result<()> {
 
     let mut backend = make_backend(cli)?;
     if cli.version {
-        println!("rse {} (remote-sync-explorer)", env!("CARGO_PKG_VERSION"));
+        print_out(&format!("rse {} (remote-sync-explorer)\n", env!("CARGO_PKG_VERSION")));
         let running = api::version(backend.as_ref())
             .unwrap_or_else(|e| tr!("version-unknown", error = e.to_string()));
         let built = env!("RSE_RCLONE_VERSION");
         let line =
             tr!("version-rclone", running = running, backend = backend.describe(), built = built);
-        println!("{}", shown(&line));
+        print_out(&format!("{}\n", shown(&line)));
         backend.finalize();
         return Ok(());
     }
@@ -532,13 +532,26 @@ fn saved_queue(path: Option<&Path>) -> (Vec<rse::jobs::Transfer>, Option<String>
     }
 }
 
+/// Writes `text` to standard output. A pipe closed before the end (`rse --version | head -1`)
+/// ends the output quietly, as `--licenses` does; any other failure is an error.
+fn print_out(text: &str) {
+    let mut out = io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("rse: {e}");
+            std::process::exit(1);
+        }
+        _ => {}
+    }
+}
+
 /// `--forget-password`: deletes a remembered ssh password.
 fn forget_password(login: &str) -> Result<()> {
     let Some(path) = PasswordFile::default_path() else { bail!("{}", tr!("passwords-no-home")) };
     let file = PasswordFile::new(path);
     let path = file.path().display().to_string();
     if file.remove(login).with_context(|| tr!("passwords-updating", path = path.as_str()))? {
-        println!("{}", tr!("passwords-forgotten", login = login, path = path));
+        print_out(&format!("{}\n", tr!("passwords-forgotten", login = login, path = path)));
         Ok(())
     } else {
         bail!("{}", tr!("passwords-none-for", login = login, path = path))

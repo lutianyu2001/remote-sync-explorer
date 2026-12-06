@@ -177,3 +177,27 @@ fn forget_password_deletes_a_remembered_one() {
     assert!(!ok);
     assert!(err.contains("no password is remembered for me@box"), "{err}");
 }
+
+/// What the options that only print write into a pipe closed before they write: they end
+/// quietly, as `--licenses` does, rather than panic (`rse --version | head -0`).
+#[test]
+fn printing_into_a_closed_pipe_is_no_error() {
+    for args in [&["--version"][..], &["--man"], &["--licenses"]] {
+        let home = tempfile::tempdir().unwrap();
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let out = Command::new(env!("CARGO_BIN_EXE_rse"))
+            .args(args)
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join(".config"))
+            .env("XDG_CACHE_HOME", home.path().join(".cache"))
+            .stdin(std::process::Stdio::null())
+            .stdout(writer)
+            .stderr(std::process::Stdio::piped())
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {:?}\n{stderr}", out.status);
+        assert!(!stderr.contains("panicked"), "{args:?}: {stderr}");
+    }
+}
