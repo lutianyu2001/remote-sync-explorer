@@ -61,13 +61,14 @@ remote-sync-explorer（命令为 `rse`）是一个双栏终端文件管理器，
  copy 2 items queued
 ```
 
-两个窗格、底部一排 F 键，以及不少按键本身（Tab、F5 到 F8、Ctrl+U、Ctrl+O、F10），用过 [Midnight Commander](https://midnight-commander.org)（mc）的人都会觉得眼熟。但 rse 并不是照着它做的：最开始设计 rse 的时候，我们压根不知道还有 mc 的存在，后来才偶然得知，果然好的设计心有灵犀。不过按键并不全都一样，[按键](#按键)一节列出了 rse 的按键，并把 mc 的放在旁边。
+两个窗格、底部一排 F 键，以及不少按键本身（Tab、F5 到 F8、Ctrl+U、Ctrl+O、F10），用过 [Midnight Commander](https://midnight-commander.org)（mc）的人都会觉得眼熟。但 rse 并不是照着它做的：最开始设计 rse 的时候，我们压根不知道还有 mc 的存在，后来才偶然得知，果然好的设计心有灵犀。不过按键并不全都一样，[按键](#按键)一节列出了 rse 的按键，并把 mc 的放在旁边。如果你的手指熟悉的是 [vifm](https://vifm.info)，可以换成 [vi 模式](#vi-模式)，它的按键就是 vifm 的（`j` `k`、`gg` `G`、`dd`、`cw`、`:cd`、`/` 搜索，以及 `5j` 这样的计数）。
 
 ## 功能特性
 
 - **远程**：浏览本地磁盘和 `rclone.conf` 里的所有远程，不需要往 rclone 配置里额外添加任何东西。
 - **按地址打开服务器**：`sftp://`、scp 风格的 `me@box:/path`、`ftp://`、`smb://` 和 `webdav://` 无需在 `rclone.conf` 里配置远程即可打开。
 - **文件操作**：复制、移动、删除、重命名、新建目录。移动和删除总会先确认，拖放也一样。覆盖已有文件前会询问，除非开启了覆写模式：加入队列时和每个传输开始前都会检查目标，两个传输也不会同时写同一个文件。窗格列出之后又从源里消失的条目，会在开始任何操作之前列出来。
+- **两套键位**：默认是 mc 的 F 键加单个字母，可以在配置文件里修改；也可以换成 vi 模式，兼容 vifm 的按键、`:` 命令和 `/` 搜索。
 - **两种传输后端**：本地磁盘和经系统 ssh 连接、装了 `rsync` 的 sftp 服务器之间用 rsync（增量传输，走同一个登录），其余都用 rclone。底栏显示两个窗格之间复制用的后端。在本地磁盘内部、或同一台这样的服务器内部删除，或者移动到一个没被占用的名字，用的是那台机器自己的 `rm -rf` 或 `mv`：一条命令，而不是 rclone 那样每个文件往返一次。不能执行命令的服务器（只允许 sftp 的账号）没有 `rm` 可用：在那里 rse 自己通过 sftp 删除目录，在一个会话里同时让最多 64 个请求在路上，而 rclone 是每条连接发一个、等到答复再发下一个。在同一台这样的服务器内部复制，或者移动到已经有东西的名字上，数据不离开服务器，而 rclone 会把每个文件下载下来再传上去：由服务器自己的 rsync（3.1 或更新）来做，有进度、能续传，合并规则和两台机器之间一样；没有这种 rsync 的服务器，复制到一个没被占用的名字用它自己的 `cp`；合并到已有的东西上时逐个文件比较，有 shell 的服务器上每个要复制的文件同样由它自己的 `cp` 来复制。
 - **续传**：停下的文件会从停下的地方接着传。rsync 总是这样；rclone 在目标是本地磁盘或经系统 ssh 连接的 sftp 服务器时也是这样（下载到本地磁盘时，任何远程都能续传）。相同的文件会跳过。
 - **传输队列**：多个任务并发执行，显示已传字节、速度和剩余时间，最新的在最上面，可以逐个取消或重试。失败的任务会自动重试，每次等待加倍；仍然失败时传输窗口变红，并询问是立即重传、分块上传由目标合并，还是以后再说。两个窗格显示着任务的两头时（删除只需要它删除的那一头），任务才运行；在窗格里打开别的地方会暂停它，回来后接着跑。没完成的任务会保留到下次启动。如果有不能续传的传输正在跑，离开或退出前会先列出哪些文件要从头重传。
@@ -275,7 +276,7 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
 
 ### 按键
 
-所有按键都可以在配置文件里修改。F 键有字母别名，方便没有 F 键的键盘；和 Midnight Commander 一样，Alt 加数字，或者先按 Esc、一秒内再按数字，也代表一个 F 键：1 到 9 是 F1 到 F9，0 是 F10，q 是 F11，w 是 F12（Esc 先照常起作用，用来关闭对话框的那一下不算；配置里绑定了的 Alt 组合键保持原来的含义）。mc 一列是 Midnight Commander 里做同一件事的按键，供熟悉它的人参考；两者相同的按键横跨两列。
+这里是默认模式的按键，[vi 模式](#vi-模式)用的是 vifm 的按键。默认模式的按键都可以在配置文件里修改。F 键有字母别名，方便没有 F 键的键盘；和 Midnight Commander 一样，Alt 加数字也代表一个 F 键：1 到 9 是 F1 到 F9，0 是 F10，q 是 F11，w 是 F12（配置里绑定了的 Alt 组合键仍按配置起作用）。先按 Esc、一秒内再按数字也一样，只有 vi 模式例外，那里 Esc 之后的数字是计数；Esc 先照常起作用，用来关闭对话框的那一下不算。mc 一列是 Midnight Commander 里做同一件事的按键，供熟悉它的人参考；两者相同的按键横跨两列。
 
 <table>
 <thead>
@@ -317,6 +318,52 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--rclone-config <PATH>] [--ask-passwo
 复制和移动作用于已标记的条目；没有标记时作用于光标所在的条目。目标是另一个窗格的目录。
 
 开着中文或日文输入法时，标点键照样可用：`？`、`：`、`／`（或 `、`）和 `。` 分别当作 `?`、`:`、`/` 和 `.`。
+
+### vi 模式
+
+vi 模式让 rse 使用 vifm 的按键：`dd`、`Ctrl+W x` 这样的按键序列，按键前面的计数，`:` 命令和 `/` 搜索。在设置页面（F4，`键位`）里打开，立即生效；也可以写进配置文件：
+
+```toml
+[ui]
+key_mode = "vi"
+```
+
+为按键序列或计数输入的内容显示在消息行上，按 Esc 会丢掉它，同时清除标记，和 vifm 一样。`:` 和 `/` 在消息行的位置打开一行输入：Enter 执行，Esc 或在空行上按 Backspace 退出。F 键在 vi 模式下照样可用；底部一行、帮助页面（`:help`、F1）和各个窗口显示的都是 vi 模式的按键。
+
+<table>
+<thead>
+<tr><th>操作</th><th>vi 模式</th></tr>
+</thead>
+<tbody>
+<tr><td>切换窗格；到左边或右边的窗格</td><td>Tab / Space / Ctrl+W w；Ctrl+W h、Ctrl+W l</td></tr>
+<tr><td>移动光标；前面加计数则移动那么多项，或者到第几项：<code>5j</code>、<code>5G</code>、<code>5gg</code>、<code>:5</code></td><td>j k / ↑ ↓，Ctrl+F Ctrl+B / PgDn PgUp，gg G / Home End</td></tr>
+<tr><td>进入目录；上级目录</td><td>l / Enter；h / Backspace</td></tr>
+<tr><td>标记或取消标记光标所在的条目</td><td>t</td></tr>
+<tr><td>标记光标所在的条目；标记全部条目</td><td>:select；:%select</td></tr>
+<tr><td>丢掉为按键输入的内容，同时清除标记</td><td>Esc</td></tr>
+<tr><td>按名称过滤，和默认模式的 <code>/</code> 一样</td><td>=</td></tr>
+<tr><td>向下或向上找到下一个名称含所输入文字的条目（区分大小写，和 vifm 的默认设置一样；输入的是普通文字，不是正则表达式）；上次搜索的下一个或上一个匹配，加计数则是第几个：<code>3n</code></td><td>/ ?；n N</td></tr>
+<tr><td>按名称、大小、时间排序；反转顺序</td><td>s、:sort；S</td></tr>
+<tr><td>点文件：切换、显示、隐藏</td><td>za、zo、zm</td></tr>
+<tr><td>前往目录：相对窗格当前目录（<code>:cd ..</code>、<code>:cd photos</code>）、绝对路径、<code>~/…</code>、<code>remote:path</code> 或 <code>sftp://me@box</code> 这样的地址；后面什么都不写则回到主目录</td><td>:cd</td></tr>
+<tr><td>从本地磁盘和各个远程中选择窗格显示什么</td><td>F9</td></tr>
+<tr><td>交换窗格</td><td>Ctrl+W x</td></tr>
+<tr><td>重新加载窗格</td><td>Ctrl+L</td></tr>
+<tr><td>复制、移动到另一个窗格</td><td>:copy、:move（F5、F6）</td></tr>
+<tr><td>重命名光标所在的条目，在对话框里改，或者直接改成给出的名称</td><td>cw、:rename、:rename 名称（F2）</td></tr>
+<tr><td>新建目录，在对话框里输入，或者直接用给出的名称</td><td>:mkdir、:mkdir 名称（F7）</td></tr>
+<tr><td>删除，确认之后执行</td><td>dd / DD、:delete（F8、Delete）</td></tr>
+<tr><td>打开或关闭覆写模式</td><td>O</td></tr>
+<tr><td>进入或离开传输队列（队列里的按键和默认模式相同）</td><td>Ctrl+T</td></tr>
+<tr><td>在当前窗格下方打开终端；在终端里则回到窗格</td><td>:shell、F3</td></tr>
+<tr><td>让窗格和它的终端保持在同一个目录，或者取消</td><td>Ctrl+S</td></tr>
+<tr><td>错误日志；设置页面</td><td>E；F4</td></tr>
+<tr><td>帮助</td><td>:help、F1</td></tr>
+<tr><td>退出</td><td>:quit / :qall / ZZ / ZQ、F10</td></tr>
+</tbody>
+</table>
+
+命令可以像在 vifm 里一样缩写：`:co` 即 `:copy`，`:m` 即 `:move`，`:d` 即 `:delete`，`:sor` 即 `:sort`，`:sh` 即 `:shell`，`:h` 即 `:help`，`:q` 即 `:quit`。Ctrl+W 之后的第二个键也可以按住 Ctrl 一起按（`Ctrl+W Ctrl+X`）。rse 自己的按键（F9、O、Ctrl+T、Ctrl+S、E、F3、F4、s、S）都是 vifm 没有占用的。vifm 里有而 rse 没有对应功能的部分没有做：可视模式、复制粘贴（`yy`、`p`）、寄存器、书签、撤销、标签页、`:cd -`、`:%select` 以外的范围，以及 `:copy`、`:move` 后面跟目标路径。和 vifm 不同的地方都来自 rse 自己的操作：`dd` 确认后永久删除，相当于 vifm 的 `DD`，因为 rse 没有回收站。配置文件里的 `[keys]` 只修改默认模式的按键。
 
 ### 鼠标
 
@@ -423,7 +470,7 @@ sftp 以及经由它工作的 rclone 有两个慢的毛病，这套分派就是�
 
 环境变量或命令行里的值不符合它的配置项时会报错，并说明是哪个环境变量，或者是命令行上的。
 
-设置页面（F4）列出所有配置项（包括 `[keys]`）和你的文件给它们的值，可以直接在上面修改：开关类和只有几个取值的配置项，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该配置项则展开它的取值列表供选择；其余配置项按 Enter 或单击进入编辑，按键写成用空格隔开的按键名（`F5 c`）。Del 把配置项从文件里删掉，即恢复默认值。每次修改都立即写入你的文件，文件的其余部分（包括注释）保持原样；不符合配置项的值不会写入。`ui.show_hidden`、`ui.mouse`、`ui.multi_select_modifier`、`ui.drop_action`、`ui.language`、`jobs.max_concurrent`、重试的各项设置（`jobs.retries`、`jobs.retry_delay`、`jobs.retry_backoff`、`jobs.chunked_retry`、`jobs.chunk_size`）和按键立即生效，其余配置项下次启动时生效。环境变量或 `--set` 为本次运行设置了某个配置项时，页面会在文件的值旁边显示那个值。
+设置页面（F4）列出所有配置项（包括 `[keys]`）和你的文件给它们的值，可以直接在上面修改：开关类和只有几个取值的配置项，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该配置项则展开它的取值列表供选择；其余配置项按 Enter 或单击进入编辑，按键写成用空格隔开的按键名（`F5 c`）。Del 把配置项从文件里删掉，即恢复默认值。每次修改都立即写入你的文件，文件的其余部分（包括注释）保持原样；不符合配置项的值不会写入。`ui.show_hidden`、`ui.mouse`、`ui.multi_select_modifier`、`ui.drop_action`、`ui.language`、`ui.key_mode`、`jobs.max_concurrent`、重试的各项设置（`jobs.retries`、`jobs.retry_delay`、`jobs.retry_backoff`、`jobs.chunked_retry`、`jobs.chunk_size`）和按键立即生效，其余配置项下次启动时生效。环境变量或 `--set` 为本次运行设置了某个配置项时，页面会在文件的值旁边显示那个值。
 
 配置项和它们的默认值，和 [`src/defaults.toml`](../src/defaults.toml) 里的一样，再加上 `[keys]`（每个动作的默认按键在帮助界面 `?` 里）：
 
@@ -443,6 +490,7 @@ mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu
 language = "auto"               # "en", "zh-CN", or "auto": Chinese for a zh* locale
+key_mode = "default"            # or "vi": vifm's keys; [keys] is for the default mode
 
 [jobs]
 max_concurrent = 2              # jobs running at once; the rest wait
@@ -551,6 +599,8 @@ This project is not affiliated with, endorsed by, or sponsored by rclone or its 
 This project is not affiliated with, endorsed by, or sponsored by rsync or its maintainers. "rsync" refers to the software developed by the rsync project (https://github.com/RsyncProject/rsync) and is referenced here solely for descriptive purposes.
 
 This project is not affiliated with, endorsed by, or sponsored by lftp or its maintainers. "lftp" refers to the software developed by Alexander V. Lukyanov (https://github.com/lavv17/lftp) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by vifm or its maintainers. "vifm" refers to the software developed by the vifm project (https://github.com/vifm/vifm) and is referenced here solely for descriptive purposes.
 
 ## 许可证
 

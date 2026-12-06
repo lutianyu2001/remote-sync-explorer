@@ -3545,3 +3545,183 @@ fn the_newest_jobs_come_first() {
     let (_, newer) = h.find("copy projects/");
     assert!(newer < older, "{}", h.screen);
 }
+
+// ----- vi mode -------------------------------------------------------------------
+
+/// [`standard`] with vi mode's keys.
+fn vi() -> Harness {
+    let mut h = standard();
+    h.app.keymap = Keymap::new(&std::collections::BTreeMap::new(), KeyMode::Vi)
+        .unwrap_or_else(|e| panic!("{e}"));
+    h.render();
+    h
+}
+
+/// Types `line` on vi mode's line, opened with its first character, and presses Enter.
+fn vi_line(h: &mut Harness, line: &str) {
+    h.type_text(line);
+    h.press(KeyCode::Enter);
+}
+
+#[test]
+fn vi_moves_by_counts_and_key_sequences() {
+    let mut h = vi();
+    assert_eq!(names(&h, 0), ["..", "Docs", "projects", "a.pdf", "b.txt"]);
+    h.type_text("3j");
+    assert_eq!(cursor_name(&h, 0), "a.pdf");
+    h.type_text("gg");
+    assert_eq!(cursor_name(&h, 0), "..");
+    h.type_text("G");
+    assert_eq!(cursor_name(&h, 0), "b.txt");
+    h.type_text("2G");
+    assert_eq!(cursor_name(&h, 0), "Docs");
+    h.type_text("3gg");
+    assert_eq!(cursor_name(&h, 0), "projects");
+    h.type_text("12k");
+    assert_eq!(cursor_name(&h, 0), "..");
+    // What is typed toward a sequence shows on the message line, as in vifm.
+    h.type_text("2g");
+    assert_eq!(h.app.status.as_deref(), Some("2g"));
+    h.press(KeyCode::Esc);
+    h.type_text("j");
+    assert_eq!(cursor_name(&h, 0), "Docs", "Esc dropped the count");
+    // A digit right after Esc is a count, not an F key as in the default mode.
+    h.type_text("gg");
+    h.press(KeyCode::Esc);
+    h.type_text("2j");
+    assert_eq!((cursor_name(&h, 0).as_str(), h.app.dialog.is_none()), ("projects", true));
+}
+
+#[test]
+fn vi_sequences_reach_the_actions() {
+    let mut h = vi();
+    select(&mut h, "a.pdf");
+    h.type_text("d");
+    assert!(h.app.dialog.is_none(), "d alone waits for the next key");
+    h.type_text("x");
+    assert!(h.app.dialog.is_none(), "dx is nothing");
+    h.type_text("dd");
+    assert!(
+        matches!(&h.app.dialog, Some(Dialog::Confirm { plan, .. }) if plan.kind == OpKind::Delete)
+    );
+    h.press(KeyCode::Esc);
+    h.type_text("cw");
+    assert!(matches!(
+        &h.app.dialog,
+        Some(Dialog::Input { purpose: InputPurpose::Rename(m), .. }) if m.name == "a.pdf"
+    ));
+    h.press(KeyCode::Esc);
+    h.type_text("zo");
+    assert!(names(&h, 0).contains(&".bashrc".to_owned()));
+    h.type_text("zo");
+    assert!(names(&h, 0).contains(&".bashrc".to_owned()), "zo only shows");
+    h.type_text("zm");
+    assert!(!names(&h, 0).contains(&".bashrc".to_owned()));
+    h.type_text("za");
+    assert!(names(&h, 0).contains(&".bashrc".to_owned()));
+    h.press_mod(KeyCode::Char('w'), KeyModifiers::CONTROL);
+    h.type_text("l");
+    assert_eq!(h.app.active, 1);
+    h.press_mod(KeyCode::Char('w'), KeyModifiers::CONTROL);
+    h.type_text("x");
+    assert_eq!((h.app.panes[0].loc.clone(), h.app.panes[1].loc.clone()), (nas(), home()));
+    // t marks, as Space does in the default mode, where Space here switches panes.
+    h.press(KeyCode::Char(' '));
+    assert_eq!(h.app.active, 0);
+    h.type_text("jt");
+    assert_eq!(h.app.panes[0].marks.len(), 1);
+    assert_eq!(h.app.panes[0].cursor, 1, "t leaves the cursor where it is");
+    h.type_text("t");
+    assert!(h.app.panes[0].marks.is_empty(), "t again unmarks");
+    h.type_text("t2");
+    h.press(KeyCode::Esc);
+    assert!(h.app.panes[0].marks.is_empty(), "Esc drops the marks, as in vifm");
+    h.type_text("j");
+    assert_eq!(h.app.panes[0].cursor, 2, "and the count");
+}
+
+#[test]
+fn vi_commands() {
+    let mut h = vi();
+    select(&mut h, "b.txt");
+    vi_line(&mut h, ":co");
+    assert!(
+        matches!(&h.app.dialog, Some(Dialog::Confirm { plan, .. }) if plan.kind == OpKind::Copy)
+    );
+    h.press(KeyCode::Esc);
+    vi_line(&mut h, ":move");
+    assert!(
+        matches!(&h.app.dialog, Some(Dialog::Confirm { plan, .. }) if plan.kind == OpKind::Move)
+    );
+    h.press(KeyCode::Esc);
+    vi_line(&mut h, ":cd projects");
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].loc, Location::new("/", "home/sky/projects"));
+    vi_line(&mut h, ":cd ..");
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].loc, home());
+    vi_line(&mut h, ":cd /home");
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].loc, Location::new("/", "home"));
+    vi_line(&mut h, ":cd");
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].loc, home(), ":cd alone goes home");
+    vi_line(&mut h, ":3");
+    assert_eq!(cursor_name(&h, 0), "projects");
+    vi_line(&mut h, ":sel");
+    assert_eq!(h.app.panes[0].marks.len(), 1, ":select marks the entry under the cursor");
+    vi_line(&mut h, ":%select");
+    assert_eq!(h.app.panes[0].marks.len(), 4);
+    vi_line(&mut h, ":%sel");
+    assert_eq!(h.app.panes[0].marks.len(), 4, ":select does not unmark");
+    vi_line(&mut h, ":%d");
+    assert_eq!(
+        h.app.status.as_deref(),
+        Some("Of ranges, rse has only % before select: d takes none")
+    );
+    vi_line(&mut h, ":nope");
+    assert_eq!(h.app.status.as_deref(), Some("Not a command: nope"));
+    vi_line(&mut h, ":co /tmp");
+    assert_eq!(h.app.status.as_deref(), Some(":co takes nothing after it"));
+    h.type_text(":mkdir");
+    h.press(KeyCode::Esc);
+    assert!(h.app.dialog.is_none(), "Esc leaves the line");
+    vi_line(&mut h, ":mkdir new");
+    assert_eq!(last_call(&h, "operations/mkdir"), json!({"fs": "/home/sky", "remote": "new"}));
+    vi_line(&mut h, ":q");
+    assert_ne!(h.app.quit, QuitState::Running);
+}
+
+#[test]
+fn vi_searches_names() {
+    let mut h = vi();
+    vi_line(&mut h, "/s");
+    assert_eq!(cursor_name(&h, 0), "Docs");
+    h.type_text("n");
+    assert_eq!(cursor_name(&h, 0), "projects");
+    h.type_text("n");
+    assert_eq!(cursor_name(&h, 0), "Docs", "from the end round to the start");
+    h.type_text("N");
+    assert_eq!(cursor_name(&h, 0), "projects");
+    vi_line(&mut h, "?pdf");
+    assert_eq!(cursor_name(&h, 0), "a.pdf");
+    vi_line(&mut h, "/S");
+    assert_eq!(h.app.status.as_deref(), Some("No name has S"), "case counts, as in vifm");
+}
+
+#[test]
+fn vi_hints_and_window_names_show_vi_keys() {
+    let (backend, _) = fake_fs(&[("/home/sky", vec![]), ("nas:backup", vec![])], &[]);
+    let mut h = Harness::with(backend, home(), nas(), UiConfig::default(), 160, 30);
+    h.app.keymap = Keymap::new(&std::collections::BTreeMap::new(), KeyMode::Vi)
+        .unwrap_or_else(|e| panic!("{e}"));
+    h.render();
+    for hint in ["cw Rename", ":co Copy", ":m Move", "dd Delete", ":h Help", ":q Quit"] {
+        assert!(h.screen.contains(hint), "{hint}\n{}", h.screen);
+    }
+    assert!(!h.screen.contains("[1]") && !h.screen.contains("[2]"), "{}", h.screen);
+    h.type_text(":cd ~");
+    let screen = h.render().to_owned();
+    let last = screen.lines().last().unwrap_or_default();
+    assert!(last.starts_with(":cd ~"), "{last}");
+}

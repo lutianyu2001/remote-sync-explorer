@@ -1,5 +1,6 @@
 ---
 source: src/ui/tests.rs
+assertion_line: 288
 expression: h.render()
 ---
 ╭───────╮╭─[1] Address────────────────────────────────╮╭───╮╭────────╮╭─[3] Address───────────────────────────────╮╭───╮
@@ -19,10 +20,10 @@ expression: h.render()
 │    │   Multi-select modifier       multi_select_modifier    ◂    Ctrl     ▸  ctrl                               │    │
 │    │   Drop action                 drop_action              ◂     Ask     ▸  ask                                │    │
 │    │   Language                    language                 ◂   System    ▸  auto                               │    │
+│    │   Keys                        key_mode                 ◂   Default   ▸  default                            │    │
 │    │                                                                                                            │    │
 │    │ Jobs  [jobs]                                                                                               │    │
 │    │   Concurrent jobs             max_concurrent                  2                                            │    │
-│    │   Progress interval (ms)      poll_ms                        500                                           │    │
 │    │────────────────────────────────────────────────────────────────────────────────────────────────────────────│    │
 │    │ rclone.config: The rclone.conf to use; empty for rclone's own default                                      │    │
 │    │                                                                                                            │    │

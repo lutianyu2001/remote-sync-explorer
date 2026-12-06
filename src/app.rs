@@ -13,7 +13,7 @@ use crate::event::{BrowseOp, Entry, Event, JobId, JobSnapshot, Mark, PaneId, Req
 use crate::exec::Exec;
 use crate::hitmap::{HitMap, ScrollbarArea, Target};
 use crate::jobs::{Checked, Effect, Engine, JobState, OpKind, Queue, Transfer, same_name};
-use crate::keymap::{Action, Keymap};
+use crate::keymap::{Action, KeyMode, Keymap};
 use crate::location::{Destination, Location, endpoint_key, safe_name};
 use crate::rclone::RpcError;
 use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
@@ -21,8 +21,12 @@ use crate::ui::text::shown;
 
 mod settings;
 mod term;
+mod vi;
+
 pub use settings::SettingsPage;
 pub use term::{TermState, Terminal};
+pub use vi::LineKind;
+use vi::ViState;
 
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const QUIT_GRACE: Duration = Duration::from_secs(5);
@@ -450,6 +454,12 @@ pub enum Dialog {
     Settings(Box<SettingsPage>),
     /// Typing a name filter for the active pane.
     Filter,
+    /// Vi mode: a command or a search typed on the message line.
+    Line {
+        kind: LineKind,
+        text: String,
+        cursor: usize,
+    },
     /// A yes-or-no question of ssh's own, such as whether to trust a new host key.
     SshConfirm {
         question: String,
@@ -488,7 +498,8 @@ impl Dialog {
             | Self::Help { .. }
             | Self::Errors { .. }
             | Self::Settings(_)
-            | Self::Filter => Vec::new(),
+            | Self::Filter
+            | Self::Line { .. } => Vec::new(),
         }
     }
 
@@ -732,6 +743,8 @@ pub struct App {
     last_click: Option<((u16, u16), Instant)>,
     /// When Esc was last pressed by itself, for `ESC_PREFIX`.
     esc_at: Option<Instant>,
+    /// Vi mode: keys typed toward an action, and the last search.
+    vi: ViState,
     /// When the current dialog (or conflict step) appeared, for `CLICK_GUARD`.
     dialog_since: Option<Instant>,
     queue_file: Option<PathBuf>,
@@ -795,6 +808,7 @@ impl App {
             job_failures: Vec::new(),
             last_click: None,
             esc_at: None,
+            vi: ViState::default(),
             dialog_since: None,
             queue_file: init.queue_file,
             saved: init.saved.clone(),
@@ -1124,7 +1138,8 @@ impl App {
         let bound = || self.keymap.pane_action(&key).or(self.keymap.queue_action(&key)).is_some();
         let stands = match key.modifiers {
             KeyModifiers::ALT => !bound(),
-            KeyModifiers::NONE => after_esc,
+            // In vi mode a digit after Esc starts a count.
+            KeyModifiers::NONE => after_esc && self.keymap.mode() == KeyMode::Default,
             _ => false,
         };
         if stands { KeyEvent::new(KeyCode::F(number), KeyModifiers::NONE) } else { key }
@@ -1183,6 +1198,10 @@ impl App {
                     }
                 }
             }
+            return;
+        }
+        if self.keymap.mode() == KeyMode::Vi {
+            self.vi_key(key, now);
             return;
         }
         if key.code == KeyCode::Esc {
@@ -1281,6 +1300,19 @@ impl App {
                 self.show_hidden = !self.show_hidden;
                 self.rebuild_all();
             }
+            Action::ShowHidden | Action::HideHidden => {
+                let on = action == Action::ShowHidden;
+                if self.show_hidden != on {
+                    self.show_hidden = on;
+                    self.rebuild_all();
+                }
+            }
+            Action::Command => self.open_line(LineKind::Command),
+            Action::Search => self.open_line(LineKind::Search),
+            Action::SearchBack => self.open_line(LineKind::SearchBack),
+            Action::SearchNext | Action::SearchPrev => {
+                self.vi_action(action, None, now);
+            }
             Action::Goto => self.dialog = Some(self.goto_dialog(pane)),
             Action::Remote => {
                 self.exec.remotes();
@@ -1351,6 +1383,11 @@ impl App {
     fn dialog_key(&mut self, key: KeyEvent, now: Instant) {
         let Some(mut dialog) = self.dialog.take() else { return };
         match &mut dialog {
+            Dialog::Line { kind, text, cursor } => {
+                if !self.line_key(*kind, text, cursor, key, now) {
+                    return;
+                }
+            }
             Dialog::Filter => {
                 let pane = self.active;
                 match key.code {
@@ -1969,7 +2006,8 @@ impl App {
             | Dialog::Help { .. }
             | Dialog::Errors { .. }
             | Dialog::Settings(_)
-            | Dialog::Filter => {}
+            | Dialog::Filter
+            | Dialog::Line { .. } => {}
         }
     }
 
@@ -2490,8 +2528,9 @@ impl App {
         // Only plain clicks start a double click.
         self.last_click = if double || multi { None } else { Some((at, now)) };
 
-        // A click ends filter typing (the filter stays) and then acts normally.
-        if self.dialog == Some(Dialog::Filter) {
+        // A click ends filter typing (the filter stays), or the vi line, and then acts
+        // normally.
+        if matches!(self.dialog, Some(Dialog::Filter | Dialog::Line { .. })) {
             self.dialog = None;
         }
         if let Some(dialog) = self.dialog.take() {
@@ -2798,7 +2837,9 @@ impl App {
             _ => 0,
         };
         // The entries scroll under the filter being typed, as they do without it.
-        if let Some(dialog) = self.dialog.as_mut().filter(|d| **d != Dialog::Filter) {
+        if let Some(dialog) =
+            self.dialog.as_mut().filter(|d| !matches!(d, Dialog::Filter | Dialog::Line { .. }))
+        {
             match dialog {
                 Dialog::Help { scroll } | Dialog::Errors { scroll } => {
                     *scroll = if down {

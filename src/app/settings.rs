@@ -234,6 +234,7 @@ impl App {
         }
         self.ui = config.ui;
         self.keymap = keymap;
+        self.vi = super::ViState::default();
         self.queue.set_retry(config.jobs.retry_policy());
         let effects = self.queue.set_max_concurrent(config.jobs.max_concurrent);
         self.run_effects(effects);

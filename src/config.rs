@@ -117,6 +117,8 @@ pub struct UiConfig {
     pub multi_select_modifier: MultiSelectModifier,
     pub drop_action: DropAction,
     pub language: Language,
+    /// The default keys, or vifm's.
+    pub key_mode: crate::keymap::KeyMode,
 }
 
 impl Default for UiConfig {
@@ -129,6 +131,7 @@ impl Default for UiConfig {
             multi_select_modifier: MultiSelectModifier::Ctrl,
             drop_action: DropAction::Ask,
             language: Language::Auto,
+            key_mode: crate::keymap::KeyMode::Default,
         }
     }
 }
@@ -379,7 +382,7 @@ mod tests {
             .map(|(name, keys)| (name.to_owned(), keys.iter().map(|k| (*k).to_owned()).collect()))
             .collect();
         assert_eq!(c.keys, keys);
-        assert!(crate::keymap::Keymap::new(&c.keys).is_ok());
+        assert!(crate::keymap::Keymap::new(&c.keys, c.ui.key_mode).is_ok());
     }
 
     #[test]
@@ -444,7 +447,7 @@ move = ["F6", "m"]
         assert!(Config::parse("[rclone]\ntransfers = -1\n").is_err());
         assert!(
             Config::parse("[keys]\ncopy = [\"NoSuchKey\"]\n")
-                .is_ok_and(|c| { crate::keymap::Keymap::new(&c.keys).is_err() })
+                .is_ok_and(|c| { crate::keymap::Keymap::new(&c.keys, c.ui.key_mode).is_err() })
         );
     }
 

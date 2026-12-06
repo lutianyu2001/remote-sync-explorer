@@ -307,12 +307,17 @@ or one with
 .B /
 in it) is left out, and the message line says how many were.
 .SH KEYS
-All keys can be changed in the config file
+These are the default mode's keys;
+.B VI MODE
+has vifm's.
+All of them can be changed in the config file
 .RB ( [keys] ).
 The F keys have letter aliases for keyboards without them.
-As in Midnight Commander, Alt with a digit, or Esc followed by the digit within a second, stands
-for one: 1 to 9 for F1 to F9, 0 for F10, q for F11 and w for F12. Esc first does what Esc does, and one that closes a dialog starts no such pair;
-Alt with a key the configuration binds keeps that meaning.
+As in Midnight Commander, Alt with a digit stands for one: 1 to 9 for F1 to F9, 0 for
+F10, q for F11 and w for F12; Alt with a key the configuration binds keeps that meaning.
+So does Esc followed by the digit within a second, except in vi mode, where a digit
+after Esc starts a count; Esc first does what Esc does, and one that closes a dialog
+starts no such pair.
 The mc column gives the key Midnight Commander uses for the same action, for those who
 know it; a key the two share spans both columns.
 .SS The panes
@@ -550,6 +555,113 @@ In a text field, Ctrl+U clears it, and
 or
 .B >
 at either end says the text goes on beyond it.
+.SH VI MODE
+With
+.B ui.key_mode\ =\ \(dqvi\(dq
+(the settings page's
+.BR Keys ,
+which holds at once) rse takes vifm's keys: key sequences, a count in front of a key,
+.B :
+commands and
+.B /
+search.
+What is typed toward a sequence or a count shows on the message line; Esc drops it, and
+the marks, as in vifm.
+.B :
+and
+.B /
+open a line in place of the message line: Enter runs it, Esc, or Backspace on an empty
+line, leaves it.
+The F keys work in vi mode too, and the hints, the help and the windows show vi mode's
+keys.
+.B [keys]
+changes the default mode's keys only.
+.TP
+.BR Tab ", " Space ", " "Ctrl+W w" "; " "Ctrl+W h" ", " "Ctrl+W l"
+Switch panes; the left or the right pane.
+.TP
+.BR j ", " k ", " Ctrl+F ", " Ctrl+B ", " gg ", " G
+Move the cursor, as the arrows, PgDn, PgUp, Home and End do.
+A count first moves that many entries
+.RB ( 5j ),
+or to that entry
+.RB ( 5G ", " 5gg ", " :5 ).
+.TP
+.BR l "; " h
+Open the directory; the parent directory.
+.TP
+.B t
+Mark or unmark the entry under the cursor.
+.TP
+.BR :select "; " :%select
+Mark the entry under the cursor; every entry.
+.TP
+.B =
+Filter by name.
+.TP
+.BR / ", " ? "; " n ", " N
+Go to the next entry whose name has the text typed, forward or backward (case counts;
+plain text, not a regular expression); the next or the previous match of the last
+search, with a count the third one
+.RB ( 3n ).
+.TP
+.BR s ", " :sort "; " S
+Sort by name, size, time; reverse the order.
+.TP
+.BR za ", " zo ", " zm
+Toggle, show, hide the dot files.
+.TP
+.BI ":cd " path
+Go to
+.I path
+from the pane's directory, or to an absolute path,
+.BR \(ti/ ...,
+.I remote:path
+or an address; with nothing after it, home.
+.TP
+.BR "Ctrl+W x" "; " Ctrl+L
+Swap the panes; reload the pane.
+.TP
+.BR :copy ", " :move
+Copy, move to the other pane
+.RB ( F5 ", " F6 ).
+.TP
+.BR cw ", " ":rename \fR[\fIname\fR]"
+Rename the entry under the cursor, in a dialog or to
+.I name
+.RB ( F2 ).
+.TP
+.BR ":mkdir \fR[\fIname\fR]"
+New directory, in a dialog or named
+.I name
+.RB ( F7 ).
+.TP
+.BR dd ", " DD ", " :delete
+Delete, after you confirm, permanently: rse has no trash
+.RB ( F8 ", " Delete ).
+.TP
+.BR :shell ", " F3
+Terminal under the active pane; in the terminal, back to the panes.
+.TP
+.BR :help ", " F1 "; " ":quit" ", " :qall ", " ZZ ", " ZQ ", " F10
+Help; quit.
+.TP
+.BR F9 ", " O ", " Ctrl+T ", " Ctrl+S ", " E ", " F4
+As in the default mode: choose a remote, overwrite mode, the transfer queue (whose
+keys are the default mode's), terminal sync, the error log, settings.
+.PP
+A command may be shortened as in vifm:
+.BR :co ", " :m ", " :d ", " :sor ", " :sh ", " :h ", " :q .
+After Ctrl+W, the second key may be pressed with Ctrl too.
+Visual mode, yanking and putting, registers, bookmarks, undo, tabs,
+.BR ":cd \-" ,
+ranges other than
+.B :%select
+and
+.B :copy
+or
+.B :move
+to a path are not there.
 .SH MOUSE
 Mouse support is on by default
 .RB ( ui.mouse ).
@@ -705,6 +817,7 @@ mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"      # or "copy"
 language = "auto"        # "en", "zh\-CN", or the system's
+key_mode = "default"     # or "vi": vifm's keys
 
 [jobs]
 max_concurrent = 2       # jobs running at once
@@ -744,6 +857,7 @@ included, stays as it was written; a value that does not fit its setting is not 
 .BR ui.multi_select_modifier ,
 .BR ui.drop_action ,
 .BR ui.language ,
+.BR ui.key_mode ,
 .BR jobs.max_concurrent ,
 the retry settings
 .RB ( jobs.retries ", " jobs.retry_delay ", " jobs.retry_backoff ,
@@ -865,6 +979,7 @@ Never use rsync, for this run.
 .BR rclone (1),
 .BR rsync (1),
 .BR ssh (1),
-.BR ssh_config (5)
+.BR ssh_config (5),
+.BR vifm (1)
 .PP
 The README: https://github.com/lutianyu2001/remote-sync-explorer

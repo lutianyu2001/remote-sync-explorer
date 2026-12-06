@@ -144,6 +144,9 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
     if let Some(dialog) = &app.dialog {
         if *dialog == Dialog::Filter {
             cursor = draw_filter(buf, &map, app);
+        } else if let Dialog::Line { kind, text, cursor: at } = dialog {
+            let line = Rect::new(area.x, message_y, area.width, 1);
+            cursor = Some(draw_line(buf, line, kind.prompt(), text, *at));
         } else if let Dialog::Input {
             purpose: purpose @ InputPurpose::Goto { .. },
             text,
@@ -183,7 +186,7 @@ const FOCUSED: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD
 
 /// A window named `name` after the key of `action`, which focuses it: `[1] Address`.
 fn named<'a>(app: &'a App, action: Action, name: &'a str) -> Window<'a> {
-    Window::new().name(app.keymap.label(action), name)
+    Window::new().name(app.keymap.window_key(action), name)
 }
 
 /// Draws `window` over `area`; returns its inside.
@@ -260,6 +263,22 @@ fn draw_overwrite_mode(buf: &mut Buffer, area: Rect, app: &App) {
     let key = app.keymap.label(Action::OverwriteMode);
     let note = format!(" {}", tr!("overwrite-mode-note", key = key));
     buf.set_stringn(x, area.y, &note, w.saturating_sub(usize::from(x - area.x)), style);
+}
+
+/// Vi mode's command or search line, over the message line as in vifm; returns where
+/// the cursor goes. A line wider than the row shows its end.
+fn draw_line(buf: &mut Buffer, area: Rect, prompt: char, text: &str, at: usize) -> (u16, u16) {
+    buf.set_style(area, Style::new());
+    for x in area.x..area.x + area.width {
+        buf[(x, area.y)].set_symbol(" ");
+    }
+    let before: String = std::iter::once(prompt).chain(text.chars().take(at)).collect();
+    let after: String = text.chars().skip(at).collect();
+    let room = usize::from(area.width.saturating_sub(1));
+    let before = text::take_width_end(&before, room);
+    let (x, _) = buf.set_stringn(area.x, area.y, before, room, Style::new());
+    buf.set_stringn(x, area.y, &after, usize::from(area.x + area.width - x), Style::new());
+    (x, area.y)
 }
 
 /// The filter being typed, on the active pane's own line under its entries.

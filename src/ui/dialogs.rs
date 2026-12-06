@@ -89,7 +89,7 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
             boxed(buf, screen, &tr!("ssh-title"), &lines, &dialog.buttons(), Some(*focus))
         }
         Dialog::Settings(page) => super::settings::draw(buf, screen, app, page),
-        Dialog::Filter => Drawn::default(),
+        Dialog::Filter | Dialog::Line { .. } => Drawn::default(),
     }
 }
 
@@ -329,7 +329,7 @@ fn job_failed_text(app: &App, ids: &[JobId], chunkable: bool) -> Vec<(String, St
     let key = |action| app.keymap.label(action).to_owned();
     lines.push(note(&tr!(
         "failed-later-note",
-        queue = key(Action::FocusQueue),
+        queue = app.keymap.window_key(Action::FocusQueue),
         retry = key(Action::QueueRetry),
         chunked = key(Action::QueueRetryChunked)
     )));

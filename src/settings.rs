@@ -21,6 +21,7 @@ const CHOICES: &[(&str, &[&str])] = &[
     ("ui.multi_select_modifier", &["ctrl", "alt"]),
     ("ui.drop_action", &["ask", "copy"]),
     ("ui.language", &["auto", "en", "zh-CN"]),
+    ("ui.key_mode", &["default", "vi"]),
     ("jobs.engine", &["auto", "rclone"]),
 ];
 
@@ -32,6 +33,7 @@ const LIVE: &[&str] = &[
     "ui.multi_select_modifier",
     "ui.drop_action",
     "ui.language",
+    "ui.key_mode",
     "jobs.max_concurrent",
     "jobs.retries",
     "jobs.retry_delay",
@@ -319,13 +321,13 @@ impl Source {
         };
         // The file as it would be: valid on its own, and with the other layers.
         let alone = Config::parse(&new)?;
-        Keymap::new(&alone.keys)?;
+        Keymap::new(&alone.keys, alone.ui.key_mode)?;
         layers.set_user_text(&new, path)?;
         if !same(&layers.user_values(), &expected) {
             bail!("{}", tr!("settings-by-hand", key = key, path = path.display().to_string()));
         }
         let config = Config::from_layers(&layers, path)?;
-        let keymap = Keymap::new(&config.keys)?;
+        let keymap = Keymap::new(&config.keys, config.ui.key_mode)?;
         save(path, &new).with_context(|| path.display().to_string())?;
         Ok((config, keymap))
     }
@@ -569,6 +571,21 @@ mod tests {
             fs::read_to_string(&file).unwrap(),
             "[jobs]\n\n[keys]\ncopy = [\"F5\", \"y\"]\n"
         );
+    }
+
+    #[test]
+    fn the_key_mode_is_a_choice_that_holds_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        let source = source(&file, &[], &[]);
+        let rows = source.rows().unwrap();
+        let mode = row(&rows, "ui.key_mode");
+        assert_eq!((mode.kind, mode.live), (Kind::Choice(&["default", "vi"]), true));
+        let vi = Value::Str("vi".to_owned());
+        let (config, keymap) = source.write("ui.key_mode", Some(&vi)).unwrap();
+        assert_eq!(config.ui.key_mode, crate::keymap::KeyMode::Vi);
+        assert_eq!(keymap.label(crate::keymap::Action::Copy), ":co");
+        assert!(source.write("ui.key_mode", Some(&Value::Str("emacs".to_owned()))).is_err());
     }
 
     #[test]

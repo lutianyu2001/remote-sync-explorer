@@ -119,7 +119,7 @@ SMB；第一级名称是共享名。
 .PP
 显示不出来的名称（例如含控制字符的）里，该字符显示为 \fB�\fR。服务器列出的名称如果可能跳出当前目录（\fB..\fR 或含 \fB/\fR 的名称），这样的条目不显示，消息行会说明有几个。
 .SH 按键
-所有按键都可以在配置文件里修改（\fB[keys]\fR）。F 键都有字母键的替代，供没有 F 键的键盘使用；和 Midnight Commander 一样，Alt 加数字，或者先按 Esc、一秒内再按数字，也代表一个 F 键：1 到 9 是 F1 到 F9，0 是 F10，q 是 F11，w 是 F12（Esc 先照常起作用，用来关闭对话框的那一下不算；配置里绑定了的 Alt 组合键保持原来的含义）。mc 一列是 Midnight Commander 里做同一件事的按键，供熟悉它的人参考；两者相同的按键横跨两列。
+这里是默认模式的按键，\fBVI 模式\fR 一节是 vifm 的按键。默认模式的按键都可以在配置文件里修改（\fB[keys]\fR）。F 键都有字母键的替代，供没有 F 键的键盘使用；和 Midnight Commander 一样，Alt 加数字也代表一个 F 键：1 到 9 是 F1 到 F9，0 是 F10，q 是 F11，w 是 F12（配置里绑定了的 Alt 组合键仍按配置起作用）。先按 Esc、一秒内再按数字也一样，只有 vi 模式例外，那里 Esc 之后的数字是计数；Esc 先照常起作用，用来关闭对话框的那一下不算。mc 一列是 Midnight Commander 里做同一件事的按键，供熟悉它的人参考；两者相同的按键横跨两列。
 .SS 窗格
 .ad l
 .TS
@@ -348,6 +348,76 @@ T}
 回到窗格。
 .SS 对话框
 Enter 按下高亮的按钮，Esc 取消，Tab、方向键或点击选择别的按钮。在文本框里，Ctrl+U 清空内容；两端的 \fB<\fR 或 \fB>\fR 表示文字超出了那一端。
+.SH VI 模式
+设置
+.B ui.key_mode\ =\ \(dqvi\(dq
+（设置页面里的“键位”，立即生效）后，rse 使用 vifm 的按键：按键序列、按键前面的计数、
+.B :
+命令和
+.B /
+搜索。为按键序列或计数输入的内容显示在消息行上，按 Esc 会丢掉它，同时清除标记，和 vifm 一样。
+.B :
+和
+.B /
+在消息行的位置打开一行输入：Enter 执行，Esc 或在空行上按 Backspace 退出。F 键在 vi 模式下照样可用，按键提示、帮助和各个窗口显示的都是 vi 模式的按键。
+.B [keys]
+只修改默认模式的按键。
+.TP
+.BR Tab "、" Space "、" "Ctrl+W w" "；" "Ctrl+W h" "、" "Ctrl+W l"
+切换窗格；到左边或右边的窗格。
+.TP
+.BR j "、" k "、" Ctrl+F "、" Ctrl+B "、" gg "、" G
+移动光标，和方向键、PgDn、PgUp、Home、End 一样。前面加计数则移动那么多项（\fB5j\fR），或者到第几项（\fB5G\fR、\fB5gg\fR、\fB:5\fR）。
+.TP
+.BR l "；" h
+进入目录；上级目录。
+.TP
+.B t
+标记或取消标记光标所在的条目。
+.TP
+.BR :select "；" :%select
+标记光标所在的条目；标记全部条目。
+.TP
+.B =
+按名称过滤。
+.TP
+.BR / "、" ? "；" n "、" N
+向下或向上找到下一个名称含所输入文字的条目（区分大小写；输入的是普通文字，不是正则表达式）；上次搜索的下一个或上一个匹配，加计数则是第几个（\fB3n\fR）。
+.TP
+.BR s "、" :sort "；" S
+按名称、大小、时间排序；反转顺序。
+.TP
+.BR za "、" zo "、" zm
+切换、显示、隐藏点文件。
+.TP
+.BI ":cd " 路径
+前往相对窗格当前目录的\fI路径\fR，或者绝对路径、\fB\(ti/\fR...、\fIremote:path\fR、地址；后面什么都不写则回到主目录。
+.TP
+.BR "Ctrl+W x" "；" Ctrl+L
+交换窗格；重新加载窗格。
+.TP
+.BR :copy "、" :move
+复制、移动到另一个窗格（\fBF5\fR、\fBF6\fR）。
+.TP
+.BR cw "、" ":rename \fR[\fI名称\fR]"
+重命名光标所在的条目，在对话框里改，或者直接改成\fI名称\fR（\fBF2\fR）。
+.TP
+.BR ":mkdir \fR[\fI名称\fR]"
+新建目录，在对话框里输入，或者直接用\fI名称\fR（\fBF7\fR）。
+.TP
+.BR dd "、" DD "、" :delete
+确认后永久删除，因为 rse 没有回收站（\fBF8\fR、\fBDelete\fR）。
+.TP
+.BR :shell "、" F3
+在当前窗格下方打开终端；在终端里则回到窗格。
+.TP
+.BR :help "、" F1 "；" :quit "、" :qall "、" ZZ "、" ZQ "、" F10
+帮助；退出。
+.TP
+.BR F9 "、" O "、" Ctrl+T "、" Ctrl+S "、" E "、" F4
+和默认模式一样：选择远程、覆写模式、传输队列（队列里的按键和默认模式相同）、终端同步、错误日志、设置。
+.PP
+命令可以像在 vifm 里一样缩写：\fB:co\fR、\fB:m\fR、\fB:d\fR、\fB:sor\fR、\fB:sh\fR、\fB:h\fR、\fB:q\fR。Ctrl+W 之后的第二个键也可以按住 Ctrl 一起按。可视模式、复制粘贴、寄存器、书签、撤销、标签页、\fB:cd \-\fR、\fB:%select\fR 以外的范围，以及 \fB:copy\fR、\fB:move\fR 后面跟目标路径，都没有做。
 .SH 鼠标
 鼠标默认开启（\fBui.mouse\fR）。单击把光标移到那里、清除选中并让该窗格获得焦点；按住 Ctrl 单击或右键单击，选中或取消选中，保留其他选中；按住 Alt 单击（终端把 Shift+单击交给程序时，Shift 也一样），选中从光标到该处的所有条目；双击打开目录，在 \fB..\fR 上则回到上级；滚轮滚动指针下的窗格；在传输窗口、远程选择框或设置页上，滚轮移动光标，方向和窗格内容的移动方向相同，即窗格往下滚时光标往上移；拖动窗格右边框内侧的滚动条（条目放不下时才显示）同样滚动该窗格；单击它的轨道把滑块移到那里，单击它的 \fB▴\fR 或 \fB▾\fR 滚动一行；点击列标题按该列排序，再点一次反向；点击窗格里的空白处清除选中；点击地址编辑地址，点击 \fB↻\fR 刷新窗格，点击 \fB⇅\fR 让窗格和它的终端保持在同一个目录，或者停止；点击队列中的一行选中该任务，点击它的 \fB✕\fR 取消任务；点击按键提示即执行。
 .PP
@@ -383,6 +453,7 @@ mouse = true
 multi_select_modifier = "ctrl"  # 或 "alt"
 drop_action = "ask"      # 或 "copy"
 language = "auto"        # "en"、"zh\-CN"，或跟随系统
+key_mode = "default"     # 或 "vi"：vifm 的按键
 
 [jobs]
 max_concurrent = 2       # 同时运行的任务数
@@ -401,7 +472,7 @@ copy = ["F5", "c"]       # 任何操作，按下面的名称
 .PP
 操作的名称有 switch_pane, up, down, page_up, page_down, home, end, enter, parent, mark, mark_all, filter, sort, sort_reverse, toggle_hidden, goto, remote, swap, refresh, copy, move, rename, mkdir, delete, overwrite_mode, queue, terminal, terminal_sync, focus_left_address, focus_left, focus_right_address, focus_right, focus_queue, error_log, settings, help, quit, queue_cancel, queue_retry, queue_retry_chunked, queue_clear。按键写作 F5、c、E、Ctrl+U、Alt+x、Space、Enter、PgDn 或 Delete 这样。
 .PP
-设置页面（\fBF4\fR）列出所有设置和配置文件给它们的值，可以直接在上面修改：开关类和只有几个取值的设置，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该设置则展开它的取值列表供选择；其余设置按 Enter 或单击进入编辑，按键写成用空格隔开的按键名。Del 把设置从文件里删掉，即恢复默认值。每次修改都立即写入配置文件，文件的其余部分（包括注释）保持原样；不符合设置的值不会写入。\fBui.show_hidden\fR、\fBui.mouse\fR、\fBui.multi_select_modifier\fR、\fBui.drop_action\fR、\fBui.language\fR、\fBjobs.max_concurrent\fR、重试的各项设置（\fBjobs.retries\fR、\fBjobs.retry_delay\fR、\fBjobs.retry_backoff\fR、\fBjobs.chunked_retry\fR、\fBjobs.chunk_size\fR）和按键立即生效，其余设置下次启动时生效。环境变量或 \fB\-\-set\fR 为本次运行设了某项设置时，页面会在文件的值旁边显示那个值。
+设置页面（\fBF4\fR）列出所有设置和配置文件给它们的值，可以直接在上面修改：开关类和只有几个取值的设置，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该设置则展开它的取值列表供选择；其余设置按 Enter 或单击进入编辑，按键写成用空格隔开的按键名。Del 把设置从文件里删掉，即恢复默认值。每次修改都立即写入配置文件，文件的其余部分（包括注释）保持原样；不符合设置的值不会写入。\fBui.show_hidden\fR、\fBui.mouse\fR、\fBui.multi_select_modifier\fR、\fBui.drop_action\fR、\fBui.language\fR、\fBui.key_mode\fR、\fBjobs.max_concurrent\fR、重试的各项设置（\fBjobs.retries\fR、\fBjobs.retry_delay\fR、\fBjobs.retry_backoff\fR、\fBjobs.chunked_retry\fR、\fBjobs.chunk_size\fR）和按键立即生效，其余设置下次启动时生效。环境变量或 \fB\-\-set\fR 为本次运行设了某项设置时，页面会在文件的值旁边显示那个值。
 .SH 经由 OpenSSH 的 SFTP
 rse 经由系统 ssh 访问 sftp 服务器，所以 \fI\(ti/.ssh/config\fR 里的设置都适用。每台服务器只登录一次，并保持这条主连接；rclone 的所有连接都经由它，所以服务器每次会话只看到一次登录。这条连接不转发 agent、X11 或端口。ssh 要的密码、密钥口令或一次性验证码在对话框里询问，对话框可以记住密码（见\fB文件\fR一节）。没有 ssh、\fBrclone.system_ssh\fR 为 false、远程需要只有 rclone 内置 ssh 才能做的事，或经由 ssh 登录失败时，改用 rclone 内置的 ssh；这时它按 ssh 的 \fIknown_hosts\fR 检查主机密钥。
 .SH 环境变量
@@ -464,6 +535,6 @@ rse \-c ui.language=zh\-CN \-\-man > "$man_dir/zh_CN/man1/rse.1"
 \fBrse \-c jobs.engine=rclone\fR
 本次运行不用 rsync。
 .SH 参见
-\fBrclone\fR(1)、\fBrsync\fR(1)、\fBssh\fR(1)、\fBssh_config\fR(5)
+\fBrclone\fR(1)、\fBrsync\fR(1)、\fBssh\fR(1)、\fBssh_config\fR(5)、\fBvifm\fR(1)
 .PP
 README：https://github.com/lutianyu2001/remote-sync-explorer

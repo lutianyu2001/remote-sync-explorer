@@ -1,10 +1,25 @@
-//! Key bindings: every action has default keys that `[keys]` in the config can replace.
+//! Key bindings, in one of two modes. The default mode's keys are mc's and single
+//! letters, and `[keys]` in the config can replace them. Vi mode has vifm's keys: key
+//! sequences (`dd`, `gg`, `Ctrl+W x`), counts (`5j`), `:` commands and `/` search; it
+//! has no `[keys]`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use anyhow::{Result, bail};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use serde::{Deserialize, Serialize};
+
+/// Which keys rse takes: `ui.key_mode`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyMode {
+    /// mc's function keys and single letters, which `[keys]` can change.
+    #[default]
+    Default,
+    /// vifm's keys.
+    Vi,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -56,6 +71,17 @@ pub enum Action {
     FocusRightAddress,
     FocusRight,
     FocusQueue,
+    /// Vi mode: the `:` command line.
+    Command,
+    /// Vi mode: search forward, or backward, for a name.
+    Search,
+    SearchBack,
+    /// Vi mode: the next match of the last search, or the one before.
+    SearchNext,
+    SearchPrev,
+    /// Vi mode: show dot files, or hide them.
+    ShowHidden,
+    HideHidden,
 }
 
 /// Where an action applies: in the panes or in the transfer queue (or both).
@@ -177,6 +203,186 @@ const BINDINGS: &[Binding] = &[
     Binding { action: Action::QueueClear, name: "queue_clear", keys: &["c"], scope: Scope::Queue },
 ];
 
+/// Vi mode's keys, which follow vifm's. A key with spaces is a sequence (`d d` is `dd`);
+/// one that starts with `:` and has more after it is a command, written as vifm's manual
+/// writes it: `:co[py]` is `:co`, `:cop` or `:copy`. A command may come first, to be the
+/// key the hints show. No action here takes digits, which are counts.
+const VI_BINDINGS: &[Binding] = &[
+    Binding {
+        action: Action::SwitchPane,
+        name: "switch_pane",
+        keys: &["Tab", "Space", "Ctrl+W w", "Ctrl+W Ctrl+W"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Up, name: "up", keys: &["Up", "k"], scope: Scope::Both },
+    Binding { action: Action::Down, name: "down", keys: &["Down", "j"], scope: Scope::Both },
+    Binding {
+        action: Action::PageUp,
+        name: "page_up",
+        keys: &["PgUp", "Ctrl+B"],
+        scope: Scope::Both,
+    },
+    Binding {
+        action: Action::PageDown,
+        name: "page_down",
+        keys: &["PgDn", "Ctrl+F"],
+        scope: Scope::Both,
+    },
+    Binding { action: Action::Home, name: "home", keys: &["g g", "Home"], scope: Scope::Both },
+    Binding { action: Action::End, name: "end", keys: &["G", "End"], scope: Scope::Both },
+    Binding { action: Action::Enter, name: "enter", keys: &["l", "Enter"], scope: Scope::Panes },
+    Binding {
+        action: Action::Parent,
+        name: "parent",
+        keys: &["h", "Backspace"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Mark, name: "tag", keys: &["t"], scope: Scope::Panes },
+    Binding { action: Action::MarkAll, name: "select", keys: &[":sel[ect]"], scope: Scope::Panes },
+    Binding { action: Action::Filter, name: "filter", keys: &["="], scope: Scope::Panes },
+    Binding { action: Action::Sort, name: "sort", keys: &["s", ":sor[t]"], scope: Scope::Panes },
+    Binding {
+        action: Action::SortReverse,
+        name: "sort_reverse",
+        keys: &["S"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::ToggleHidden,
+        name: "toggle_hidden",
+        keys: &["z a"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::ShowHidden,
+        name: "show_hidden",
+        keys: &["z o"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::HideHidden,
+        name: "hide_hidden",
+        keys: &["z m"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Goto, name: "goto", keys: &[":cd"], scope: Scope::Panes },
+    Binding { action: Action::Remote, name: "remote", keys: &["F9"], scope: Scope::Panes },
+    Binding {
+        action: Action::Swap,
+        name: "swap",
+        keys: &["Ctrl+W x", "Ctrl+W Ctrl+X"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Refresh, name: "refresh", keys: &["Ctrl+L"], scope: Scope::Panes },
+    Binding { action: Action::Copy, name: "copy", keys: &[":co[py]", "F5"], scope: Scope::Panes },
+    Binding { action: Action::Move, name: "move", keys: &[":m[ove]", "F6"], scope: Scope::Panes },
+    Binding {
+        action: Action::Rename,
+        name: "rename",
+        keys: &["c w", ":rename", "F2"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Mkdir, name: "mkdir", keys: &[":mkdir", "F7"], scope: Scope::Panes },
+    Binding {
+        action: Action::Delete,
+        name: "delete",
+        keys: &["d d", "D D", ":d[elete]", "F8", "Delete"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::OverwriteMode,
+        name: "overwrite_mode",
+        keys: &["O"],
+        scope: Scope::Both,
+    },
+    Binding { action: Action::Queue, name: "queue", keys: &["Ctrl+T"], scope: Scope::Both },
+    Binding {
+        action: Action::Terminal,
+        name: "terminal",
+        keys: &[":sh[ell]", "F3"],
+        scope: Scope::Both,
+    },
+    Binding {
+        action: Action::TerminalSync,
+        name: "terminal_sync",
+        keys: &["Ctrl+S"],
+        scope: Scope::Both,
+    },
+    Binding {
+        action: Action::FocusLeft,
+        name: "focus_left",
+        keys: &["Ctrl+W h", "Ctrl+W Ctrl+H"],
+        scope: Scope::Panes,
+    },
+    Binding {
+        action: Action::FocusRight,
+        name: "focus_right",
+        keys: &["Ctrl+W l", "Ctrl+W Ctrl+L"],
+        scope: Scope::Panes,
+    },
+    Binding { action: Action::Command, name: "command", keys: &[":"], scope: Scope::Panes },
+    Binding { action: Action::Search, name: "search", keys: &["/"], scope: Scope::Panes },
+    Binding { action: Action::SearchBack, name: "search_back", keys: &["?"], scope: Scope::Panes },
+    Binding { action: Action::SearchNext, name: "search_next", keys: &["n"], scope: Scope::Panes },
+    Binding { action: Action::SearchPrev, name: "search_prev", keys: &["N"], scope: Scope::Panes },
+    Binding { action: Action::ErrorLog, name: "error_log", keys: &["E"], scope: Scope::Both },
+    Binding { action: Action::Settings, name: "settings", keys: &["F4"], scope: Scope::Both },
+    Binding { action: Action::Help, name: "help", keys: &[":h[elp]", "F1"], scope: Scope::Both },
+    Binding {
+        action: Action::Quit,
+        name: "quit",
+        keys: &[":q[uit]", ":qa[ll]", "Z Z", "Z Q", "F10"],
+        scope: Scope::Both,
+    },
+    Binding {
+        action: Action::QueueCancel,
+        name: "queue_cancel",
+        keys: &["x"],
+        scope: Scope::Queue,
+    },
+    Binding { action: Action::QueueRetry, name: "queue_retry", keys: &["r"], scope: Scope::Queue },
+    Binding {
+        action: Action::QueueRetryChunked,
+        name: "queue_retry_chunked",
+        keys: &["R"],
+        scope: Scope::Queue,
+    },
+    Binding { action: Action::QueueClear, name: "queue_clear", keys: &["c"], scope: Scope::Queue },
+];
+
+/// A vi mode command as written in the table: `:co[py]` is `("co", "copy")`.
+fn command_forms(written: &str) -> Option<(&str, String)> {
+    let body = written.strip_prefix(':').filter(|b| !b.is_empty())?;
+    Some(match body.split_once('[') {
+        Some((short, rest)) => (short, format!("{short}{}", rest.trim_end_matches(']'))),
+        None => (body, body.to_owned()),
+    })
+}
+
+/// How a key of the table is shown: `dd` for `d d`, `:co` for `:co[py]`.
+fn shown(written: &str) -> String {
+    if let Some((short, _)) = command_forms(written) {
+        return format!(":{short}");
+    }
+    let parts: Vec<&str> = written.split(' ').collect();
+    if parts.len() > 1 && parts.iter().all(|p| p.chars().count() == 1) {
+        parts.concat()
+    } else {
+        written.to_owned()
+    }
+}
+
+/// Where keys typed in vi mode have got to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// They make up this action's keys.
+    Action(Action),
+    /// They begin a sequence: wait for the next key.
+    Prefix,
+    /// They make up nothing.
+    Nothing,
+}
+
 /// A key with its relevant modifiers (Ctrl, Alt).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Key {
@@ -280,15 +486,23 @@ fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
 
 #[derive(Debug, Clone)]
 pub struct Keymap {
+    mode: KeyMode,
     panes: HashMap<Key, Action>,
     queue: HashMap<Key, Action>,
     labels: HashMap<Action, String>,
+    /// Vi mode: the panes' key sequences, and every sequence's beginnings.
+    sequences: HashMap<Vec<Key>, Action>,
+    prefixes: HashSet<Vec<Key>>,
+    /// Vi mode: each command's shortest and full form.
+    commands: Vec<(&'static str, String, Action)>,
+    /// Vi mode: each action's first single key, which a window's name shows.
+    window_keys: HashMap<Action, String>,
 }
 
 impl Default for Keymap {
     fn default() -> Self {
         // The built-in table is valid; an empty override cannot fail.
-        Self::new(&BTreeMap::new()).unwrap_or_else(|_| unreachable!())
+        Self::new(&BTreeMap::new(), KeyMode::Default).unwrap_or_else(|_| unreachable!())
     }
 }
 
@@ -297,18 +511,33 @@ pub fn default_keys() -> impl Iterator<Item = (&'static str, &'static [&'static 
     BINDINGS.iter().map(|b| (b.name, b.keys))
 }
 
+/// Every action's name with its keys in vi mode, as the help screen shows them.
+pub fn vi_keys() -> impl Iterator<Item = (&'static str, Vec<String>)> {
+    VI_BINDINGS.iter().map(|b| (b.name, b.keys.iter().map(|k| shown(k)).collect()))
+}
+
 impl Keymap {
-    /// Builds the keymap from the defaults plus the config's `[keys]` overrides.
+    /// Builds the keymap of `mode`: in the default mode, the defaults with the config's
+    /// `[keys]` over them; in vi mode, vi's keys, `[keys]` only checked.
     ///
     /// # Errors
     /// Fails on unknown action names, unparsable keys, or a key bound to two actions.
-    pub fn new(overrides: &BTreeMap<String, Vec<String>>) -> Result<Self> {
+    pub fn new(overrides: &BTreeMap<String, Vec<String>>, mode: KeyMode) -> Result<Self> {
         for name in overrides.keys() {
             if !BINDINGS.iter().any(|b| b.name == name) {
                 bail!("{}", tr!("keys-unknown-action", name = name.as_str()));
             }
         }
-        let mut map = Self { panes: HashMap::new(), queue: HashMap::new(), labels: HashMap::new() };
+        let mut map = Self {
+            mode,
+            panes: HashMap::new(),
+            queue: HashMap::new(),
+            labels: HashMap::new(),
+            sequences: HashMap::new(),
+            prefixes: HashSet::new(),
+            commands: Vec::new(),
+            window_keys: HashMap::new(),
+        };
         for b in BINDINGS {
             let keys: Vec<String> = match overrides.get(b.name) {
                 Some(keys) => keys.clone(),
@@ -329,7 +558,48 @@ impl Keymap {
                 }
             }
         }
+        if mode == KeyMode::Vi {
+            map.vi()?;
+        }
         Ok(map)
+    }
+
+    /// Replaces the keys with vi mode's.
+    fn vi(&mut self) -> Result<()> {
+        self.panes.clear();
+        self.queue.clear();
+        self.labels.clear();
+        for b in VI_BINDINGS {
+            if let Some(first) = b.keys.first() {
+                self.labels.insert(b.action, shown(first));
+            }
+            for k in b.keys {
+                if let Some((short, full)) = command_forms(k) {
+                    self.commands.push((short, full, b.action));
+                    continue;
+                }
+                let keys = k.split(' ').map(Key::parse).collect::<Result<Vec<_>>>()?;
+                if let [key] = keys[..] {
+                    self.window_keys.entry(b.action).or_insert_with(|| KeyLabel(key).to_string());
+                    if matches!(b.scope, Scope::Panes | Scope::Both) {
+                        insert_unique(&mut self.panes, key, b, k)?;
+                    }
+                    if matches!(b.scope, Scope::Queue | Scope::Both) {
+                        insert_unique(&mut self.queue, key, b, k)?;
+                    }
+                } else {
+                    for n in 1..keys.len() {
+                        self.prefixes.insert(keys[..n].to_vec());
+                    }
+                    self.sequences.insert(keys, b.action);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn mode(&self) -> KeyMode {
+        self.mode
     }
 
     pub fn pane_action(&self, ev: &KeyEvent) -> Option<Action> {
@@ -340,13 +610,71 @@ impl Keymap {
         lookup(&self.queue, ev)
     }
 
-    /// The first key bound to `action`, as written in the config (`F5`).
+    /// Vi mode: what the keys typed in the panes so far make up. A full-width character
+    /// counts as its ASCII form, as in [`Keymap::pane_action`].
+    pub fn vi_step(&self, keys: &[Key]) -> Step {
+        let ascii: Vec<Key> = keys
+            .iter()
+            .map(|k| match k.code {
+                KeyCode::Char(c) => {
+                    halfwidth(c).map_or(*k, |c| Key { code: KeyCode::Char(c), ..*k })
+                }
+                _ => *k,
+            })
+            .collect();
+        for keys in [keys, &ascii[..]] {
+            if let [key] = keys
+                && let Some(action) = self.panes.get(key)
+            {
+                return Step::Action(*action);
+            }
+            if let Some(action) = self.sequences.get(keys) {
+                return Step::Action(*action);
+            }
+            if self.prefixes.contains(keys) {
+                return Step::Prefix;
+            }
+        }
+        Step::Nothing
+    }
+
+    /// Vi mode: the action of the command `word` (`co`, `copy`).
+    pub fn command(&self, word: &str) -> Option<Action> {
+        self.commands
+            .iter()
+            .find(|(short, full, _)| word.starts_with(short) && full.starts_with(word))
+            .map(|(_, _, action)| *action)
+    }
+
+    /// The first key bound to `action`, as written in the config (`F5`); in vi mode as
+    /// the help shows it (`dd`, `:co`).
     pub fn label(&self, action: Action) -> &str {
         self.labels.get(&action).map_or("", String::as_str)
     }
 
+    /// The key a window's name shows, which focuses it (or, in the terminal's, leaves
+    /// it). In vi mode a window has one only where a single key does that: the panes are
+    /// reached with `Ctrl+W h` and `Ctrl+W l`, the queue with the key that enters it, the
+    /// terminal with its function key.
+    pub fn window_key(&self, action: Action) -> &str {
+        match (self.mode, action) {
+            (KeyMode::Default, action) => self.label(action),
+            (KeyMode::Vi, Action::FocusQueue) => self.window_key(Action::Queue),
+            (KeyMode::Vi, action) => self.window_keys.get(&action).map_or("", String::as_str),
+        }
+    }
+
     /// (keys, description) for the help screen.
     pub fn help(&self) -> Vec<(String, String)> {
+        let describe = |name: &str| crate::i18n::text(&help_id(name), std::iter::empty());
+        if self.mode == KeyMode::Vi {
+            let mut out = vec![(tr!("vi-count-keys"), tr!("vi-count"))];
+            out.extend(VI_BINDINGS.iter().map(|b| {
+                let keys: Vec<String> = b.keys.iter().map(|k| shown(k)).collect();
+                (keys.join(" / "), describe(b.name))
+            }));
+            return out;
+        }
         BINDINGS
             .iter()
             .map(|b| {
@@ -358,10 +686,15 @@ impl Keymap {
                     .collect();
                 keys.sort();
                 keys.dedup();
-                (keys.join(" / "), crate::i18n::text(&help_id(b.name), std::iter::empty()))
+                (keys.join(" / "), describe(b.name))
             })
             .collect()
     }
+}
+
+/// A key as the config spells it: `Ctrl+W`, `g`.
+pub fn key_name(key: Key) -> String {
+    KeyLabel(key).to_string()
 }
 
 /// The Fluent message describing the action named `name` (`key-copy`).
@@ -372,7 +705,7 @@ fn help_id(name: &str) -> String {
 /// The Fluent messages describing the actions, for checking they all exist.
 #[cfg(test)]
 pub fn help_ids() -> impl Iterator<Item = String> {
-    BINDINGS.iter().map(|b| help_id(b.name))
+    BINDINGS.iter().chain(VI_BINDINGS).map(|b| help_id(b.name))
 }
 
 fn insert_unique(
@@ -385,7 +718,11 @@ fn insert_unique(
         && other != b.action
     {
         {
-            let other_name = BINDINGS.iter().find(|x| x.action == other).map_or("?", |x| x.name);
+            let other_name = BINDINGS
+                .iter()
+                .chain(VI_BINDINGS)
+                .find(|x| x.action == other)
+                .map_or("?", |x| x.name);
             bail!(
                 "{}",
                 tr!("keys-bound-twice", key = written, first = other_name, second = b.name)
@@ -452,7 +789,7 @@ mod tests {
         // A full-width key bound in the config keeps its own action.
         let mut keys = BTreeMap::new();
         keys.insert("quit".to_owned(), vec!["？".to_owned()]);
-        let k = Keymap::new(&keys).unwrap_or_else(|e| panic!("{e}"));
+        let k = Keymap::new(&keys, KeyMode::Default).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(k.pane_action(&ev(KeyCode::Char('？'), shift)), Some(Action::Quit));
     }
 
@@ -508,7 +845,7 @@ mod tests {
     fn overrides_replace_defaults() {
         let mut o = BTreeMap::new();
         o.insert("copy".to_owned(), vec!["F12".to_owned(), "Alt+c".to_owned()]);
-        let k = Keymap::new(&o).unwrap();
+        let k = Keymap::new(&o, KeyMode::Default).unwrap();
         assert_eq!(k.pane_action(&ev(KeyCode::F(12), KeyModifiers::NONE)), Some(Action::Copy));
         assert_eq!(k.pane_action(&ev(KeyCode::Char('c'), KeyModifiers::ALT)), Some(Action::Copy));
         assert_eq!(k.pane_action(&ev(KeyCode::F(5), KeyModifiers::NONE)), None);
@@ -520,7 +857,7 @@ mod tests {
         let one = |name: &str, key: &str| {
             let mut o = BTreeMap::new();
             o.insert(name.to_owned(), vec![key.to_owned()]);
-            Keymap::new(&o)
+            Keymap::new(&o, KeyMode::Default)
         };
         assert!(one("copyy", "F5").is_err());
         assert!(one("copy", "F99").is_err());
@@ -539,6 +876,98 @@ mod tests {
         assert_eq!(Key::parse("+").unwrap().code, KeyCode::Char('+'));
         assert_eq!(Key::parse("F12").unwrap().code, KeyCode::F(12));
         assert!(Key::parse("ctr日").is_err(), "no byte slicing inside a character");
+    }
+
+    fn vi() -> Keymap {
+        Keymap::new(&BTreeMap::new(), KeyMode::Vi).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn keys(text: &str) -> Vec<Key> {
+        text.split(' ').map(|k| Key::parse(k).unwrap_or_else(|e| panic!("{e}"))).collect()
+    }
+
+    #[test]
+    fn vi_keys_follow_vifm() {
+        let k = vi();
+        assert_eq!(k.vi_step(&keys("d")), Step::Prefix);
+        assert_eq!(k.vi_step(&keys("d d")), Step::Action(Action::Delete));
+        assert_eq!(k.vi_step(&keys("d x")), Step::Nothing);
+        assert_eq!(k.vi_step(&keys("g g")), Step::Action(Action::Home));
+        assert_eq!(k.vi_step(&keys("G")), Step::Action(Action::End));
+        assert_eq!(k.vi_step(&keys("c w")), Step::Action(Action::Rename));
+        assert_eq!(k.vi_step(&keys("Ctrl+W x")), Step::Action(Action::Swap));
+        assert_eq!(k.vi_step(&keys("Ctrl+W Ctrl+X")), Step::Action(Action::Swap));
+        assert_eq!(k.vi_step(&keys("Z Z")), Step::Action(Action::Quit));
+        assert_eq!(k.vi_step(&keys(":")), Step::Action(Action::Command));
+        assert_eq!(k.vi_step(&keys("：")), Step::Action(Action::Command), "full-width");
+        assert_eq!(k.vi_step(&keys("=")), Step::Action(Action::Filter));
+        assert_eq!(k.vi_step(&keys("Space")), Step::Action(Action::SwitchPane));
+        // Keys the default mode has that mean something else in vifm.
+        assert_eq!(k.vi_step(&keys("q")), Step::Nothing);
+        assert_eq!(k.vi_step(&keys("m")), Step::Nothing);
+        assert_eq!(k.pane_action(&ev(KeyCode::Char('c'), KeyModifiers::NONE)), None);
+        assert_eq!(
+            k.queue_action(&ev(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Some(Action::QueueCancel)
+        );
+        for (word, action) in [
+            ("co", Some(Action::Copy)),
+            ("copy", Some(Action::Copy)),
+            ("c", None),
+            ("copyy", None),
+            ("m", Some(Action::Move)),
+            ("mkdir", Some(Action::Mkdir)),
+            ("q", Some(Action::Quit)),
+            ("qa", Some(Action::Quit)),
+            ("d", Some(Action::Delete)),
+            ("cd", Some(Action::Goto)),
+            ("sel", Some(Action::MarkAll)),
+            ("se", None),
+            ("sor", Some(Action::Sort)),
+            ("sh", Some(Action::Terminal)),
+            ("h", Some(Action::Help)),
+            ("rename", Some(Action::Rename)),
+        ] {
+            assert_eq!(k.command(word), action, "{word}");
+        }
+        assert_eq!(k.label(Action::Copy), ":co");
+        assert_eq!(k.label(Action::Delete), "dd");
+        assert_eq!(k.label(Action::Rename), "cw");
+        assert_eq!(k.label(Action::Quit), ":q");
+        assert_eq!(k.window_key(Action::Terminal), "F3");
+        assert_eq!(k.window_key(Action::FocusQueue), "Ctrl+T");
+        assert_eq!(k.window_key(Action::FocusLeft), "");
+        assert_eq!(Keymap::default().window_key(Action::FocusLeft), "2");
+    }
+
+    /// No single key is also the start of a sequence, which it would hide, and no key is
+    /// a digit, which starts a count.
+    #[test]
+    fn vi_keys_do_not_overlap() {
+        let k = vi();
+        for prefix in &k.prefixes {
+            assert!(!k.panes.contains_key(&prefix[0]), "{}", key_name(prefix[0]));
+        }
+        for key in k.panes.keys().chain(k.queue.keys()).chain(k.sequences.keys().flatten()) {
+            assert!(!matches!(key.code, KeyCode::Char('0'..='9')), "{}", key_name(*key));
+        }
+    }
+
+    #[test]
+    fn vi_mode_checks_keys_but_leaves_them_to_the_default_mode() {
+        let mut o = BTreeMap::new();
+        o.insert("copy".to_owned(), vec!["y".to_owned()]);
+        let k = Keymap::new(&o, KeyMode::Vi).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(k.vi_step(&keys("y")), Step::Nothing);
+        o.insert("copy".to_owned(), vec!["NoSuchKey".to_owned()]);
+        assert!(Keymap::new(&o, KeyMode::Vi).is_err());
+    }
+
+    #[test]
+    fn vi_help_lists_every_action_and_counts() {
+        let help = vi().help();
+        assert_eq!(help.len(), VI_BINDINGS.len() + 1);
+        assert!(help.iter().any(|(k, _)| k == "dd / DD / :d / F8 / Delete"), "{help:?}");
     }
 
     #[test]

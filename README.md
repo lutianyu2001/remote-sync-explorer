@@ -74,7 +74,9 @@ F8, Ctrl+U, Ctrl+O, F10) will look familiar to users of
 [Midnight Commander](https://midnight-commander.org) (mc). rse was not modelled on it:
 when we first designed rse we did not know mc existed, and came across it only later, by
 chance. Good designs, it seems, think alike. Not every key is the same, though:
-[Keys](#keys) lists rse's keys with mc's beside them.
+[Keys](#keys) lists rse's keys with mc's beside them. If your fingers know
+[vifm](https://vifm.info) instead, switch to [vi mode](#vi-mode): its keys are vifm's
+(`j` `k`, `gg` `G`, `dd`, `cw`, `:cd`, `/` search, counts such as `5j`).
 
 ## Features
 
@@ -87,6 +89,8 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
   mode is on: the target is checked when an operation is queued and again as each
   transfer starts, and two transfers never write one file at once. Entries that have
   left the source since the pane listed them are named before anything is done.
+- **Two sets of keys**: by default mc's F keys with single letters, which the config file
+  can change; or vi mode, compatible with vifm's keys, `:` commands and `/` search.
 - **Two engines**: rsync between the local disk and an sftp server reached through the
   system ssh that has `rsync` (delta transfer, through the same login), rclone for
   everything else. A delete, or a move to a name not taken, inside the local disk or one
@@ -421,12 +425,14 @@ click on blank space in the pane, clears the marks.
 
 ### Keys
 
-All keys can be changed in the config file. F keys have letter aliases for keyboards
-without them, and, as in Midnight Commander, Alt with a digit or Esc followed by the digit
-within a second stands for one: 1 to 9 for F1 to F9, 0 for F10, q for F11 and w for F12
-(Esc first does what Esc does, and one that closes a dialog starts no such pair; Alt with
-a key the config binds keeps that meaning). The mc column gives the key Midnight Commander uses for the same action,
-for those who know it; a key the two share spans both columns.
+These are the keys of the default mode; [vi mode](#vi-mode) has vifm's instead. All of
+them can be changed in the config file. F keys have letter aliases for keyboards without
+them, and, as in Midnight Commander, Alt with a digit stands for one: 1 to 9 for F1 to F9,
+0 for F10, q for F11 and w for F12 (Alt with a key the config binds keeps that meaning).
+So does Esc followed by the digit within a second, except in vi mode, where a digit
+after Esc starts a count; Esc first does what Esc does, and one that closes a dialog
+starts no such pair. The mc column gives the key Midnight Commander uses for the same
+action, for those who know it; a key the two share spans both columns.
 
 <table>
 <thead>
@@ -470,6 +476,66 @@ is marked. The target is the other pane's directory.
 
 With a Chinese or Japanese input method on, the punctuation keys still work: `？`, `：`,
 `／` (or `、`) and `。` act as `?`, `:`, `/` and `.`.
+
+### Vi Mode
+
+Vi mode gives rse vifm's keys: key sequences such as `dd` and `Ctrl+W x`, counts in
+front of a key, `:` commands and `/` search. Turn it on in the settings page (F4, `Keys`),
+where it holds at once, or in the config file:
+
+```toml
+[ui]
+key_mode = "vi"
+```
+
+What you type toward a sequence or a count shows on the message line, and Esc drops it,
+together with the marks, as in vifm. `:` and `/` open a line in place of the message
+line: Enter runs it, Esc or Backspace on an empty line leaves it. The F keys work in vi
+mode too, and the bottom row, the help screen (`:help`, F1) and the windows show vi
+mode's keys.
+
+<table>
+<thead>
+<tr><th>Action</th><th>vi mode</th></tr>
+</thead>
+<tbody>
+<tr><td>Switch panes; the left or the right pane</td><td>Tab / Space / Ctrl+W w; Ctrl+W h, Ctrl+W l</td></tr>
+<tr><td>Move the cursor; a count first moves that many entries, or to that entry: <code>5j</code>, <code>5G</code>, <code>5gg</code>, <code>:5</code></td><td>j k / ↑ ↓, Ctrl+F Ctrl+B / PgDn PgUp, gg G / Home End</td></tr>
+<tr><td>Open directory; parent directory</td><td>l / Enter; h / Backspace</td></tr>
+<tr><td>Mark or unmark the entry under the cursor</td><td>t</td></tr>
+<tr><td>Mark the entry under the cursor; every entry</td><td>:select; :%select</td></tr>
+<tr><td>Drop what is typed toward a key, and the marks</td><td>Esc</td></tr>
+<tr><td>Filter by name, as <code>/</code> does in the default mode</td><td>=</td></tr>
+<tr><td>Go to the next entry whose name has the text typed, forward or backward (case counts, as by default in vifm; the text is plain text, not a regular expression); the next or the previous match, with a count the third one: <code>3n</code></td><td>/ ?; n N</td></tr>
+<tr><td>Sort by name, size, time; reverse the order</td><td>s, :sort; S</td></tr>
+<tr><td>Dot files: toggle, show, hide</td><td>za, zo, zm</td></tr>
+<tr><td>Go to a directory: from the pane's own (<code>:cd ..</code>, <code>:cd photos</code>), absolute, <code>~/…</code>, <code>remote:path</code> or an address such as <code>sftp://me@box</code>; with nothing after it, home</td><td>:cd</td></tr>
+<tr><td>Choose what the pane shows from the local disk and the remotes</td><td>F9</td></tr>
+<tr><td>Swap panes</td><td>Ctrl+W x</td></tr>
+<tr><td>Reload the pane</td><td>Ctrl+L</td></tr>
+<tr><td>Copy, move to the other pane</td><td>:copy, :move (F5, F6)</td></tr>
+<tr><td>Rename the entry under the cursor, in a dialog or to the name given</td><td>cw, :rename, :rename NAME (F2)</td></tr>
+<tr><td>New directory, in a dialog or of the name given</td><td>:mkdir, :mkdir NAME (F7)</td></tr>
+<tr><td>Delete, after you confirm</td><td>dd / DD, :delete (F8, Delete)</td></tr>
+<tr><td>Overwrite mode on or off</td><td>O</td></tr>
+<tr><td>Enter or leave the transfer queue (its keys are those of the default mode)</td><td>Ctrl+T</td></tr>
+<tr><td>Terminal under the active pane; in the terminal, back to the panes</td><td>:shell, F3</td></tr>
+<tr><td>Keep the pane and its terminal in the same directory, or stop</td><td>Ctrl+S</td></tr>
+<tr><td>Error log; settings page</td><td>E; F4</td></tr>
+<tr><td>Help</td><td>:help, F1</td></tr>
+<tr><td>Quit</td><td>:quit / :qall / ZZ / ZQ, F10</td></tr>
+</tbody>
+</table>
+
+A command may be shortened as far as vifm allows: `:co` for `:copy`, `:m` for `:move`,
+`:d` for `:delete`, `:sor` for `:sort`, `:sh` for `:shell`, `:h` for `:help`, `:q` for
+`:quit`. After Ctrl+W, the second key may be pressed with Ctrl too (`Ctrl+W Ctrl+X`). rse's own keys (F9, O, Ctrl+T, Ctrl+S, E, F3, F4, s, S) are ones vifm leaves
+unbound. What vifm does and rse has no counterpart for is left out: visual mode, yanking
+and putting (`yy`, `p`), registers, bookmarks, undo, tabs, `:cd -`, ranges other than
+`:%select`, and `:copy` or `:move` to a path of their own. Where rse does differ, it is
+in what an action is in rse: `dd` deletes after a confirmation, permanently, as `DD`
+does in vifm, since rse has no trash. `[keys]` in the config file changes the default
+mode's keys only.
 
 ### Mouse
 
@@ -713,7 +779,7 @@ names with spaces between them (`F5 c`). Del takes a setting
 out of the file, which leaves its default. A change is written to your file at once, and
 the rest of the file, comments included, stays as you wrote it; a value that does not fit
 its setting is not written. `ui.show_hidden`, `ui.mouse`, `ui.multi_select_modifier`,
-`ui.drop_action`, `ui.language`, `jobs.max_concurrent`, the retry settings
+`ui.drop_action`, `ui.language`, `ui.key_mode`, `jobs.max_concurrent`, the retry settings
 (`jobs.retries`, `jobs.retry_delay`, `jobs.retry_backoff`, `jobs.chunked_retry`,
 `jobs.chunk_size`) and the keys hold at once, the
 other settings from the next start. Where the environment or `--set` sets a setting for
@@ -738,6 +804,7 @@ mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu
 language = "auto"               # "en", "zh-CN", or "auto": Chinese for a zh* locale
+key_mode = "default"            # or "vi": vifm's keys; [keys] is for the default mode
 
 [jobs]
 max_concurrent = 2              # jobs running at once; the rest wait
@@ -948,6 +1015,8 @@ This project is not affiliated with, endorsed by, or sponsored by rclone or its 
 This project is not affiliated with, endorsed by, or sponsored by rsync or its maintainers. "rsync" refers to the software developed by the rsync project (https://github.com/RsyncProject/rsync) and is referenced here solely for descriptive purposes.
 
 This project is not affiliated with, endorsed by, or sponsored by lftp or its maintainers. "lftp" refers to the software developed by Alexander V. Lukyanov (https://github.com/lavv17/lftp) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by vifm or its maintainers. "vifm" refers to the software developed by the vifm project (https://github.com/vifm/vifm) and is referenced here solely for descriptive purposes.
 
 ## License
 

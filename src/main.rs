@@ -337,7 +337,7 @@ fn run(cli: &Cli) -> Result<()> {
     if let Some(login) = &cli.forget_password {
         return forget_password(login);
     }
-    let keymap = Keymap::new(&config.keys).context(tr!("startup-keys"))?;
+    let keymap = Keymap::new(&config.keys, config.ui.key_mode).context(tr!("startup-keys"))?;
 
     let mut backend = make_backend(cli)?;
     if cli.version {

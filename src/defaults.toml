@@ -19,6 +19,7 @@ mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu
 language = "auto"               # "en", "zh-CN", or "auto": Chinese for a zh* locale
+key_mode = "default"            # or "vi": vifm's keys; [keys] is for the default mode
 
 [jobs]
 max_concurrent = 2              # jobs running at once; the rest wait
