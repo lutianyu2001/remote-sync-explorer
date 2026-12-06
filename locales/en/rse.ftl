@@ -97,6 +97,7 @@ nothing-selected = nothing selected
 rename-nothing = Move the cursor to the entry to rename
 same-directory = source and target are the same directory
 into-itself = cannot put a directory inside itself
+checking-source = checking the source…
 checking-target = checking the target…
 all-skipped = nothing to do: all items skipped
 queued = { $op } { $count ->
@@ -108,11 +109,13 @@ batch-done = { $op } { $count ->
    *[other] { $count } items
 } done
 batch-failed = { $op }: { $failed } of { $count } failed; { $key } shows why
-probe-late = { $op } not started: the target check finished while another dialog was open
+probe-late = { $op } not started: a check finished while another dialog was open
 probe-failed = cannot check the target: { $error }
+probe-source-failed = cannot check the source: { $error }
 drop-dialog = nothing dropped: a dialog opened during the drag
 mkdir-failed = cannot create { $name }: { $error }
 rename-failed = cannot rename to { $name }: { $error }
+rename-missing = cannot rename { $name }: { $dir } no longer has it
 cleanup-failed = moved, but cannot remove the source directory in { $dir }: { $error }
 name-invalid = invalid name
 name-slash = a name cannot contain /
@@ -139,7 +142,7 @@ queue-keys = x cancel · r retry · R chunked · c clear · Esc back
 job-to = { $op } { $name } → { $dir }
 job-in = { $op } { $name } in { $dir }
 job-queued = queued
-job-checking = { $spinner } checking the target
+job-checking = { $spinner } checking
 job-done = done
 job-failed = failed: { $error }
 job-retrying-in = retry { $attempt }/{ $of } in { $seconds } s: { $error }
@@ -148,6 +151,7 @@ job-not-chunkable = { $job }: its target cannot take files in chunks; { $key } r
 job-cancelled = cancelled
 job-skipped = skipped
 job-exists = { $name } already exists there
+job-source-missing = { $dir } no longer has { $name }
 job-stopping = stopping…
 job-starting = { $spinner } starting
 job-lost = lost track of rclone job { $id }: { $error }
@@ -172,6 +176,8 @@ button-move-here = Move here
 button-retry-now = Retry now
 button-retry-chunked = Retry in chunks
 button-later = Later
+button-skip-missing = Skip them
+button-keep-failed = Keep failed
 confirm-title = { $op }?
 confirm-from = from  { $dir }
 confirm-to = to    { $dir }
@@ -201,6 +207,19 @@ conflict-job-note = { $count ->
     [1] Cancel leaves the job failed in the queue; retrying it checks the target again.
    *[other] Cancel leaves the { $count } jobs not yet decided failed in the queue; retrying one checks its target again.
 }
+missing-title = No longer there
+missing-intro = { $dir } no longer has:
+missing-reloaded = The pane now shows the directory as it is.
+missing-skip-note = Skip them: { $op } the other { $count ->
+    [one] item
+   *[other] { $count } items
+}.
+missing-cancel-note = Cancel: nothing is queued.
+missing-job-note = { $count ->
+    [1] Skip: leave the job undone. Keep failed: it stays failed in the queue; retrying it checks its source again.
+   *[other] Skip: leave this job undone. Keep failed: the { $count } jobs not yet decided stay failed in the queue; retrying one checks its source again.
+}
+missing-progress = job { $index } of { $count }
 failed-title = Transfer failed
 failed-intro = { $count ->
     [1] A job failed

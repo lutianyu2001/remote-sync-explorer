@@ -9,9 +9,10 @@ use ratatui::widgets::{Block, BorderType, Clear, Widget};
 use super::panes::wrap;
 use super::text::{ellipsize_middle, ellipsize_name, fit, format_time, human_size, shown, width};
 use crate::app::{App, Dialog, InputPurpose, Plan, job_label};
-use crate::event::{Entry, JobId};
+use crate::event::{Entry, JobId, Mark};
 use crate::jobs::{JobState, OpKind, same_name};
 use crate::keymap::Action;
+use crate::location::Location;
 
 /// What a drawn dialog occupies.
 #[derive(Default)]
@@ -42,6 +43,14 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
         Dialog::JobConflict { conflicts, index, focus } => {
             let lines = job_conflict_text(app, conflicts, *index);
             boxed(buf, screen, &tr!("conflict-title"), &lines, &dialog.buttons(), Some(*focus))
+        }
+        Dialog::SourceMissing { dir, missing, rest, focus } => {
+            let lines = missing_text(dir, missing, rest.as_ref());
+            boxed(buf, screen, &tr!("missing-title"), &lines, &dialog.buttons(), Some(*focus))
+        }
+        Dialog::JobSourceMissing { jobs, index, focus } => {
+            let lines = job_missing_text(app, jobs, *index);
+            boxed(buf, screen, &tr!("missing-title"), &lines, &dialog.buttons(), Some(*focus))
         }
         Dialog::JobFailed { jobs, chunkable, focus } => {
             let lines = job_failed_text(app, jobs, *chunkable);
@@ -249,6 +258,47 @@ fn job_conflict_text(
     let dim = Style::new().add_modifier(Modifier::DIM);
     let note = tr!("conflict-job-note", count = conflicts.len() - index);
     lines.insert(lines.len() - 1, (note, dim));
+    lines
+}
+
+/// The entries `dir` no longer has, and, when the others go on in `rest`, what each
+/// choice does.
+fn missing_text(dir: &Location, missing: &[Mark], rest: Option<&Plan>) -> Vec<(String, Style)> {
+    let mut lines = vec![plain(tr!("missing-intro", dir = shown(&dir.to_string())))];
+    for m in missing.iter().take(MAX_LISTED) {
+        lines.push(plain(format!("  {}{}", shown(&m.name), if m.is_dir { "/" } else { "" })));
+    }
+    if missing.len() > MAX_LISTED {
+        lines.push(plain(format!("  {}", tr!("and-more", count = missing.len() - MAX_LISTED))));
+    }
+    lines.push(plain(String::new()));
+    lines.push(note(&tr!("missing-reloaded")));
+    if let Some(plan) = rest {
+        let op = plan.kind.verb();
+        lines.push(note(&tr!("missing-skip-note", op = op, count = plan.items.len())));
+        lines.push(note(&tr!("missing-cancel-note")));
+    }
+    lines
+}
+
+/// A job whose source no longer has its entry: which job, why, what each choice does,
+/// and its number (from 0) among those to decide.
+fn job_missing_text(app: &App, jobs: &[JobId], index: usize) -> Vec<(String, Style)> {
+    let Some(job) = jobs.get(index).and_then(|id| app.queue.jobs.iter().find(|j| j.id == *id))
+    else {
+        return Vec::new();
+    };
+    let mut lines = vec![plain(format!("{}:", job_label(job)))];
+    if let JobState::Failed(e) = &job.state {
+        lines.push((format!("  {}", shown(e)), Style::new().fg(Color::Red)));
+    }
+    lines.push(plain(String::new()));
+    lines.push(note(&tr!("missing-job-note", count = jobs.len() - index)));
+    lines.push(plain(String::new()));
+    lines.push((
+        tr!("missing-progress", index = index + 1, count = jobs.len()),
+        Style::new().add_modifier(Modifier::DIM),
+    ));
     lines
 }
 

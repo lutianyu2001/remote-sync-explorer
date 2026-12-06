@@ -1070,8 +1070,8 @@ fn quit_without_jobs_is_immediate() {
 #[test]
 fn quit_gives_up_waiting_after_the_grace_period() {
     let mut h = standard();
-    // Running at once: chosen to overwrite, its target is not checked.
-    h.app.queue.push(vec![Transfer {
+    // Running once its source is seen: chosen to overwrite, its target is not checked.
+    let started = h.app.queue.push(vec![Transfer {
         kind: OpKind::Copy,
         src_dir: home(),
         name: "x".into(),
@@ -1080,6 +1080,7 @@ fn quit_gives_up_waiting_after_the_grace_period() {
         size: None,
         overwrite: true,
     }]);
+    h.app.queue.pass_source_checks(started);
     let now = Instant::now();
     h.app.stop_and_quit(now);
     assert!(matches!(h.app.quit, QuitState::Stopping { .. }));
@@ -1446,6 +1447,220 @@ fn a_rename_onto_a_name_only_the_server_has_is_refused() {
     h.press(KeyCode::Char('O'));
     rename(&mut h, "b.txt", "B2.txt");
     assert_eq!(last_call(&h, "operations/movefile")["dstRemote"], "B2.txt");
+}
+
+// ----- sources that have gone -----------------------------------------------------
+
+/// /home/sky with a.txt and b.txt, both marked; nas:backup empty.
+fn two_marked() -> (Harness, Tree) {
+    let (backend, tree) = fake_fs(
+        &[("/home/sky", vec![file("a.txt", 1), file("b.txt", 1)]), ("nas:backup", vec![])],
+        &[],
+    );
+    let mut h = Harness::new(backend, home(), nas());
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    h.press(KeyCode::Char('a'));
+    (h, tree)
+}
+
+fn remove(tree: &Tree, dir: &str, name: &str) {
+    let mut tree = tree.lock().unwrap();
+    let entries = tree.get_mut(dir).unwrap();
+    entries.retain(|e| e["Name"] != name);
+}
+
+/// The source is listed when the operation is confirmed: an entry gone since the pane
+/// listed it is named in a dialog, the pane lists it again, and Skip goes on with the
+/// others.
+#[test]
+fn entries_gone_before_confirming_are_named_and_can_be_skipped() {
+    let (mut h, tree) = two_marked();
+    h.press(KeyCode::F(5));
+    remove(&tree, "/home/sky", "b.txt");
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::SourceMissing { .. })));
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    for text in [
+        "No longer there",
+        "/home/sky no longer has:",
+        "  b.txt",
+        "The pane now shows the directory as it is.",
+        "Skip them: copy the other item.",
+        "Cancel: nothing is queued.",
+        "[ Skip them ]  [ Cancel ]",
+    ] {
+        assert!(h.render().contains(text), "{text}\n{}", h.screen);
+    }
+    assert_eq!(names(&h, 0), ["..", "a.txt"]);
+    assert_eq!(h.calls("rse/copy").len(), 0);
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.queue.jobs.iter().all(|j| j.state == JobState::Done));
+    assert_eq!(h.app.queue.jobs.len(), 1);
+    assert_eq!(last_call(&h, "rse/copy")["srcRemote"], "a.txt");
+}
+
+#[test]
+fn cancel_queues_nothing_when_entries_have_gone() {
+    let (mut h, tree) = two_marked();
+    h.press(KeyCode::F(6));
+    remove(&tree, "/home/sky", "a.txt");
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::SourceMissing { .. })));
+    h.press(KeyCode::Esc);
+    assert_eq!(h.app.dialog, None);
+    assert_eq!(h.app.queue.jobs.len(), 0);
+}
+
+/// Nothing left to do: the dialog only says what has gone. A source directory that has
+/// gone itself has nothing.
+#[test]
+fn a_delete_of_entries_all_gone_only_says_so() {
+    let (mut h, tree) = two_marked();
+    h.press(KeyCode::F(8));
+    tree.lock().unwrap().remove("/home/sky");
+    h.press(KeyCode::Left);
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::SourceMissing { rest: None, .. })));
+    let screen = h.render().to_owned();
+    for text in ["  a.txt", "  b.txt", "[ OK ]"] {
+        assert!(screen.contains(text), "{text}\n{screen}");
+    }
+    assert!(!screen.contains("Skip them"), "{screen}");
+    h.press(KeyCode::Enter);
+    assert_eq!(h.app.dialog, None);
+    assert_eq!(h.app.queue.jobs.len(), 0);
+    assert_eq!(h.calls("operations/deletefile").len(), 0);
+}
+
+/// A dropped entry goes through the same check as one copied with a key.
+#[test]
+fn a_drop_checks_its_source_too() {
+    let (mut h, tree) = two_marked();
+    remove(&tree, "/home/sky", "a.txt");
+    remove(&tree, "/home/sky", "b.txt");
+    let plan = Plan {
+        kind: OpKind::Copy,
+        src_dir: home(),
+        items: vec![Entry::file("a.txt", 1)],
+        dst_dir: Some(nas()),
+    };
+    h.app.press_button(Dialog::Drop { plan, focus: 0, at: (0, 0) }, 0, Instant::now());
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::SourceMissing { rest: None, .. })));
+    assert_eq!(h.app.queue.jobs.len(), 0);
+}
+
+/// A job checks its source as it starts: the entry may have gone while it waited. It
+/// fails without a retry and the user is asked; Skip leaves it undone.
+#[test]
+fn a_job_whose_source_went_while_it_waited_asks_what_to_do() {
+    let (mut h, tree) = two_marked();
+    remove(&tree, "/home/sky", "b.txt");
+    let t = |name: &str| Transfer {
+        kind: OpKind::Copy,
+        src_dir: home(),
+        name: name.to_owned(),
+        is_dir: false,
+        dst_dir: Some(nas()),
+        size: Some(1),
+        overwrite: false,
+    };
+    let effects = h.app.queue.push(vec![t("b.txt"), t("a.txt")]);
+    h.app.run_effects(effects);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::JobSourceMissing { .. })));
+    for text in [
+        "No longer there",
+        "copy b.txt → nas:backup:",
+        "/home/sky no longer has b.txt",
+        "Skip: leave the job undone. Keep failed: it stays failed in the queue;",
+        "job 1 of 1",
+        "[ Skip ]  [ Skip all ]  [ Keep failed ]",
+    ] {
+        assert!(h.render().contains(text), "{text}\n{}", h.screen);
+    }
+    assert!(h.app.errors[0].message.contains("/home/sky no longer has b.txt"));
+    h.press(KeyCode::Enter);
+    assert_eq!(h.app.dialog, None);
+    h.wait_until(|a| a.queue.jobs[1].state == JobState::Done);
+    assert_eq!(h.app.queue.jobs[0].state, JobState::Skipped);
+    assert_eq!(h.calls("rse/copy").len(), 1);
+    assert_eq!(last_call(&h, "rse/copy")["srcRemote"], "a.txt");
+}
+
+/// Keep failed leaves the job in the queue; a retry checks its source again.
+#[test]
+fn a_job_kept_failed_checks_its_source_again_when_retried() {
+    let (mut h, tree) = two_marked();
+    remove(&tree, "/home/sky", "a.txt");
+    remove(&tree, "/home/sky", "b.txt");
+    h.press(KeyCode::Esc);
+    h.app.panes[0].marks.clear();
+    let effects = h.app.queue.push(vec![Transfer {
+        kind: OpKind::Delete,
+        src_dir: home(),
+        name: "a.txt".into(),
+        is_dir: false,
+        dst_dir: None,
+        size: Some(1),
+        overwrite: false,
+    }]);
+    h.app.run_effects(effects);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::JobSourceMissing { .. })));
+    h.press(KeyCode::Esc);
+    assert!(matches!(h.app.queue.jobs[0].state, JobState::Failed(_)));
+    tree.lock().unwrap().get_mut("/home/sky").unwrap().push(file("a.txt", 1));
+    h.press(KeyCode::Char('5'));
+    h.press(KeyCode::Char('r'));
+    h.wait_until(|a| a.queue.jobs[0].state == JobState::Done);
+    assert_eq!(h.calls("operations/deletefile").len(), 1);
+}
+
+/// A job that fails has its source listed before it is tried again: gone, the job is
+/// not tried again and the user is asked at once.
+#[test]
+fn a_job_that_fails_as_its_source_goes_is_not_retried() {
+    let gone = Arc::new(AtomicBool::new(false));
+    let g = gone.clone();
+    let backend = Arc::new(FakeBackend::new(move |m, input| match m {
+        "operations/list" if input["fs"] == "nas:backup" => Ok(json!({"list": []})),
+        "operations/list" if g.load(Ordering::SeqCst) => Ok(json!({"list": []})),
+        "operations/list" => Ok(json!({"list": [file("a", 1)]})),
+        "job/status" => Ok(json!({
+            "id": input["jobid"], "finished": true, "success": false,
+            "error": "object not found"
+        })),
+        _ if input.get("_async").is_some() => {
+            g.store(true, Ordering::SeqCst);
+            Ok(json!({"jobid": 1}))
+        }
+        _ => Ok(json!({})),
+    }));
+    let mut h = Harness::new(backend, home(), nas());
+    let retry =
+        crate::jobs::RetryPolicy { retries: 3, delay: Duration::ZERO, ..Default::default() };
+    h.app.queue.set_retry(retry);
+    h.press(KeyCode::Char('a'));
+    h.press(KeyCode::F(5));
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| matches!(a.dialog, Some(Dialog::JobSourceMissing { .. })));
+    assert_eq!(h.calls("rse/copy").len(), 1);
+    assert_eq!(h.app.queue.jobs[0].attempts, 0);
+    assert!(h.app.errors.iter().all(|e| !e.message.contains("retry")));
+    assert!(h.render().contains("/home/sky no longer has a"), "{}", h.screen);
+}
+
+/// A rename of an entry that has gone is not attempted: a dialog says so, and the pane
+/// lists the directory again.
+#[test]
+fn a_rename_of_an_entry_that_has_gone_says_so() {
+    let (backend, tree) =
+        fake_fs(&[("/home/sky", vec![file("b.txt", 1)]), ("nas:backup", vec![])], &[]);
+    let mut h = Harness::new(backend, home(), nas());
+    remove(&tree, "/home/sky", "b.txt");
+    rename(&mut h, "b.txt", "c.txt");
+    assert!(matches!(h.app.dialog, Some(Dialog::SourceMissing { rest: None, .. })));
+    assert!(h.render().contains("/home/sky no longer has:"), "{}", h.screen);
+    assert_eq!(h.calls("operations/movefile").len(), 0);
+    assert_eq!(names(&h, 0), [".."]);
 }
 
 // ----- mouse ---------------------------------------------------------------------

@@ -1,5 +1,9 @@
 //! The transfer queue: one job per top-level item, a concurrency limit, and the job
-//! state machine (queued → checking the target → running → done / failed / cancelled).
+//! state machine (queued → checking → running → done / failed / cancelled).
+//!
+//! A job is checked before it starts: its source must still have its entry, and the
+//! target of a copy or move must not have one of its name yet. A job that fails is
+//! checked again for its source, so that one whose source has gone is not tried again.
 //!
 //! A job that fails is tried again by itself, as often as [`RetryPolicy`] says, each
 //! time after a wait that may double; then it stays failed until the user retries it.
@@ -210,7 +214,9 @@ impl RetryPolicy {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobState {
     Queued,
-    /// Listing the target, which must not have an entry of the job's name yet.
+    /// Listing the source, which must still have the job's entry, and the target,
+    /// which must not have an entry of its name yet; or, after it failed, the source
+    /// alone.
     Checking,
     Running,
     /// `job/stop` sent, waiting for rclone to report the end.
@@ -221,7 +227,8 @@ pub enum JobState {
     Done,
     Failed(String),
     Cancelled,
-    /// The target had an entry of this name, and the user chose to keep it.
+    /// The user chose to leave it undone: its target had an entry of this name, which
+    /// the user kept, or its source had gone.
     Skipped,
     /// Failed with `error`, and queued again after `wait`: from `due`, set at the first
     /// tick after, with `left` of it to go.
@@ -270,6 +277,9 @@ pub struct Job {
     /// The retries made by themselves since it was queued or the user last retried it.
     pub attempts: u32,
     pub chunks: Chunks,
+    /// The error it failed with while its source is checked, to see whether the source
+    /// has gone.
+    failure: Option<String>,
 }
 
 /// Whether a job sends its files in chunks. Whether its engine can is reported once it
@@ -317,9 +327,10 @@ pub enum Effect {
     /// Start this job: `transfer`, with rsync where rsync carries it out, else as the
     /// rclone call `method` with `params`.
     Start { id: JobId, transfer: Box<Transfer>, method: &'static str, params: Value },
-    /// List `dir`, the job's target, and tell `Queue::checked` whether it is free, with
-    /// the number of this check.
-    Check { id: JobId, check: u64, dir: Location },
+    /// List `src`, the job's source directory, to see that it still has the job's entry,
+    /// then `dst`, its target, when given, to see that it has nothing of its name; and
+    /// tell `Queue::checked` how it came out, with the number of this check.
+    Check { id: JobId, check: u64, src: Location, dst: Option<Location> },
     /// Call `job/stop` for this job.
     Stop(JobId),
     /// A job ended; reload these directories. `error` is set when it failed, and `ask`
@@ -331,14 +342,19 @@ pub enum Effect {
     Retrying { id: JobId, error: String, attempt: u32, of: u32, wait: Duration },
 }
 
-/// How the check of a job's target came out.
+/// How the check of a job came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Checked {
-    /// Nothing of the job's name there, or overwrite mode.
-    Free,
-    /// Something of its name is there: the job fails until the user says what to do.
+    /// The source has the job's entry, and the target, if `target` says it was listed,
+    /// nothing of its name (or overwrite mode is on).
+    Free { target: bool },
+    /// Something of its name is in the target: the job fails until the user says what
+    /// to do.
     Taken(String),
-    /// The target could not be listed: a failure like any other.
+    /// The source no longer has the job's entry: the job fails, not to be tried again,
+    /// until the user says what to do.
+    Missing(String),
+    /// The source or the target could not be listed: a failure like any other.
     Failed(String),
 }
 
@@ -404,6 +420,7 @@ impl Queue {
                 started: false,
                 attempts: 0,
                 chunks: Chunks::Unable,
+                failure: None,
             };
             self.jobs.push(job);
         }
@@ -503,9 +520,10 @@ impl Queue {
     }
 
     /// Starts queued jobs, in order, while the limit allows, passing over those `held`.
-    /// A copy or move first has its target checked, since something of its name may have
-    /// arrived there after it was queued, unless the user chose to overwrite it or
-    /// overwrite mode is on.
+    /// A job first has its source checked, since its entry may have gone after it was
+    /// queued; a copy or move its target too, since something of its name may have
+    /// arrived there, unless the user chose to overwrite it or overwrite mode is on. A
+    /// job that goes on after a pause is not checked: what has changed is its own doing.
     fn start_ready(&mut self) -> Vec<Effect> {
         let mut free = self.max_concurrent.saturating_sub(self.active_count());
         let mut out = Vec::new();
@@ -520,14 +538,16 @@ impl Queue {
                 continue;
             }
             let job = &mut self.jobs[index];
-            match &job.transfer.dst_dir {
-                Some(dir) if !job.transfer.overwrite && !job.started && !self.overwrite => {
-                    job.state = JobState::Checking;
-                    job.check += 1;
-                    out.push(Effect::Check { id: job.id, check: job.check, dir: dir.clone() });
-                }
+            if job.started {
                 // Not checked, so the target may have the name.
-                _ => out.push(start(job, false, &self.retry)),
+                out.push(start(job, false, &self.retry));
+            } else {
+                let dst = job
+                    .transfer
+                    .dst_dir
+                    .clone()
+                    .filter(|_| !job.transfer.overwrite && !self.overwrite);
+                out.push(check(job, dst));
             }
             if job.state.is_active() {
                 free -= 1;
@@ -550,24 +570,42 @@ impl Queue {
         })
     }
 
-    /// The target of a checking job was listed, for its check number `check`: free, which
-    /// starts the job, or why the job fails instead. A target that has the name fails it
-    /// for the user to decide; one that could not be listed is tried again as any other
-    /// failure. A failure reloads the target, as the panes may not show what it has. The
-    /// answer to an older check, cancelled since, changes nothing.
+    /// A checking job was listed, for its check number `check`: free, which starts the
+    /// job, or why the job fails instead. A target that has the name, or a source that
+    /// no longer has the entry, fails it for the user to decide; a listing that failed
+    /// is tried again as any other failure. A failure reloads the directory it is
+    /// about, as the panes may not show what it has. The answer to an older check,
+    /// cancelled since, changes nothing.
+    ///
+    /// A job checked after it failed fails with its own error unless its source has
+    /// gone; its target was not listed.
     pub fn checked(&mut self, id: JobId, check: u64, result: Checked) -> Vec<Effect> {
         let mut out = Vec::new();
         let (overwrite, retry) = (self.overwrite, self.retry);
         if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.is_checking(check)) {
-            let touched = job.transfer.dst_dir.iter().cloned().collect();
-            match result {
-                // In overwrite mode `Free` is also the answer when the name is there.
-                Checked::Free => out.push(start(job, !overwrite, &retry)),
-                Checked::Taken(e) => {
+            let target: Vec<Location> = job.transfer.dst_dir.iter().cloned().collect();
+            let source = vec![job.transfer.src_dir.clone()];
+            match (result, job.failure.take()) {
+                (Checked::Missing(e), _) => {
                     job.state = JobState::Failed(e.clone());
+                    let mut touched = source;
+                    touched.extend(job.transfer.touched());
+                    touched.dedup();
                     out.push(Effect::Finished { id, touched, error: Some(e), ask: false });
                 }
-                Checked::Failed(e) => out.push(fail(job, e, touched, &retry)),
+                (_, Some(e)) => {
+                    let touched = job.transfer.touched();
+                    out.push(fail(job, e, touched, &retry));
+                }
+                // In overwrite mode `Free` is also the answer when the name is there.
+                (Checked::Free { target }, None) => {
+                    out.push(start(job, target && !overwrite, &retry));
+                }
+                (Checked::Taken(e), None) => {
+                    job.state = JobState::Failed(e.clone());
+                    out.push(Effect::Finished { id, touched: target, error: Some(e), ask: false });
+                }
+                (Checked::Failed(e), None) => out.push(fail(job, e, target, &retry)),
             }
         }
         out.extend(self.start_ready());
@@ -582,7 +620,6 @@ impl Queue {
     /// Applies a poll result from the job worker.
     pub fn apply(&mut self, snaps: Vec<JobSnapshot>) -> Vec<Effect> {
         let mut out = Vec::new();
-        let retry = self.retry;
         for snap in snaps {
             let Some(job) = self.jobs.iter_mut().find(|j| j.id == snap.id) else {
                 continue;
@@ -606,8 +643,10 @@ impl Queue {
                     job.stats = Stats::default();
                     continue;
                 }
+                // Whether its source has gone decides whether it is tried again.
                 (Err(e), _) => {
-                    out.push(fail(job, e, touched, &retry));
+                    job.failure = Some(e);
+                    out.push(check(job, None));
                     continue;
                 }
             }
@@ -714,6 +753,7 @@ impl Queue {
             job.stats = Stats::default();
             job.started = false;
             job.attempts = 0;
+            job.failure = None;
             if job.chunkable() {
                 job.chunks = if chunked { Chunks::Chunked } else { Chunks::Whole };
             }
@@ -732,7 +772,8 @@ impl Queue {
         self.retry(id)
     }
 
-    /// The user chose to keep what the target of a failed job has.
+    /// The user chose to leave a failed job undone: to keep what its target has, or as
+    /// its source has gone.
     pub fn skip(&mut self, id: JobId) {
         if let Some(job) =
             self.jobs.iter_mut().find(|j| j.id == id && matches!(j.state, JobState::Failed(_)))
@@ -773,6 +814,7 @@ impl Queue {
 /// A job to send in chunks gets the parameters for it, chunks tried again as `retry`
 /// says.
 fn start(job: &mut Job, free: bool, retry: &RetryPolicy) -> Effect {
+    job.failure = None;
     match job.transfer.rc_call() {
         Ok((method, mut params)) => {
             job.state = JobState::Running;
@@ -789,6 +831,13 @@ fn start(job: &mut Job, free: bool, retry: &RetryPolicy) -> Effect {
             Effect::Finished { id: job.id, touched: Vec::new(), error: Some(e), ask: false }
         }
     }
+}
+
+/// Puts `job` to be checked: its source, and `dst`, its target, when given.
+fn check(job: &mut Job, dst: Option<Location>) -> Effect {
+    job.state = JobState::Checking;
+    job.check += 1;
+    Effect::Check { id: job.id, check: job.check, src: job.transfer.src_dir.clone(), dst }
 }
 
 /// A job failed with `error`: it waits to be tried again while `retry` allows more
@@ -815,6 +864,25 @@ fn fail(job: &mut Job, error: String, touched: Vec<Location>, retry: &RetryPolic
 }
 
 #[cfg(test)]
+impl Queue {
+    /// Answers the checks among `effects` that list the source alone, as a source that
+    /// has the job's entry would, with what that brings in their place.
+    pub fn pass_source_checks(&mut self, effects: Vec<Effect>) -> Vec<Effect> {
+        let mut out = Vec::new();
+        for effect in effects {
+            match effect {
+                Effect::Check { id, check, dst: None, .. } => {
+                    let more = self.checked(id, check, Checked::Free { target: false });
+                    out.extend(self.pass_source_checks(more));
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -834,6 +902,15 @@ mod tests {
     /// A copy whose target is checked before it starts.
     fn checked_copy(name: &str) -> Transfer {
         Transfer { overwrite: false, ..t(OpKind::Copy, name, false) }
+    }
+
+    /// A call on the queue, its checks of the source alone answered by
+    /// [`Queue::pass_source_checks`].
+    macro_rules! go {
+        ($q:ident . $($call:tt)*) => {{
+            let effects = $q.$($call)*;
+            $q.pass_source_checks(effects)
+        }};
     }
 
     fn snap(id: JobId, finished: Option<Result<(), String>>) -> JobSnapshot {
@@ -869,7 +946,7 @@ mod tests {
         bad.dst_dir = None;
         assert!(bad.rc_call().is_err());
         let mut q = Queue::new(1);
-        let effects = q.push(vec![bad]);
+        let effects = go!(q.push(vec![bad]));
         assert!(matches!(&effects[0], Effect::Finished { error: Some(_), .. }));
         assert!(matches!(q.jobs[0].state, JobState::Failed(_)));
     }
@@ -877,14 +954,14 @@ mod tests {
     #[test]
     fn concurrency_limit_queues_the_rest() {
         let mut q = Queue::new(2);
-        let effects = q.push(vec![
+        let effects = go!(q.push(vec![
             t(OpKind::Copy, "a", false),
             t(OpKind::Copy, "b", false),
             t(OpKind::Copy, "c", false),
-        ]);
+        ]));
         assert_eq!(effects.len(), 2);
         assert_eq!((q.active_count(), q.queued_count()), (2, 1));
-        let effects = q.apply(vec![snap(1, Some(Ok(())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Ok(())))]));
         assert!(matches!(effects[0], Effect::Finished { id: 1, error: None, .. }));
         assert!(matches!(effects[1], Effect::Start { id: 3, .. }));
         assert_eq!(q.jobs[0].state, JobState::Done);
@@ -893,7 +970,7 @@ mod tests {
     #[test]
     fn progress_updates_running_jobs() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false)]));
         assert_eq!(q.apply(vec![snap(1, None)]), vec![]);
         assert_eq!(q.jobs[0].fraction(), Some(0.5));
     }
@@ -901,13 +978,13 @@ mod tests {
     #[test]
     fn cancel_queued_is_local_and_running_goes_through_rclone() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]));
         assert_eq!(q.cancel(2), vec![]);
         assert_eq!(q.jobs[1].state, JobState::Cancelled);
         assert_eq!(q.cancel(1), vec![Effect::Stop(1)]);
         assert_eq!(q.jobs[0].state, JobState::Cancelling);
         // rclone reports the stopped job as failed; we show it as cancelled.
-        let effects = q.apply(vec![snap(1, Some(Err("context canceled".into())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Err("context canceled".into())))]));
         assert!(matches!(&effects[0], Effect::Finished { error: None, .. }));
         assert_eq!(q.jobs[0].state, JobState::Cancelled);
         assert_eq!(q.unfinished_count(), 0);
@@ -916,13 +993,13 @@ mod tests {
     #[test]
     fn failure_keeps_the_error_and_retry_requeues() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Delete, "a", false)]);
-        let effects = q.apply(vec![snap(1, Some(Err("permission denied".into())))]);
+        go!(q.push(vec![t(OpKind::Delete, "a", false)]));
+        let effects = go!(q.apply(vec![snap(1, Some(Err("permission denied".into())))]));
         assert!(
             matches!(&effects[0], Effect::Finished { error: Some(e), .. } if e == "permission denied")
         );
         assert_eq!(q.jobs[0].state, JobState::Failed("permission denied".into()));
-        let effects = q.retry(1);
+        let effects = go!(q.retry(1));
         assert!(matches!(effects[0], Effect::Start { id: 1, method: "operations/deletefile", .. }));
         assert_eq!(q.jobs[0].state, JobState::Running);
     }
@@ -930,8 +1007,8 @@ mod tests {
     #[test]
     fn clear_removes_only_finished() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]);
-        q.apply(vec![snap(1, Some(Ok(())))]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]));
+        go!(q.apply(vec![snap(1, Some(Ok(())))]));
         q.clear_finished();
         assert_eq!(q.jobs.len(), 1);
         assert_eq!(q.jobs[0].id, 2);
@@ -942,7 +1019,7 @@ mod tests {
     #[test]
     fn pause_all_stops_running_and_keeps_every_job() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]));
         assert_eq!(q.pause_all(), vec![Effect::Stop(1)]);
         assert_eq!(q.jobs[0].state, JobState::Pausing);
         assert_eq!(q.apply(vec![snap(1, Some(Err("context canceled".into())))]), vec![]);
@@ -959,22 +1036,23 @@ mod tests {
     #[test]
     fn jobs_run_only_while_their_endpoints_are_shown() {
         let mut q = Queue::new(3);
-        q.set_shown(shown(&["/", "s3:"]));
+        go!(q.set_shown(shown(&["/", "s3:"])));
         let nas_delete =
             Transfer { src_dir: Location::new("nas:", "x"), ..t(OpKind::Delete, "d", false) };
-        let effects = q.push(vec![t(OpKind::Copy, "a", false), nas_delete]);
+        let effects = go!(q.push(vec![t(OpKind::Copy, "a", false), nas_delete]));
         assert_eq!(effects, vec![]);
         assert_eq!(q.visible().len(), 0);
-        let effects = q.set_shown(vec![Location::new("nas:", "deep/down"), Location::new("/", "")]);
+        let effects =
+            go!(q.set_shown(vec![Location::new("nas:", "deep/down"), Location::new("/", "")]));
         assert!(matches!(effects[..], [Effect::Start { id: 1, .. }, Effect::Start { id: 2, .. }]));
         assert_eq!(q.visible().len(), 2);
         // Only the delete keeps its endpoint.
-        let effects = q.set_shown(shown(&["nas:", "s3:"]));
+        let effects = go!(q.set_shown(shown(&["nas:", "s3:"])));
         assert_eq!(effects, vec![Effect::Stop(1)]);
         assert_eq!(q.jobs[0].state, JobState::Pausing);
         assert_eq!(q.visible().iter().map(|j| j.id).collect::<Vec<_>>(), vec![2]);
         // A paused job that finished all the same is done.
-        q.apply(vec![snap(1, Some(Ok(())))]);
+        go!(q.apply(vec![snap(1, Some(Ok(())))]));
         assert_eq!(q.jobs[0].state, JobState::Done);
     }
 
@@ -983,13 +1061,13 @@ mod tests {
     #[test]
     fn a_paused_job_skips_the_check_and_a_retried_one_does_not() {
         let mut q = Queue::new(1);
-        q.set_shown(shown(&["/", "nas:"]));
-        q.push(vec![checked_copy("a")]);
-        q.checked(1, 1, Checked::Free);
-        q.set_shown(shown(&["/", "s3:"]));
-        q.apply(vec![snap(1, Some(Err("context canceled".into())))]);
+        go!(q.set_shown(shown(&["/", "nas:"])));
+        go!(q.push(vec![checked_copy("a")]));
+        q.checked(1, 1, Checked::Free { target: true });
+        go!(q.set_shown(shown(&["/", "s3:"])));
+        go!(q.apply(vec![snap(1, Some(Err("context canceled".into())))]));
         assert!(matches!(q.set_shown(shown(&["/", "nas:"]))[..], [Effect::Start { id: 1, .. }]));
-        q.apply(vec![snap(1, Some(Err("broken pipe".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("broken pipe".into())))]));
         assert!(matches!(q.retry(1)[..], [Effect::Check { id: 1, .. }]));
         assert!(!q.unfinished()[0].overwrite);
     }
@@ -999,13 +1077,13 @@ mod tests {
     #[test]
     fn a_cancel_while_pausing_cancels() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false)]);
-        q.set_shown(shown(&["/", "s3:"]));
-        q.set_shown(shown(&["/", "nas:"]));
+        go!(q.push(vec![t(OpKind::Copy, "a", false)]));
+        go!(q.set_shown(shown(&["/", "s3:"])));
+        go!(q.set_shown(shown(&["/", "nas:"])));
         assert_eq!(q.jobs[0].state, JobState::Pausing);
         assert_eq!(q.cancel(1), vec![]);
         assert_eq!(q.unfinished(), vec![]);
-        q.apply(vec![snap(1, Some(Err("context canceled".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("context canceled".into())))]));
         assert_eq!(q.jobs[0].state, JobState::Cancelled);
     }
 
@@ -1013,7 +1091,7 @@ mod tests {
     #[test]
     fn interrupted_by_names_running_jobs_that_cannot_resume() {
         let mut q = Queue::new(1);
-        q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]));
         assert_eq!(q.interrupted_by(&shown(&["/", "nas:"])), Vec::<JobId>::new());
         assert_eq!(q.interrupted_by(&shown(&["/", "s3:"])), vec![1]);
         q.started(1, Engine::Rsync, true, false);
@@ -1029,8 +1107,8 @@ mod tests {
         server.pass = Some("obscured".into());
         let pane = Location::on(server, "elsewhere");
         let mut q = Queue::new(1);
-        q.set_shown(vec![Location::new("/", ""), pane.clone()]);
-        q.push(vec![Transfer { dst_dir: Some(saved), ..t(OpKind::Copy, "a", false) }]);
+        go!(q.set_shown(vec![Location::new("/", ""), pane.clone()]));
+        go!(q.push(vec![Transfer { dst_dir: Some(saved), ..t(OpKind::Copy, "a", false) }]));
         let dst = q.jobs[0].transfer.dst_dir.as_ref().unwrap();
         assert_eq!((&dst.fs, dst.path.as_str()), (&pane.fs, "srv"));
         assert_eq!(q.jobs[0].state, JobState::Running);
@@ -1039,14 +1117,19 @@ mod tests {
     #[test]
     fn the_target_is_checked_before_a_job_starts() {
         let mut q = Queue::new(1);
-        let effects = q.push(vec![checked_copy("a"), checked_copy("b")]);
+        let effects = go!(q.push(vec![checked_copy("a"), checked_copy("b")]));
         assert_eq!(
             effects,
-            vec![Effect::Check { id: 1, check: 1, dir: Location::new("nas:", "backup") }]
+            vec![Effect::Check {
+                id: 1,
+                check: 1,
+                src: Location::new("/", "home/sky"),
+                dst: Some(Location::new("nas:", "backup")),
+            }]
         );
         assert_eq!(q.jobs[0].state, JobState::Checking);
         assert_eq!((q.active_count(), q.queued_count()), (1, 1), "a check takes a place");
-        let effects = q.checked(1, 1, Checked::Free);
+        let effects = q.checked(1, 1, Checked::Free { target: true });
         assert!(matches!(effects[..], [Effect::Start { id: 1, method: "rse/copy", .. }]));
         assert_eq!(q.jobs[0].state, JobState::Running);
     }
@@ -1056,7 +1139,7 @@ mod tests {
     #[test]
     fn a_taken_target_fails_the_job_until_the_user_chooses() {
         let mut q = Queue::new(1);
-        q.push(vec![checked_copy("a"), checked_copy("b")]);
+        go!(q.push(vec![checked_copy("a"), checked_copy("b")]));
         let effects = q.checked(1, 1, Checked::Taken("a already exists there".into()));
         assert_eq!(
             effects[0],
@@ -1071,23 +1154,23 @@ mod tests {
         assert_eq!(q.jobs[0].state, JobState::Failed("a already exists there".into()));
 
         q.checked(2, 1, Checked::Taken("b already exists there".into()));
-        assert!(matches!(q.approve(1)[..], [Effect::Start { id: 1, .. }]));
+        assert!(matches!(go!(q.approve(1))[..], [Effect::Start { id: 1, .. }]));
         q.skip(2);
         assert_eq!(q.jobs[1].state, JobState::Skipped);
         assert_eq!(q.unfinished_count(), 1);
         // A retry checks a skipped job again, but not one the user chose to overwrite.
         q.cancel(1);
-        q.apply(vec![snap(1, Some(Err("context canceled".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("context canceled".into())))]));
         assert!(matches!(q.retry(2)[..], [Effect::Check { id: 2, .. }]));
         q.cancel(2);
-        assert!(matches!(q.retry(1)[..], [Effect::Start { id: 1, .. }]));
+        assert!(matches!(go!(q.retry(1))[..], [Effect::Start { id: 1, .. }]));
     }
 
     #[test]
     fn overwrite_mode_starts_jobs_without_a_check() {
         let mut q = Queue::new(1);
         q.overwrite = true;
-        assert!(matches!(q.push(vec![checked_copy("a")])[..], [Effect::Start { id: 1, .. }]));
+        assert!(matches!(go!(q.push(vec![checked_copy("a")]))[..], [Effect::Start { id: 1, .. }]));
     }
 
     /// Whether the transfer handed over by the one start among `effects` may replace what
@@ -1102,23 +1185,23 @@ mod tests {
     #[test]
     fn a_start_without_a_free_target_seen_may_replace() {
         let mut q = Queue::new(1);
-        q.push(vec![checked_copy("a")]);
-        assert!(!may_replace(&q.checked(1, 1, Checked::Free)));
+        go!(q.push(vec![checked_copy("a")]));
+        assert!(!may_replace(&q.checked(1, 1, Checked::Free { target: true })));
         // Paused and going on: what it wrote before may be there.
-        q.set_shown(shown(&["/"]));
-        q.apply(vec![snap(1, Some(Err("stopped".into())))]);
-        assert!(may_replace(&q.set_shown(shown(&["/", "nas:"]))));
+        go!(q.set_shown(shown(&["/"])));
+        go!(q.apply(vec![snap(1, Some(Err("stopped".into())))]));
+        assert!(may_replace(&go!(q.set_shown(shown(&["/", "nas:"])))));
         // The job itself is as the user left it, and is checked again when retried.
         assert!(!q.jobs[0].transfer.overwrite);
 
         let mut q = Queue::new(1);
         q.overwrite = true;
-        assert!(may_replace(&q.push(vec![checked_copy("a")])));
+        assert!(may_replace(&go!(q.push(vec![checked_copy("a")]))));
         // Overwrite mode came on while the target was being checked.
         let mut q = Queue::new(1);
-        q.push(vec![checked_copy("a")]);
+        go!(q.push(vec![checked_copy("a")]));
         q.overwrite = true;
-        assert!(may_replace(&q.checked(1, 1, Checked::Free)));
+        assert!(may_replace(&q.checked(1, 1, Checked::Free { target: true })));
     }
 
     /// Cancelling a checking job makes room for the next. The answer to its check changes
@@ -1126,13 +1209,16 @@ mod tests {
     #[test]
     fn a_cancelled_check_makes_room_and_its_answer_is_ignored() {
         let mut q = Queue::new(1);
-        q.push(vec![checked_copy("a"), checked_copy("b")]);
+        go!(q.push(vec![checked_copy("a"), checked_copy("b")]));
         assert!(matches!(q.cancel(1)[..], [Effect::Check { id: 2, check: 1, .. }]));
         q.cancel(2);
         assert!(matches!(q.retry(1)[..], [Effect::Check { id: 1, check: 2, .. }]));
         assert_eq!(q.checked(1, 1, Checked::Taken("a already exists there".into())), vec![]);
         assert_eq!(q.jobs[0].state, JobState::Checking);
-        assert!(matches!(q.checked(1, 2, Checked::Free)[..], [Effect::Start { id: 1, .. }]));
+        assert!(matches!(
+            q.checked(1, 2, Checked::Free { target: true })[..],
+            [Effect::Start { id: 1, .. }]
+        ));
     }
 
     /// A listing cannot see a transfer in flight: a job waits while another that changes
@@ -1143,10 +1229,10 @@ mod tests {
         let mut q = Queue::new(3);
         q.overwrite = true;
         let effects =
-            q.push(vec![checked_copy("IMG.JPG"), checked_copy("img.jpg"), checked_copy("x")]);
+            go!(q.push(vec![checked_copy("IMG.JPG"), checked_copy("img.jpg"), checked_copy("x")]));
         assert!(matches!(effects[..], [Effect::Start { id: 1, .. }, Effect::Start { id: 3, .. }]));
         assert_eq!(q.jobs[1].state, JobState::Queued);
-        let effects = q.apply(vec![snap(1, Some(Ok(())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Ok(())))]));
         assert!(matches!(
             effects[..],
             [Effect::Finished { id: 1, .. }, Effect::Start { id: 2, .. }]
@@ -1159,9 +1245,9 @@ mod tests {
             src_dir: Location::new("nas:", "backup"),
             ..t(OpKind::Delete, "img.jpg", false)
         };
-        q.push(vec![delete, checked_copy("IMG.JPG")]);
+        go!(q.push(vec![delete, checked_copy("IMG.JPG")]));
         assert_eq!(q.jobs[1].state, JobState::Queued);
-        let effects = q.apply(vec![snap(1, Some(Ok(())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Ok(())))]));
         assert!(matches!(
             effects[..],
             [Effect::Finished { id: 1, .. }, Effect::Check { id: 2, .. }]
@@ -1172,12 +1258,12 @@ mod tests {
     #[test]
     fn a_retried_job_waits_for_a_later_one_under_way() {
         let mut q = Queue::new(3);
-        q.push(vec![checked_copy("a"), checked_copy("A")]);
+        go!(q.push(vec![checked_copy("a"), checked_copy("A")]));
         q.checked(1, 1, Checked::Taken("a already exists there".into()));
         assert_eq!(q.jobs[1].state, JobState::Checking);
         assert_eq!(q.retry(1), vec![]);
-        q.checked(2, 1, Checked::Free);
-        let effects = q.apply(vec![snap(2, Some(Ok(())))]);
+        q.checked(2, 1, Checked::Free { target: true });
+        let effects = go!(q.apply(vec![snap(2, Some(Ok(())))]));
         assert!(matches!(
             effects[..],
             [Effect::Finished { id: 2, .. }, Effect::Check { id: 1, check: 2, .. }]
@@ -1199,9 +1285,9 @@ mod tests {
     #[test]
     fn a_failed_job_is_tried_again_after_a_wait_that_doubles() {
         let mut q = retrying(2);
-        q.push(vec![checked_copy("a")]);
-        q.checked(1, 1, Checked::Free);
-        let effects = q.apply(vec![snap(1, Some(Err("broken pipe".into())))]);
+        go!(q.push(vec![checked_copy("a")]));
+        q.checked(1, 1, Checked::Free { target: true });
+        let effects = go!(q.apply(vec![snap(1, Some(Err("broken pipe".into())))]));
         let wait = Duration::from_secs(2);
         assert_eq!(
             effects,
@@ -1216,17 +1302,17 @@ mod tests {
         assert_eq!(left, Duration::from_secs(1));
         assert!(matches!(q.tick(t0 + wait)[..], [Effect::Start { id: 1, .. }]), "no check");
 
-        let effects = q.apply(vec![snap(1, Some(Err("broken pipe".into())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Err("broken pipe".into())))]));
         let [Effect::Retrying { attempt: 2, wait: second, .. }] = effects[..] else { panic!() };
         assert_eq!(second, 2 * wait);
         let t1 = t0 + Duration::from_secs(10);
-        q.tick(t1);
+        go!(q.tick(t1));
         assert!(matches!(q.tick(t1 + Duration::from_secs(4))[..], [Effect::Start { .. }]));
-        let effects = q.apply(vec![snap(1, Some(Err("broken pipe".into())))]);
+        let effects = go!(q.apply(vec![snap(1, Some(Err("broken pipe".into())))]));
         assert!(matches!(&effects[..], [Effect::Finished { error: Some(_), ask: true, .. }]));
         assert_eq!(q.jobs[0].state, JobState::Failed("broken pipe".into()));
         // The user's retry counts from nothing again.
-        q.retry(1);
+        go!(q.retry(1));
         assert_eq!(q.jobs[0].attempts, 0);
     }
 
@@ -1245,14 +1331,14 @@ mod tests {
     #[test]
     fn a_failed_check_is_tried_again_and_a_taken_target_is_not() {
         let mut q = retrying(1);
-        q.push(vec![checked_copy("a"), checked_copy("b")]);
+        go!(q.push(vec![checked_copy("a"), checked_copy("b")]));
         let effects = q.checked(1, 1, Checked::Failed("timeout".into()));
         assert!(matches!(
             effects[..],
             [Effect::Retrying { id: 1, .. }, Effect::Check { id: 2, .. }]
         ));
         let t0 = Instant::now();
-        q.tick(t0);
+        go!(q.tick(t0));
         let effects = q.checked(2, 1, Checked::Taken("b already exists there".into()));
         assert!(matches!(&effects[..], [Effect::Finished { id: 2, ask: false, .. }]));
         assert!(matches!(q.tick(t0 + Duration::from_secs(2))[..], [Effect::Check { id: 1, .. }]));
@@ -1268,12 +1354,12 @@ mod tests {
         };
         let mut q = retrying(1);
         q.set_retry(RetryPolicy { chunked: true, chunk_size: 1 << 20, ..*q.retry_policy() });
-        q.push(vec![t(OpKind::Copy, "a", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false)]));
         q.started(1, Engine::Rclone, false, true);
-        q.apply(vec![snap(1, Some(Err("reset".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("reset".into())))]));
         let t0 = Instant::now();
-        q.tick(t0);
-        let effects = q.tick(t0 + Duration::from_secs(2));
+        go!(q.tick(t0));
+        let effects = go!(q.tick(t0 + Duration::from_secs(2)));
         assert!(chunked(&effects));
         let [Effect::Start { params, .. }] = &effects[..] else { panic!() };
         assert_eq!(
@@ -1285,15 +1371,15 @@ mod tests {
         // A target that cannot take chunks: a plain retry, and no chunked one.
         q.started(1, Engine::Rsync, true, false);
         q.cancel(1);
-        q.apply(vec![snap(1, Some(Err("stopped".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("stopped".into())))]));
         assert_eq!(q.retry_chunked(1), vec![]);
         assert_eq!(q.jobs[0].state, JobState::Cancelled);
         q.started(1, Engine::Rclone, false, true);
-        assert!(chunked(&q.retry_chunked(1)));
+        assert!(chunked(&go!(q.retry_chunked(1))));
         // A plain retry by the user sends the file whole.
         q.cancel(1);
-        q.apply(vec![snap(1, Some(Err("stopped".into())))]);
-        assert!(!chunked(&q.retry(1)));
+        go!(q.apply(vec![snap(1, Some(Err("stopped".into())))]));
+        assert!(!chunked(&go!(q.retry(1))));
     }
 
     /// The newest jobs come first; a retry of a waiting job does not wait, and a cancel
@@ -1301,16 +1387,62 @@ mod tests {
     #[test]
     fn newest_first_and_waiting_jobs_can_be_retried_or_cancelled() {
         let mut q = retrying(3);
-        q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]);
+        go!(q.push(vec![t(OpKind::Copy, "a", false), t(OpKind::Copy, "b", false)]));
         assert_eq!(q.visible().iter().map(|j| j.id).collect::<Vec<_>>(), [2, 1]);
-        q.apply(vec![snap(1, Some(Err("reset".into())))]);
+        go!(q.apply(vec![snap(1, Some(Err("reset".into())))]));
         assert_eq!(q.retrying_count(), 1);
         assert!(matches!(q.retry(1)[..], []), "b runs: the place is taken");
         assert_eq!(q.jobs[0].state, JobState::Queued);
-        q.apply(vec![snap(2, Some(Err("reset".into())))]);
+        go!(q.apply(vec![snap(2, Some(Err("reset".into())))]));
         assert!(matches!(q.jobs[1].state, JobState::Retrying { .. }));
         q.cancel(2);
         assert_eq!(q.jobs[1].state, JobState::Cancelled);
+    }
+
+    /// A source that no longer has the job's entry fails it without a retry, reloading
+    /// the source as well as the target; the user may skip it. A retry checks again.
+    #[test]
+    fn a_job_whose_source_has_gone_fails_without_retries() {
+        let mut q = retrying(3);
+        q.push(vec![checked_copy("a")]);
+        let effects = q.checked(1, 1, Checked::Missing("/home/sky no longer has a".into()));
+        assert_eq!(
+            effects,
+            vec![Effect::Finished {
+                id: 1,
+                touched: vec![Location::new("/", "home/sky"), Location::new("nas:", "backup")],
+                error: Some("/home/sky no longer has a".into()),
+                ask: false,
+            }]
+        );
+        assert_eq!(q.jobs[0].state, JobState::Failed("/home/sky no longer has a".into()));
+        assert!(matches!(q.retry(1)[..], [Effect::Check { id: 1, check: 2, dst: Some(_), .. }]));
+        q.checked(1, 2, Checked::Missing("gone".into()));
+        q.skip(1);
+        assert_eq!(q.jobs[0].state, JobState::Skipped);
+    }
+
+    /// A job that fails has its source checked before it is tried again: still there,
+    /// it fails with its own error, retries and all; gone, it is not tried again.
+    #[test]
+    fn a_failed_job_has_its_source_checked() {
+        let mut q = retrying(3);
+        go!(q.push(vec![t(OpKind::Copy, "a", false)]));
+        let effects = q.apply(vec![snap(1, Some(Err("broken pipe".into())))]);
+        let src = Location::new("/", "home/sky");
+        assert_eq!(effects, vec![Effect::Check { id: 1, check: 2, src, dst: None }]);
+        assert_eq!((q.jobs[0].state.clone(), q.active_count()), (JobState::Checking, 1));
+        // A listing that failed does not hide the job's own error.
+        let effects = q.checked(1, 2, Checked::Failed("timeout".into()));
+        assert!(matches!(&effects[0], Effect::Retrying { error, .. } if error == "broken pipe"));
+
+        q.cancel(1);
+        go!(q.retry(1));
+        let effects = q.apply(vec![snap(1, Some(Err("not found".into())))]);
+        let [Effect::Check { check, .. }] = effects[..] else { panic!("{effects:?}") };
+        let effects = q.checked(1, check, Checked::Missing("gone".into()));
+        assert!(matches!(&effects[0], Effect::Finished { ask: false, .. }));
+        assert_eq!(q.jobs[0].state, JobState::Failed("gone".into()));
     }
 
     #[test]

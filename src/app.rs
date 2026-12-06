@@ -390,6 +390,22 @@ pub enum Dialog {
         index: usize,
         focus: usize,
     },
+    /// Entries an operation was asked for that `dir` no longer has, found as it was
+    /// about to be queued. `rest` is the operation on the entries still there, to go on
+    /// with if the user chooses; `None` when none is, and the dialog only says so.
+    SourceMissing {
+        dir: Location,
+        missing: Vec<Mark>,
+        rest: Option<Plan>,
+        focus: usize,
+    },
+    /// Jobs whose source no longer has their entry, found as they were about to start
+    /// or after they failed; one is shown at a time.
+    JobSourceMissing {
+        jobs: Vec<JobId>,
+        index: usize,
+        focus: usize,
+    },
     Input {
         purpose: InputPurpose,
         text: String,
@@ -448,6 +464,13 @@ impl Dialog {
             Self::Conflict { .. } | Self::JobConflict { .. } => {
                 Choice::ALL.iter().map(|c| c.label()).collect()
             }
+            Self::SourceMissing { rest: Some(_), .. } => {
+                vec![tr!("button-skip-missing"), tr!("button-cancel")]
+            }
+            Self::SourceMissing { rest: None, .. } => vec![tr!("button-ok")],
+            Self::JobSourceMissing { .. } => {
+                vec![tr!("button-skip"), tr!("button-skip-all"), tr!("button-keep-failed")]
+            }
             Self::Drop { .. } => drop_buttons(),
             Self::Quit { .. } => vec![tr!("button-stop-and-quit"), tr!("button-back")],
             Self::Leave { .. } => vec![tr!("button-pause-and-leave"), tr!("button-stay")],
@@ -474,6 +497,8 @@ impl Dialog {
             Self::Confirm { focus, .. }
             | Self::Conflict { focus, .. }
             | Self::JobConflict { focus, .. }
+            | Self::SourceMissing { focus, .. }
+            | Self::JobSourceMissing { focus, .. }
             | Self::Drop { focus, .. }
             | Self::SshConfirm { focus, .. }
             | Self::JobFailed { focus, .. }
@@ -488,6 +513,8 @@ impl Dialog {
             Self::Confirm { focus, .. }
             | Self::Conflict { focus, .. }
             | Self::JobConflict { focus, .. }
+            | Self::SourceMissing { focus, .. }
+            | Self::JobSourceMissing { focus, .. }
             | Self::Drop { focus, .. }
             | Self::SshConfirm { focus, .. }
             | Self::JobFailed { focus, .. }
@@ -604,7 +631,18 @@ enum Pending {
         old: Mark,
         new_name: String,
     },
+    /// Listing the source of an operation about to be queued, to see that it still has
+    /// the entries asked for.
+    SourceCheck(Plan),
+    /// Listing the target of an operation about to be queued, for names it has.
     Probe(Plan),
+    /// Listing the source of a job, for its check number `check`; then `dst`, its
+    /// target, if given.
+    JobSource {
+        id: JobId,
+        check: u64,
+        dst: Option<Location>,
+    },
     /// Listing the target of a job about to start, for its check number `check`.
     JobCheck {
         id: JobId,
@@ -685,6 +723,9 @@ pub struct App {
     /// Jobs that found their target taken, with what it has, oldest first; asked about
     /// once no other dialog is open.
     job_conflicts: Vec<(JobId, Entry)>,
+    /// Jobs whose source no longer has their entry, oldest first; asked about once no
+    /// other dialog is open.
+    job_missing: Vec<JobId>,
     /// Jobs that failed, retries and all, oldest first; the user is asked whether to try
     /// them again once no other dialog is open.
     job_failures: Vec<JobId>,
@@ -750,6 +791,7 @@ impl App {
             ssh_prompts: VecDeque::new(),
             ssh_prompt_shown: false,
             job_conflicts: Vec::new(),
+            job_missing: Vec::new(),
             job_failures: Vec::new(),
             last_click: None,
             esc_at: None,
@@ -809,6 +851,7 @@ impl App {
         }
         self.sync_ssh_prompt();
         self.sync_job_conflicts();
+        self.sync_job_missing();
         self.sync_job_failures();
         let after = dialog_identity(self.dialog.as_ref());
         if after != before {
@@ -1388,6 +1431,8 @@ impl App {
             Dialog::Confirm { .. }
             | Dialog::Conflict { .. }
             | Dialog::JobConflict { .. }
+            | Dialog::SourceMissing { .. }
+            | Dialog::JobSourceMissing { .. }
             | Dialog::JobFailed { .. }
             | Dialog::Drop { .. }
             | Dialog::SshConfirm { .. }
@@ -1592,8 +1637,8 @@ impl App {
         self.exec.op(req, op);
     }
 
-    /// The directory was listed for a rename: it goes ahead unless another entry there
-    /// has the new name, in any case.
+    /// The directory was listed for a rename: it goes ahead unless the entry has gone,
+    /// which a dialog says, or another entry there has the new name, in any case.
     fn on_rename_checked(
         &mut self,
         dir: Location,
@@ -1604,19 +1649,35 @@ impl App {
         if self.quit != QuitState::Running {
             return;
         }
-        match result {
-            Ok(entries) => {
-                match entries.iter().find(|e| same_name(&e.name, &new_name) && e.mark() != *old) {
-                    // Overwrite mode, if it came on meanwhile, renames onto it.
-                    Some(e) if !self.queue.overwrite => {
-                        self.fail(tr!("name-exists", name = shown(&e.name)));
-                        // The pane did not show it.
-                        self.reload_showing(&[dir], None);
-                    }
-                    _ => self.rename(dir, old, new_name),
-                }
+        let entries = match result {
+            Ok(entries) => entries,
+            // The directory itself has gone.
+            Err(e) if is_not_found(&e) => Vec::new(),
+            Err(e) => {
+                self.fail(tr!("probe-failed", error = with_hint(&e.message)));
+                return;
             }
-            Err(e) => self.fail(tr!("probe-failed", error = with_hint(&e.message))),
+        };
+        if !entries.iter().any(|e| e.mark() == *old) {
+            self.reload_showing(std::slice::from_ref(&dir), None);
+            if self.dialog.is_some() {
+                // Never replace a dialog the user is looking at.
+                let name = shown(&old.name).into_owned();
+                self.fail(tr!("rename-missing", name = name, dir = shown(&dir.to_string())));
+            } else {
+                let missing = vec![old.clone()];
+                self.dialog = Some(Dialog::SourceMissing { dir, missing, rest: None, focus: 0 });
+            }
+            return;
+        }
+        match entries.iter().find(|e| same_name(&e.name, &new_name) && e.mark() != *old) {
+            // Overwrite mode, if it came on meanwhile, renames onto it.
+            Some(e) if !self.queue.overwrite => {
+                self.fail(tr!("name-exists", name = shown(&e.name)));
+                // The pane did not show it.
+                self.reload_showing(&[dir], None);
+            }
+            _ => self.rename(dir, old, new_name),
         }
     }
 
@@ -1695,6 +1756,26 @@ impl App {
         }
     }
 
+    /// Asks about the jobs whose source has gone, once no other dialog is open. Those
+    /// found while it is open join it, so that "Skip all" takes them in. Jobs retried or
+    /// cleared meanwhile are left out.
+    fn sync_job_missing(&mut self) {
+        self.job_missing.retain(|id| {
+            self.queue.jobs.iter().any(|j| j.id == *id && matches!(j.state, JobState::Failed(_)))
+        });
+        if self.job_missing.is_empty() || self.quit != QuitState::Running {
+            return;
+        }
+        match &mut self.dialog {
+            None => {
+                let jobs = std::mem::take(&mut self.job_missing);
+                self.dialog = Some(Dialog::JobSourceMissing { jobs, index: 0, focus: 0 });
+            }
+            Some(Dialog::JobSourceMissing { jobs, .. }) => jobs.append(&mut self.job_missing),
+            Some(_) => {}
+        }
+    }
+
     /// Asks whether to try the jobs that failed again, once no other dialog is open.
     /// Those that fail while it is open join it, so that its choices take them in.
     fn sync_job_failures(&mut self) {
@@ -1752,6 +1833,54 @@ impl App {
         }
     }
 
+    /// The choice `button` of the dialog about the jobs whose target was taken, shown at
+    /// `index` of `conflicts`.
+    fn decide_job_conflicts(
+        &mut self,
+        conflicts: Vec<(JobId, Entry)>,
+        index: usize,
+        button: usize,
+    ) {
+        let (overwrite, decided) = match Choice::ALL.get(button) {
+            Some(Choice::Overwrite) => (true, 1),
+            Some(Choice::Skip) => (false, 1),
+            Some(Choice::OverwriteAll) => (true, conflicts.len() - index),
+            Some(Choice::SkipAll) => (false, conflicts.len() - index),
+            // All the jobs not decided stay failed; a retry checks again.
+            Some(Choice::Cancel) | None => return,
+        };
+        for (id, _) in &conflicts[index..index + decided] {
+            if overwrite {
+                let effects = self.queue.approve(*id);
+                self.run_effects(effects);
+            } else {
+                self.queue.skip(*id);
+            }
+        }
+        let index = index + decided;
+        if index < conflicts.len() {
+            self.dialog = Some(Dialog::JobConflict { conflicts, index, focus: SKIP });
+        }
+    }
+
+    /// The choice `button` of the dialog about the jobs whose source has gone, shown at
+    /// `index` of `jobs`: skip it, skip it and those after it, or keep them all failed
+    /// (also Esc).
+    fn skip_missing(&mut self, jobs: Vec<JobId>, index: usize, button: usize) {
+        let decided = match button {
+            0 => 1,
+            1 => jobs.len() - index,
+            _ => return,
+        };
+        for id in &jobs[index..index + decided] {
+            self.queue.skip(*id);
+        }
+        let index = index + decided;
+        if index < jobs.len() {
+            self.dialog = Some(Dialog::JobSourceMissing { jobs, index, focus: 0 });
+        }
+    }
+
     fn press_button(&mut self, dialog: Dialog, button: usize, now: Instant) {
         match dialog {
             Dialog::Confirm { plan, .. } => {
@@ -1760,7 +1889,7 @@ impl App {
                 }
             }
             Dialog::Drop { mut plan, .. } => match button {
-                0 => self.check_conflicts(plan),
+                0 => self.confirmed(plan),
                 1 => {
                     plan.kind = OpKind::Move;
                     self.dialog = Some(Dialog::Confirm { plan, focus: 0 });
@@ -1795,27 +1924,14 @@ impl App {
                 }
             }
             Dialog::JobConflict { conflicts, index, .. } => {
-                let (overwrite, decided) = match Choice::ALL.get(button) {
-                    Some(Choice::Overwrite) => (true, 1),
-                    Some(Choice::Skip) => (false, 1),
-                    Some(Choice::OverwriteAll) => (true, conflicts.len() - index),
-                    Some(Choice::SkipAll) => (false, conflicts.len() - index),
-                    // All the jobs not decided stay failed; a retry checks again.
-                    Some(Choice::Cancel) | None => return,
-                };
-                for (id, _) in &conflicts[index..index + decided] {
-                    if overwrite {
-                        let effects = self.queue.approve(*id);
-                        self.run_effects(effects);
-                    } else {
-                        self.queue.skip(*id);
-                    }
-                }
-                let index = index + decided;
-                if index < conflicts.len() {
-                    self.dialog = Some(Dialog::JobConflict { conflicts, index, focus: SKIP });
+                self.decide_job_conflicts(conflicts, index, button);
+            }
+            Dialog::SourceMissing { rest, .. } => {
+                if let (Some(plan), 0) = (rest, button) {
+                    self.source_checked(plan);
                 }
             }
+            Dialog::JobSourceMissing { jobs, index, .. } => self.skip_missing(jobs, index, button),
             Dialog::JobFailed { jobs, chunkable, .. } => {
                 self.retry_failed(jobs, chunkable, button);
             }
@@ -1893,12 +2009,61 @@ impl App {
         }
     }
 
+    /// The user confirmed `plan`, or dropped it where drops copy without asking: its
+    /// source is listed first, as the pane may show entries that have gone since it was
+    /// listed.
     fn confirmed(&mut self, plan: Plan) {
+        let dir = plan.src_dir.clone();
+        let req = self.req(Pending::SourceCheck(plan));
+        self.exec.probe(req, dir);
+        self.show(tr!("checking-source"), Life::Lasting);
+    }
+
+    /// The source of `plan` has every entry it is for: a delete is queued, a copy or
+    /// move has its target checked.
+    fn source_checked(&mut self, plan: Plan) {
         if plan.kind == OpKind::Delete {
             self.enqueue(&plan, &BTreeSet::new(), &BTreeSet::new());
         } else {
             self.check_conflicts(plan);
         }
+    }
+
+    /// The source of an operation about to be queued was listed. Entries it no longer
+    /// has are shown in a dialog, which asks whether to go on with the others; the
+    /// pane showing it is listed again. A source directory that has gone has none.
+    fn on_source_listed(&mut self, mut plan: Plan, result: Result<Vec<Entry>, RpcError>) {
+        self.status = None;
+        if self.dialog.is_some() || self.quit != QuitState::Running {
+            self.fail(tr!("probe-late", op = plan.kind.verb()));
+            return;
+        }
+        let entries = match result {
+            Ok(entries) => entries,
+            Err(e) if is_not_found(&e) => Vec::new(),
+            Err(e) => {
+                self.fail(tr!("probe-source-failed", error = with_hint(&e.message)));
+                return;
+            }
+        };
+        let mut missing = Vec::new();
+        let mut present = Vec::new();
+        for item in std::mem::take(&mut plan.items) {
+            // The listing's entry, as it may have changed in size since.
+            match entries.iter().find(|e| e.mark() == item.mark()) {
+                Some(now) => present.push(now.clone()),
+                None => missing.push(item.mark()),
+            }
+        }
+        plan.items = present;
+        if missing.is_empty() {
+            self.source_checked(plan);
+            return;
+        }
+        let dir = plan.src_dir.clone();
+        self.reload_showing(std::slice::from_ref(&dir), None);
+        let rest = (!plan.items.is_empty()).then_some(plan);
+        self.dialog = Some(Dialog::SourceMissing { dir, missing, rest, focus: 0 });
     }
 
     /// Looks for names that already exist in the target by listing it now. A pane showing
@@ -1967,9 +2132,9 @@ impl App {
                 Effect::Start { id, transfer, method, params } => {
                     self.exec.submit(id, *transfer, method, params);
                 }
-                Effect::Check { id, check, dir } => {
-                    let req = self.req(Pending::JobCheck { id, check });
-                    self.exec.probe(req, dir);
+                Effect::Check { id, check, src, dst } => {
+                    let req = self.req(Pending::JobSource { id, check, dst });
+                    self.exec.probe(req, src);
                 }
                 Effect::Stop(id) => self.exec.stop(id),
                 Effect::Retrying { id, error, attempt, of, wait } => {
@@ -2048,6 +2213,8 @@ impl App {
             }
             (
                 Pending::Probe(_)
+                | Pending::SourceCheck(_)
+                | Pending::JobSource { .. }
                 | Pending::JobCheck { .. }
                 | Pending::RenameCheck { .. }
                 | Pending::Login { .. },
@@ -2058,7 +2225,11 @@ impl App {
 
     fn on_probed(&mut self, req: ReqId, result: Result<Vec<Entry>, RpcError>) {
         match self.pending.remove(&req) {
+            Some(Pending::SourceCheck(plan)) => self.on_source_listed(plan, result),
             Some(Pending::Probe(plan)) => self.on_target_listed(plan, result),
+            Some(Pending::JobSource { id, check, dst }) => {
+                self.on_job_source_listed(id, check, dst, result);
+            }
             Some(Pending::JobCheck { id, check }) => self.on_job_checked(id, check, result),
             Some(Pending::RenameCheck { dir, old, new_name }) => {
                 self.on_rename_checked(dir, &old, new_name, result);
@@ -2098,12 +2269,51 @@ impl App {
                     self.job_conflicts.push((id, existing));
                     Checked::Taken(error)
                 }
-                _ => Checked::Free,
+                _ => Checked::Free { target: true },
             },
-            Err(e) if is_not_found(&e) => Checked::Free,
+            Err(e) if is_not_found(&e) => Checked::Free { target: true },
             Err(e) => Checked::Failed(tr!("probe-failed", error = with_hint(&e.message))),
         };
         let effects = self.queue.checked(id, check, outcome);
+        self.run_effects(effects);
+    }
+
+    /// The source of a job was listed, for its check number `check`. Without the job's
+    /// entry, or with its directory gone, the job fails and the user is asked about it;
+    /// with it, `dst` is listed next if given, or the job goes on. Nothing changes when
+    /// the check was cancelled since.
+    fn on_job_source_listed(
+        &mut self,
+        id: JobId,
+        check: u64,
+        dst: Option<Location>,
+        result: Result<Vec<Entry>, RpcError>,
+    ) {
+        let Some(job) = self.queue.checking(id, check) else { return };
+        let t = &job.transfer;
+        let mark = Mark { is_dir: t.is_dir, name: t.name.clone() };
+        let missing = || {
+            let dir = t.src_dir.to_string();
+            tr!("job-source-missing", name = shown(&t.name), dir = shown(&dir))
+        };
+        let outcome = match result {
+            Ok(entries) if entries.iter().any(|e| e.mark() == mark) => match dst {
+                Some(dst) => {
+                    let req = self.req(Pending::JobCheck { id, check });
+                    self.exec.probe(req, dst);
+                    return;
+                }
+                None => Checked::Free { target: false },
+            },
+            Ok(_) => Checked::Missing(missing()),
+            Err(e) if is_not_found(&e) => Checked::Missing(missing()),
+            Err(e) => Checked::Failed(tr!("probe-source-failed", error = with_hint(&e.message))),
+        };
+        let gone = matches!(outcome, Checked::Missing(_));
+        let effects = self.queue.checked(id, check, outcome);
+        if gone {
+            self.job_missing.push(id);
+        }
         self.run_effects(effects);
     }
 
@@ -2570,7 +2780,7 @@ impl App {
                 }
                 let plan = Plan { kind: OpKind::Copy, src_dir, items, dst_dir: Some(target.dst) };
                 match self.ui.drop_action {
-                    DropAction::Copy => self.check_conflicts(plan),
+                    DropAction::Copy => self.confirmed(plan),
                     DropAction::Ask => self.dialog = Some(Dialog::Drop { plan, focus: 0, at }),
                 }
             }
@@ -2650,6 +2860,10 @@ fn dialog_identity(d: Option<&Dialog>) -> Option<(std::mem::Discriminant<Dialog>
                 conflicts.get(*index).map_or(0, |(id, _)| usize::try_from(*id).unwrap_or(0)),
                 conflicts.len(),
             ),
+            // As for conflicts: a job that joins changes what "Skip all" takes in.
+            Dialog::JobSourceMissing { jobs, index, .. } => {
+                (jobs.get(*index).map_or(0, |id| usize::try_from(*id).unwrap_or(0)), jobs.len())
+            }
             // The password prompt replaces Go to: a second click must not answer it.
             Dialog::Input {
                 purpose: InputPurpose::Login(_) | InputPurpose::SshPrompt { .. },

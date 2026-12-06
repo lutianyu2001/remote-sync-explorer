@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, unbounded};
 use rse::event::Event;
 use rse::exec::Exec;
-use rse::jobs::{Effect, JobState, OpKind, Queue, Transfer};
+use rse::jobs::{Checked, Effect, JobState, OpKind, Queue, Transfer};
 use rse::location::Location;
 use rse::rclone::{Backend, Embedded, api};
 use serde_json::json;
@@ -44,14 +44,20 @@ fn setup() -> (Arc<dyn Backend>, Exec, Receiver<Event>) {
     (backend, exec, rx)
 }
 
-fn run(exec: &Exec, effects: Vec<Effect>) {
+/// Carries out `effects`. The source of each job is there, so its check is answered at
+/// once; approved transfers have no target to check.
+fn run(exec: &Exec, q: &mut Queue, effects: Vec<Effect>) {
     for e in effects {
         match e {
             Effect::Start { id, transfer, method, params } => {
                 exec.submit(id, *transfer, method, params);
             }
             Effect::Stop(id) => exec.stop(id),
-            Effect::Check { .. } => unreachable!("approved transfers start without a check"),
+            Effect::Check { id, check, dst: None, .. } => {
+                let more = q.checked(id, check, Checked::Free { target: false });
+                run(exec, q, more);
+            }
+            Effect::Check { .. } => unreachable!("approved transfers have no target to check"),
             Effect::Finished { .. } | Effect::Retrying { .. } => {}
         }
     }
@@ -60,7 +66,8 @@ fn run(exec: &Exec, effects: Vec<Effect>) {
 /// Starts the transfer, waits until some bytes have moved, cancels, and waits for the end.
 fn cancel_midway(exec: &Exec, rx: &Receiver<Event>, transfer: Transfer) -> (JobState, i64) {
     let mut q = Queue::new(1);
-    run(exec, q.push(vec![transfer]));
+    let effects = q.push(vec![transfer]);
+    run(exec, &mut q, effects);
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut cancelled = false;
     let mut seen = 0;
@@ -68,10 +75,11 @@ fn cancel_midway(exec: &Exec, rx: &Receiver<Event>, transfer: Transfer) -> (JobS
         assert!(Instant::now() < deadline, "transfer did not end");
         if let Ok(Event::Jobs(snaps)) = rx.recv_timeout(Duration::from_millis(500)) {
             let effects = q.apply(snaps);
-            run(exec, effects);
+            run(exec, &mut q, effects);
             seen = seen.max(q.jobs[0].stats.bytes);
             if !cancelled && q.jobs[0].stats.bytes > 4 << 20 {
-                run(exec, q.cancel(q.jobs[0].id));
+                let effects = q.cancel(q.jobs[0].id);
+                run(exec, &mut q, effects);
                 cancelled = true;
             }
         }
@@ -184,18 +192,16 @@ fn shutdown_stops_running_jobs() {
     big_file(&src.path().join("big.bin"));
     let dst = tempfile::tempdir().unwrap();
     let mut q = Queue::new(1);
-    run(
-        &exec,
-        q.push(vec![Transfer {
-            kind: OpKind::Copy,
-            src_dir: Location::local(src.path()),
-            name: "big.bin".into(),
-            is_dir: false,
-            dst_dir: Some(target(dst.path())),
-            size: None,
-            overwrite: true,
-        }]),
-    );
+    let effects = q.push(vec![Transfer {
+        kind: OpKind::Copy,
+        src_dir: Location::local(src.path()),
+        name: "big.bin".into(),
+        is_dir: false,
+        dst_dir: Some(target(dst.path())),
+        size: None,
+        overwrite: true,
+    }]);
+    run(&exec, &mut q, effects);
     // Wait until it is running, then drop the workers as rse does at exit.
     let deadline = Instant::now() + Duration::from_secs(5);
     while !matches!(rx.recv_timeout(Duration::from_secs(5)), Ok(Event::Jobs(_))) {

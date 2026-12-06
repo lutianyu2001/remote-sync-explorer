@@ -16,7 +16,7 @@ use crossbeam_channel::unbounded;
 use rse::app::with_hint;
 use rse::event::Event;
 use rse::exec::Exec;
-use rse::jobs::{Effect, JobState, OpKind, Queue, Transfer};
+use rse::jobs::{Checked, Effect, JobState, OpKind, Queue, Transfer};
 use rse::location::Location;
 use rse::rclone::ssh_passwords::PasswordFile;
 use rse::rclone::system_ssh::{SshAnswer, SshQuestion, SystemSsh};
@@ -136,6 +136,23 @@ fn socket_work_dir() -> tempfile::TempDir {
     tempfile::tempdir_in("/tmp").unwrap()
 }
 
+/// Carries out `effects`. The source of each job is there, so its check is answered at
+/// once; the jobs are approved to overwrite, so no target is checked.
+fn run(exec: &Exec, q: &mut Queue, effects: Vec<Effect>) {
+    for e in effects {
+        match e {
+            Effect::Start { id, transfer, method, params } => {
+                exec.submit(id, *transfer, method, params);
+            }
+            Effect::Check { id, check, .. } => {
+                let more = q.checked(id, check, Checked::Free { target: false });
+                run(exec, q, more);
+            }
+            _ => {}
+        }
+    }
+}
+
 #[test]
 fn browse_and_copy_over_openssh() {
     let _turn = RCLONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -212,20 +229,13 @@ fn browse_and_copy_over_openssh() {
         mk(OpKind::Copy, &here, "dir", true, &remote),
         mk(OpKind::Copy, &Location::new("viassh:", root.clone()), "notes.md", false, &here),
     ]);
-    let run = |effects: Vec<Effect>| {
-        for e in effects {
-            if let Effect::Start { id, transfer, method, params } = e {
-                exec.submit(id, *transfer, method, params);
-            }
-        }
-    };
-    run(effects);
+    run(&exec, &mut q, effects);
     let deadline = Instant::now() + Duration::from_secs(60);
     while q.jobs.iter().any(|j| !j.state.is_finished()) {
         assert!(Instant::now() < deadline);
         if let Ok(Event::Jobs(s)) = rx.recv_timeout(Duration::from_millis(200)) {
             let effects = q.apply(s);
-            run(effects);
+            run(&exec, &mut q, effects);
         }
     }
     let states: Vec<_> = q.jobs.iter().map(|j| j.state.clone()).collect();

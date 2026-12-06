@@ -630,8 +630,10 @@ When the target already has an entry of the same name, rse asks: overwrite, skip
 overwrite all, skip all or cancel; skip is the default.
 Names that differ only in case count as the same.
 Moves and deletes are always confirmed.
-Each job checks its target again as it starts, and two jobs never write one file at
-once.
+A confirmed operation lists its source again first: entries that have gone from it are
+named in a dialog, which offers to go on with the others.
+Each job checks its source and its target again as it starts, and two jobs never write
+one file at once.
 Overwriting goes on where it can: identical files are skipped, a half-done file is
 resumed, different ones are replaced.
 A stopped transfer keeps what it has done as
@@ -650,6 +652,8 @@ times; with
 each further wait is twice the one before, up to 5 minutes.
 A waiting job shows in yellow with the time left, and each retry goes into the error log.
 A target that already has the job's name is not retried: that is asked about as a conflict.
+Before a retry the job's source is listed, and a job whose entry has gone from it is not
+retried either: a dialog offers to skip it or keep it failed.
 .PP
 A job that has failed every retry shows in red, the Transfers window's frame turns red,
 and a dialog lists the jobs that failed with their errors:

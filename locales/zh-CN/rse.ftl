@@ -94,16 +94,19 @@ nothing-selected = 未选择任何项
 rename-nothing = 把光标移到要重命名的项上
 same-directory = 源目录和目标目录相同
 into-itself = 不能把目录放进它自己里面
+checking-source = 正在检查源…
 checking-target = 正在检查目标…
 all-skipped = 无事可做：所有项都已跳过
 queued = 已加入队列：{ $op } { $count } 项
 batch-done = 已完成：{ $op } { $count } 项
 batch-failed = { $op } { $count } 项中有 { $failed } 项失败，按 { $key } 查看
-probe-late = 未开始{ $op }：目标检查完成时另一个对话框正在打开
+probe-late = 未开始{ $op }：检查完成时另一个对话框正在打开
 probe-failed = 无法检查目标：{ $error }
+probe-source-failed = 无法检查源：{ $error }
 drop-dialog = 没有放下：拖动时弹出了对话框
 mkdir-failed = 无法创建 { $name }：{ $error }
 rename-failed = 无法重命名为 { $name }：{ $error }
+rename-missing = 无法重命名 { $name }，因为 { $dir } 中已经没有它
 cleanup-failed = 已移动，但无法删除 { $dir } 中的源目录：{ $error }
 name-invalid = 名称无效
 name-slash = 名称不能包含 /
@@ -127,7 +130,7 @@ queue-keys = x 取消 · r 重试 · R 分块 · c 清除 · Esc 返回
 job-to = { $op } { $name } → { $dir }
 job-in = { $op } { $dir } 中的 { $name }
 job-queued = 排队中
-job-checking = { $spinner } 正在检查目标
+job-checking = { $spinner } 正在检查
 job-done = 完成
 job-failed = 失败：{ $error }
 job-retrying-in = { $seconds } 秒后第 { $attempt }/{ $of } 次重试：{ $error }
@@ -136,6 +139,7 @@ job-not-chunkable = { $job }：目标不支持分块上传，按 { $key } 照常
 job-cancelled = 已取消
 job-skipped = 已跳过
 job-exists = 目标中已有 { $name }
+job-source-missing = { $dir } 中已经没有 { $name }
 job-stopping = 正在停止…
 job-starting = { $spinner } 正在开始
 job-lost = 丢失了 rclone 任务 { $id } 的状态：{ $error }
@@ -160,6 +164,8 @@ button-move-here = 移动到这里
 button-retry-now = 立即重传
 button-retry-chunked = 分块 + 合并重传
 button-later = 以后再说
+button-skip-missing = 跳过这些
+button-keep-failed = 保留为失败
 confirm-title = { $op }？
 confirm-from = 从：{ $dir }
 confirm-to = 到：{ $dir }
@@ -183,6 +189,16 @@ conflict-job-note = { $count ->
     [1] 选“取消”时，任务以失败留在队列中；重试时会再次检查目标。
    *[other] 选“取消”时，还没决定的 { $count } 个任务都以失败留在队列中；重试时会再检查。
 }
+missing-title = 已不存在
+missing-intro = { $dir } 中已经没有：
+missing-reloaded = 窗格已重新列出这个目录。
+missing-skip-note = 跳过这些：只{ $op }其余 { $count } 项。
+missing-cancel-note = 取消：不加入队列。
+missing-job-note = { $count ->
+    [1] 跳过：不再做这个任务。保留为失败：任务以失败留在队列中，重试时会再次检查源。
+   *[other] 跳过：不再做这个任务。保留为失败：还没决定的 { $count } 个任务都以失败留在队列中，重试时会再次检查源。
+}
+missing-progress = 第 { $index } 个任务，共 { $count } 个
 failed-title = 传输失败
 failed-intro = { $count } 个任务失败了{ $retries ->
     [0] （自动重试已关闭）：

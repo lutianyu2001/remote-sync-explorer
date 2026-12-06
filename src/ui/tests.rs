@@ -41,7 +41,8 @@ fn projects() -> Vec<Value> {
 fn with_jobs(h: &mut Harness) {
     let src = Location::new("/", "home/sky/projects");
     let dst = Location::new("nas:", "backup/2026");
-    // Chosen to overwrite, so the first starts without a check of its target.
+    // Chosen to overwrite, so the first starts once its source is seen, without a check
+    // of its target.
     let t = |name: &str| Transfer {
         kind: OpKind::Copy,
         src_dir: src.clone(),
@@ -54,7 +55,8 @@ fn with_jobs(h: &mut Harness) {
     h.app.queue.jobs.clear();
     // Build the queue state directly; the fake backend would finish jobs at once.
     let mut q = crate::jobs::Queue::new(1);
-    q.push(vec![t("huge.bin"), t("report-final-v3.pdf")]);
+    let started = q.push(vec![t("huge.bin"), t("report-final-v3.pdf")]);
+    q.pass_source_checks(started);
     q.jobs[0].stats = Stats {
         bytes: 773_094_113,
         total_bytes: 1_610_612_736,

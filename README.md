@@ -82,7 +82,8 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
 - **File operations**: copy, move, delete, rename, new directory. Moves and deletes are
   always confirmed, including drag and drop. Overwrites are asked about unless overwrite
   mode is on: the target is checked when an operation is queued and again as each
-  transfer starts, and two transfers never write one file at once.
+  transfer starts, and two transfers never write one file at once. Entries that have
+  left the source since the pane listed them are named before anything is done.
 - **Two engines**: rsync between the local disk and an sftp server reached through the
   system ssh that has `rsync` (delta transfer, through the same login), rclone for
   everything else. A delete, or a move to a name not taken, inside the local disk or one
@@ -552,6 +553,16 @@ servers, for when no shell should be opened from rse.
 
 ### Conflicts, Moves and Cancel
 
+- When you confirm an operation, rse lists its source again before queuing anything.
+  Entries the pane still shows but that have gone from the source (deleted or renamed
+  by something else) are named in a dialog, and the pane lists the directory again:
+  *Skip them* goes on with the others, *Cancel* queues nothing, and when none is left
+  the dialog only says which have gone. A rename whose entry has gone is not attempted.
+- Each job lists its source again as it starts and after it fails, as the entry may go
+  while the job waits or runs. A job whose entry has gone shows as failed in the queue
+  and in the error log, is not tried again, and a dialog asks about it: skip, skip all
+  the jobs whose source has gone, or keep failed, which leaves this job and those not
+  yet decided failed (retrying one checks its source again).
 - When the target already has an entry with the same name, rse asks: overwrite, skip,
   overwrite all, skip all or cancel. Skip is the default, and names that differ only in
   case count as the same (many targets, such as macOS disks and cloud drives, do not
@@ -601,8 +612,10 @@ servers, for when no shell should be opened from rse.
   `retries` times, each wait twice the one before with `retry_backoff` (at most five
   minutes). While it waits it shows in yellow with the time left, `x` cancels it and `r`
   runs it at once; each retry goes into the error log (`E`). A target that already has
-  the job's name is not retried: that is a conflict, asked about as above. A failure of
-  the check of the target, such as a listing that times out, is retried like any other.
+  the job's name is not retried: that is a conflict, asked about as above. Nor is a job
+  whose entry has gone from its source, which is asked about as above. A failure of the
+  check of the source or the target, such as a listing that times out, is retried like
+  any other, the job keeping the error it failed with.
 - A job that has failed every retry shows in red, the count of failures at the top of the
   Transfers window is red, and so is the window's frame while it is not focused. A dialog
   lists the jobs that failed, each with its error, and asks what to do:

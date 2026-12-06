@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, unbounded};
 use rse::event::{BrowseOp, Event};
 use rse::exec::Exec;
-use rse::jobs::{Effect, JobState, OpKind, Queue, Transfer};
+use rse::jobs::{Checked, Effect, JobState, OpKind, Queue, Transfer};
 use rse::location::Location;
 use rse::rclone::{Backend, Embedded, api};
 
@@ -29,14 +29,20 @@ impl Rig {
         Self { backend, exec, rx, queue: Queue::new(2) }
     }
 
-    fn run_effects(&self, effects: Vec<Effect>) {
+    /// Carries out `effects`. The source of each job is there, so its check is answered
+    /// at once; approved transfers have no target to check.
+    fn run_effects(&mut self, effects: Vec<Effect>) {
         for e in effects {
             match e {
                 Effect::Start { id, transfer, method, params } => {
                     self.exec.submit(id, *transfer, method, params);
                 }
                 Effect::Stop(id) => self.exec.stop(id),
-                Effect::Check { .. } => unreachable!("approved transfers start without a check"),
+                Effect::Check { id, check, dst: None, .. } => {
+                    let more = self.queue.checked(id, check, Checked::Free { target: false });
+                    self.run_effects(more);
+                }
+                Effect::Check { .. } => unreachable!("approved transfers have no target to check"),
                 Effect::Finished { .. } | Effect::Retrying { .. } => {}
             }
         }
