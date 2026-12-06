@@ -281,11 +281,7 @@ fn draw_header(buf: &mut Buffer, area: Rect, pane: &Pane, columns: Columns) -> [
 /// Splits the address row into the protocol box, the bookmark star, the address window,
 /// the terminal's sync box and the button box. A box is left out (an empty rect) when the
 /// address window would get too narrow: the sync box first, then the star.
-fn address_row(
-    row: Rect,
-    tag: Option<&str>,
-    with_sync: bool,
-) -> (Rect, Rect, Rect, Rect, Rect) {
+fn address_row(row: Rect, tag: Option<&str>, with_sync: bool) -> (Rect, Rect, Rect, Rect, Rect) {
     let mut bar = row;
     let mut button = Rect::default();
     let mut sync = Rect::default();

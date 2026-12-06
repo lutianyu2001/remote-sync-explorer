@@ -24,13 +24,13 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 use rse::app::{App, AppInit, QuitState};
+use rse::bookmarks::Bookmarks;
 use rse::config::{Config, Language, UiConfig};
 use rse::endpoint::Address;
 use rse::engine::Engines;
 use rse::event::Event;
 use rse::exec::Exec;
 use rse::hitmap::HitMap;
-use rse::bookmarks::Bookmarks;
 use rse::keymap::Keymap;
 use rse::location::{Destination, Location};
 use rse::rclone::ssh_passwords::PasswordFile;

@@ -442,7 +442,11 @@ fn address_bar_is_edited_below_it_with_one_refresh_or_go_button() {
     assert_eq!(h.app.active, 1);
     assert!(matches!(&h.app.dialog, Some(Dialog::Input { text, .. }) if text == "backup"));
     let line = bar_line(&h);
-    assert!(line.contains("│ smb:// ││ ☆ ││ [Revising] ") && line.ends_with("│ ↻ │"), "{}", h.screen);
+    assert!(
+        line.contains("│ smb:// ││ ☆ ││ [Revising] ") && line.ends_with("│ ↻ │"),
+        "{}",
+        h.screen
+    );
     assert!(edit_line(&h).ends_with("││ backup                               │"), "{}", h.screen);
     // An arrow leads from the address bar down to the window that edits it.
     let lines: Vec<&str> = h.screen.lines().collect();
