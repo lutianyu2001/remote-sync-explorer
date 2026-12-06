@@ -43,6 +43,9 @@ them, with a transfer queue that shows live progress. rclone is compiled in as a
 library, so a release is a single binary called `rse`; rsync is the server's and your
 system's own, never shipped with rse.
 
+On the command line, [lftp](https://lftp.yar.ru/) already does this well, but I found no
+terminal UI that I was really happy with, so I made one.
+
 ```text
 ╭───────╮╭────────────[1] Address─╮╭───╮╭────────╮╭───────────[3] Address─╮╭───╮
 │ Local ││ /home/sky/projects     ││ ↻ ││ smb:// ││ nas:backup/2026       ││ ↻ │
@@ -943,6 +946,8 @@ Tested on:
 This project is not affiliated with, endorsed by, or sponsored by rclone or its maintainers. "rclone" refers to the software developed by Nick Craig-Wood (https://github.com/rclone/rclone) and is referenced here solely for descriptive purposes.
 
 This project is not affiliated with, endorsed by, or sponsored by rsync or its maintainers. "rsync" refers to the software developed by the rsync project (https://github.com/RsyncProject/rsync) and is referenced here solely for descriptive purposes.
+
+This project is not affiliated with, endorsed by, or sponsored by lftp or its maintainers. "lftp" refers to the software developed by Alexander V. Lukyanov (https://github.com/lavv17/lftp) and is referenced here solely for descriptive purposes.
 
 ## License
 
