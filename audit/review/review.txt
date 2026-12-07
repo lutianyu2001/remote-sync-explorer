@@ -1,5 +1,5 @@
 src/i18n.rs	sha256:22c013a782b04eae3eeabc207ace92aabe9a3323eb6ad1178db95a216d2d9e55	reviewed in audit/reviews/unsafe.md
-src/main.rs	sha256:7701a1d7e30c5d881e9a7560b3113e85483013a1e906bb6592df79bc508988ce	reviewed in audit/reviews/unsafe.md
+src/main.rs	sha256:f13af89f83c6b131c6e929e3e5c25a3061210fbdf066a1b712698a2c37e3edaf	reviewed in audit/reviews/unsafe.md
 src/rclone/ffi.rs	sha256:c09893dfa8bce79aa12cf13f6272717ea1444a966d15ee2ced8cc58f90aa2cff	reviewed in audit/reviews/unsafe.md
 src/rclone/system_ssh.rs	sha256:38b66d579ff2ee9a7e6e2a12c5cf8fd1edc4b529634f0ec0090c1c8d8ceeb60f	reviewed in audit/reviews/unsafe.md
 src/signals.rs	sha256:e5614d52a244e3a5d8afc7111ba5268da002566d414211731bfac0c041bb8809	reviewed in audit/reviews/unsafe.md
