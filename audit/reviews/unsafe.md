@@ -1,14 +1,14 @@
 # Review of rse's unsafe code
 
 - file: src/i18n.rs sha256:22c013a782b04eae3eeabc207ace92aabe9a3323eb6ad1178db95a216d2d9e55
-- file: src/main.rs sha256:7701a1d7e30c5d881e9a7560b3113e85483013a1e906bb6592df79bc508988ce
+- file: src/main.rs sha256:f13af89f83c6b131c6e929e3e5c25a3061210fbdf066a1b712698a2c37e3edaf
 - file: src/rclone/ffi.rs sha256:c09893dfa8bce79aa12cf13f6272717ea1444a966d15ee2ced8cc58f90aa2cff
 - file: src/rclone/system_ssh.rs sha256:38b66d579ff2ee9a7e6e2a12c5cf8fd1edc4b529634f0ec0090c1c8d8ceeb60f
 - file: src/signals.rs sha256:e5614d52a244e3a5d8afc7111ba5268da002566d414211731bfac0c041bb8809
 - file: src/terminal.rs sha256:70bfb2dbfea1f51b3eaca3c37b1f1960ca4ffec6d1ecfc676821d17ef0c3f026
-- reviewer: ten independent reviewers, each given the code alone, without the findings of the others: three of the code as it was, then one of it changed and one of it as committed; later two of the `SIGWINCH` handler installed before Go's runtime, as written and as committed, and one of the check of the Rust declarations in `build.rs`; last one of the compiler's check of those declarations, and one of the pseudo-terminal opened close-on-exec on macOS and of the `SIGWINCH` handler in every mode; then, on 2026-11-23, the maintainer reviewed the five files changed since, whose `unsafe` blocks were the same but for `wait_for_go` built on glibc alone and the Go module's new name in two `// SAFETY:` comments
-- date: 2026-11-23
-- commit: 541c3fe
+- reviewer: ten independent reviewers, each given the code alone, without the findings of the others: three of the code as it was, then one of it changed and one of it as committed; later two of the `SIGWINCH` handler installed before Go's runtime, as written and as committed, and one of the check of the Rust declarations in `build.rs`; last one of the compiler's check of those declarations, and one of the pseudo-terminal opened close-on-exec on macOS and of the `SIGWINCH` handler in every mode; then, on 2026-11-23, the maintainer reviewed the five files changed since, whose `unsafe` blocks were the same but for `wait_for_go` built on glibc alone and the Go module's new name in two `// SAFETY:` comments; and on 2026-12-07 `src/main.rs`, changed since by the bookmarks file, the key mode and output that ends quietly on a closed pipe: its call of the `unsafe fn` and its two constructors are the same, and nothing new starts a thread before that call
+- date: 2026-12-07
+- commit: 3d291ea
 
 rse's `unsafe` code is calls with no safe form: into librclone (`src/rclone/ffi.rs`), `setlocale` and glibc's
 `bind_textdomain_codeset` (`src/i18n.rs`), `sigaction` and signal-hook-registry's `register` (`src/signals.rs`), and
