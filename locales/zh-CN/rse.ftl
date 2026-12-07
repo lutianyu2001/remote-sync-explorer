@@ -142,6 +142,7 @@ job-exists = 目标中已有 { $name }
 job-source-missing = { $dir } 中已经没有 { $name }
 job-stopping = 正在停止…
 job-starting = { $spinner } 正在开始
+job-listing = { $spinner } 正在列出，已 { $count } 项
 job-lost = 丢失了 rclone 任务 { $id } 的状态：{ $error }
 job-failed-unknown = 任务失败
 

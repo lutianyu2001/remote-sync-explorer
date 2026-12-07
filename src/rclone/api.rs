@@ -66,6 +66,9 @@ pub struct Stats {
     pub last_error: String,
     #[serde(default)]
     pub transferring: Vec<Transferring>,
+    /// Entries listed so far: what a directory copy counts before its total is known.
+    #[serde(default)]
+    pub listed: i64,
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(method: &str, v: Value) -> Result<T, RpcError> {

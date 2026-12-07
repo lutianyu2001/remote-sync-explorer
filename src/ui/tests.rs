@@ -81,6 +81,17 @@ fn main_screen_80x24() {
     insta::assert_snapshot!(h.render());
 }
 
+/// A job whose total is not known yet says how many entries it has listed.
+#[test]
+fn a_job_without_a_total_shows_what_it_has_listed() {
+    let mut h = harness(120, 24, "/home/sky/projects", projects());
+    with_jobs(&mut h);
+    h.app.queue.jobs[0].stats = Stats::default();
+    assert!(h.render().contains("starting"), "{}", h.render());
+    h.app.queue.jobs[0].stats = Stats { listed: 103_495, ..Stats::default() };
+    assert!(h.render().contains("listing, 103495 entries so far"), "{}", h.render());
+}
+
 #[test]
 fn pane_names_follow_a_swap() {
     let mut h = harness(80, 24, "/home/sky/projects", projects());

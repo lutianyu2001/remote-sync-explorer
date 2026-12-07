@@ -210,7 +210,12 @@ fn running_text(app: &App, job: &Job) -> String {
         return tr!("job-stopping");
     }
     let Some(f) = job.fraction() else {
-        return tr!("job-starting", spinner = SPINNER[app.spinner % SPINNER.len()]);
+        let spinner = SPINNER[app.spinner % SPINNER.len()];
+        // A directory's entries are counted before its total is known.
+        return match job.stats.listed {
+            0 => tr!("job-starting", spinner = spinner),
+            listed => tr!("job-listing", spinner = spinner, count = listed),
+        };
     };
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
     let filled = ((f * BAR_W as f64).round() as usize).min(BAR_W);

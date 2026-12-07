@@ -235,15 +235,20 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 		}
 		return path.Join(dstDir, remote)
 	}
+	// The total is known from here on, so the job shows how far it is while the
+	// directories are made too.
+	var bytes int64
+	for _, f := range files {
+		bytes += max(f.Size(), 0)
+	}
+	accounting.Stats(ctx).SetTransferQueue(len(files), bytes)
 	if err := j.fdst.Mkdir(ctx, dstDir); err != nil {
 		return err
 	}
 	slices.Sort(dirs)
 	if j.createEmptySrcDirs {
-		for _, d := range dirs {
-			if err := j.fdst.Mkdir(ctx, target(d)); err != nil {
-				return err
-			}
+		if err := j.mkdirs(ctx, emptyDirs(dirs, files), target); err != nil {
+			return err
 		}
 	}
 
@@ -266,6 +271,56 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 		}
 	}
 	return nil
+}
+
+// emptyDirs returns those of dirs, sorted, that hold neither one of files nor another
+// of dirs: the others are made as the parents of what they hold.
+func emptyDirs(dirs []string, files []fs.Object) []string {
+	holds := make(map[string]bool, len(dirs))
+	for _, d := range dirs {
+		holds[path.Dir(d)] = true
+	}
+	for _, f := range files {
+		holds[path.Dir(f.Remote())] = true
+	}
+	var empty []string
+	for _, d := range dirs {
+		if !holds[d] {
+			empty = append(empty, d)
+		}
+	}
+	return empty
+}
+
+// mkdirs makes the directories dirs on the destination, as many at once as rclone's
+// checkers setting says, and returns the first error.
+func (j *job) mkdirs(ctx context.Context, dirs []string, target func(string) string) error {
+	todo := make(chan string)
+	var once sync.Once
+	var first error
+	var wg sync.WaitGroup
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for range max(min(fs.GetConfig(ctx).Checkers, len(dirs)), 1) {
+		wg.Go(func() {
+			for d := range todo {
+				if err := j.fdst.Mkdir(ctx, target(d)); err != nil {
+					once.Do(func() { first = err; cancel() })
+				}
+			}
+		})
+	}
+feed:
+	for _, d := range dirs {
+		select {
+		case todo <- d:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(todo)
+	wg.Wait()
+	return first
 }
 
 // inPartialDir says whether remote is, or is in, a directory named PartialSuffix: where

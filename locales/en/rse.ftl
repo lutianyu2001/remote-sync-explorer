@@ -154,6 +154,7 @@ job-exists = { $name } already exists there
 job-source-missing = { $dir } no longer has { $name }
 job-stopping = stopping…
 job-starting = { $spinner } starting
+job-listing = { $spinner } listing, { $count } entries so far
 job-lost = lost track of rclone job { $id }: { $error }
 job-failed-unknown = job failed
 

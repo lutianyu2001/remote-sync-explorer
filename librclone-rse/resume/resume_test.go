@@ -390,6 +390,11 @@ func TestDirectories(t *testing.T) {
 	randomFile(t, filepath.Join(src, "d", PartialSuffix, "a"), 10)
 	randomFile(t, filepath.Join(src, "d", "sub", PartialSuffix, "x", "y"), 10)
 	require.NoError(t, os.MkdirAll(filepath.Join(src, "d", "empty"), 0o755))
+	// Directories that hold only empty directories, or only what is left out.
+	for i := range 20 {
+		require.NoError(t, os.MkdirAll(filepath.Join(src, "d", "deep", fmt.Sprint(i), "empty"), 0o755))
+	}
+	randomFile(t, filepath.Join(src, "d", "left", "c"+PartialSuffix), 10)
 
 	// Copy to the local disk, with empty directories.
 	dst := t.TempDir()
@@ -403,6 +408,10 @@ func TestDirectories(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(dst, "d", PartialSuffix))
 	assert.NoDirExists(t, filepath.Join(dst, "d", "sub", PartialSuffix))
 	assert.DirExists(t, filepath.Join(dst, "d", "empty"))
+	for i := range 20 {
+		assert.DirExists(t, filepath.Join(dst, "d", "deep", fmt.Sprint(i), "empty"))
+	}
+	assert.DirExists(t, filepath.Join(dst, "d", "left"))
 
 	// Move to sftp, addressed by a remote within the fs: the emptied directories go,
 	// all but the partial file's and the root.
