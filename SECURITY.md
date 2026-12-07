@@ -37,7 +37,7 @@ The targets in `fuzz/fuzz_targets/` need a nightly toolchain and
 | `text` | Names and messages drawn in cells | Cutting and wrapping keep to the width (a line is wider only when one character is), lose no text and end; control characters, bidirectional marks and zero-width spaces are marked, and letters, digits and punctuation never are |
 | `config` | `config.toml` | What is read writes back to the same settings |
 | `secrets` | Obscured passwords, the password file, ssh's version | base64 decoding is the exact inverse of encoding; the password file and ssh's version are read without panicking |
-| `rsync` | rsync's command line, from an sftp remote's ssh options and a transfer's paths; rsync's output | No path becomes an rsync option, or is read as another server's or an rsync daemon's; rsync reads back exactly ssh's command and destination; the output is read the same however it comes in pieces, and the total is narrowed down to the true one |
+| `rsync` | rsync's command line, from an sftp remote's ssh options and a transfer's paths; rsync's output; what a server's rsync would have another server run | No path becomes an rsync option, or is read as another server's or an rsync daemon's; rsync reads back exactly ssh's command and destination; the output is read the same however it comes in pieces, and the total is narrowed down to the true one; the other server is given `rsync --server` with a transfer's own options and rse's path, never an option or a program more |
 
 ```bash
 cargo xtask fuzz 300 --no-record   # every target for five minutes, not recorded
@@ -324,15 +324,38 @@ names.
   The command's input is held open, and closing it ends `cp`, which is how a stopped
   job stops the copy on the server.
 - **rsync** carries copies and moves only between the local disk and an sftp remote
-  reached through the system ssh, and only when the server has an `rsync` of its own
-  (`command -v rsync`, asked through the master connection); rse never ships or uploads
-  one. Its remote shell is the command rclone's connections run, through the master
+  reached through the system ssh, or between two such remotes, and only when the server
+  has an `rsync` of its own (`command -v rsync`, asked through the master connection);
+  rse never ships or uploads one. With a server whose rsync is 3.1 or newer
+  (`rsync --version`, asked once), the local rsync's remote shell is the command
+  rclone's connections run, through the master
   connection and never asking (`BatchMode=yes`), so rsync makes no login of its own and
   is bound by the host key checks and the settings above. The paths come after `--`,
   and with `-s` reach the server's rsync without going through its shell; a server whose
   name rsync would read otherwise than ssh does, as a local path or another server, is
   left to rclone. A file rsync is stopped in the middle of is kept in `.rse-partial/`
   beside its target, and rclone's `*.rse-partial` files are never copied as the user's.
+  Between two such remotes that both have `/bin/sh` and an `rsync`, the rsync of one,
+  3.1 or newer (the target's where it can be), starts the transfer, and rse joins it to the
+  other's `rsync --server` through the two master connections: neither server logs in
+  to the other or learns how to, no agent is forwarded, and nothing is asked. The first
+  rsync's remote shell is a fixed `cat` script on the ends of its own ssh session, so
+  it starts no ssh, and both commands are scripts held to the rules of the machine's own
+  `rm` and `mv` below, each argument spelt in octal. What the other server runs is never
+  what the first one says: rse asks the first rsync once what command line it would
+  hand its remote shell, takes from it only `--server`, `--sender` when the source is
+  the other one, the short options of the transfer rse asked for with rsync's own
+  letters after `e.`, `--log-format=X`, `--no-i-r` and the partial directory, and
+  `--remove-source-files` only for a move, and gives up rsync for the pair at anything
+  else; the path that follows is rse's own, after `.` and never an option. So a server
+  that answers with something else gets rclone, not a command of its choosing on the
+  other server, and the other server's rsync sends from, or receives into, only the
+  place the user chose. What a receiving rsync does with the names a sender gives it
+  inside that place is rsync's to check, as between this machine and a server.
+  The local disk and a remote whose rsync is not 3.1 or newer (openrsync, which knows
+  neither `-s` nor the options rsync passes on) are joined the same way, the local rsync
+  starting the transfer, so the path still reaches the server's rsync as an argument
+  of rse's own and never through the server's shell unquoted.
 - **The machine's own `rm` and `mv`** carry out a delete, and a move to a name not taken,
   inside the local disk or one sftp remote reached through the system ssh, when the
   machine has `/bin/sh` (asked once, through the master connection); with

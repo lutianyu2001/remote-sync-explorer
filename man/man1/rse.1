@@ -33,6 +33,7 @@ remote, and copies, moves, deletes and renames between them.
 Copies and moves go into a transfer queue that shows their progress.
 Between the local disk and an sftp server that has
 .BR rsync (1),
+and between two such servers,
 rse transfers with rsync, so a changed file sends only what changed;
 everything else goes through rclone, which is built into rse.
 A stopped transfer goes on from where it stopped wherever the target allows it.
@@ -175,6 +176,9 @@ over sftp itself, with up to 64 requests under way at once.
 A copy inside one such server, and a move onto what is already there, are carried out by
 the server's own rsync (3.1 or newer), where rclone would download every file and upload
 it again.
+Between two such servers that both have rsync, one of them 3.1 or newer, that server's
+rsync talks to the other's through rse, over the logins rse already has: neither server
+logs in to the other, and a tree of many small files goes as one stream.
 A server without it copies to a name not taken with its own
 .BR cp ,
 and merges into what is there file by file, each copied by the server's

@@ -14,8 +14,9 @@
 
 remote-sync-explorer (`rse`) is a dual-pane terminal file manager for the local disk,
 remote servers and any [rclone](https://rclone.org) remote. Between the local disk and
-an sftp server that has [rsync](https://rsync.samba.org), it transfers with rsync, so
-changed files send only what changed; everything else goes through rclone. Interrupted
+an sftp server that has [rsync](https://rsync.samba.org), and between two such servers,
+it transfers with rsync, so changed files send only what changed; everything else goes
+through rclone. Interrupted
 transfers go on from where they stopped wherever the target allows it.
 
 ## Table of Contents
@@ -94,7 +95,10 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
   can change; or vi mode, compatible with vifm's keys, `:` commands and `/` search.
 - **Two engines**: rsync between the local disk and an sftp server reached through the
   system ssh that has `rsync` (delta transfer, through the same login), rclone for
-  everything else. A delete, or a move to a name not taken, inside the local disk or one
+  everything else. Between two such servers the rsync of one talks to the rsync of the
+  other through rse, over the logins rse already has: neither server logs in to the
+  other, no agent is forwarded, and a tree of many small files goes as one stream
+  instead of a round trip per file. A delete, or a move to a name not taken, inside the local disk or one
   such server is that machine's own `rm -rf` or `mv`, one command instead of rclone's
   round trip for every file. A server that runs no command (an account let in for sftp
   only) has no `rm` to ask for: there rse removes a directory over sftp itself, with up
@@ -219,7 +223,9 @@ What this does not show:
   (optional)
 - rsync ≥3.1 for transfers with rsync (optional; without it rclone carries them out).
   macOS's own `rsync` is openrsync, which rse does not use: install rsync, for example
-  with Homebrew
+  with Homebrew. A server needs only an `rsync` of any kind, openrsync included. A
+  transfer between two servers needs none on this machine: one of the servers must have
+  rsync ≥3.1, and the other any rsync
 
 ## Installation
 
@@ -822,6 +828,16 @@ avoid:
 - **Downloading and uploading again**: sftp has no copy, so rclone copies a file inside
   one server by downloading it to this machine and uploading it back.
 
+Between two servers rclone has the first habit too: every file is a download and an
+upload of its own. There rse joins the two servers' rsyncs instead: one of them starts
+the transfer, with `cat` as its remote shell, and what it writes reaches the other
+server's `rsync --server` through this machine, and back. The data still passes through
+this machine, as one stream for the whole job, and the servers need no way to reach
+each other. The target's rsync fetches when it is 3.1 or newer; otherwise the source's
+sends. The other rsync is given only the few options every rsync knows, so it may be
+openrsync, the `rsync` of macOS, or an rsync older than 3.1. The local disk and a server
+with such an rsync are joined the same way, the local rsync starting the transfer.
+
 So wherever the machine that holds the files can do the job itself, it does: one command
 (`rm -rf`, `mv`, `cp`, its own rsync) instead of a request per file, and the data never
 leaves the server. Every job goes to the first program in this table that can carry it
@@ -833,7 +849,9 @@ is there, or one in overwrite mode, merges instead.
 
 | Job | Where | Carried out by |
 |---|---|---|
-| Copy, move | Between the local disk and a server with rsync, when the local rsync is 3.1 or newer | rsync, through the server's login |
+| Copy, move | Between the local disk and a server with rsync 3.1 or newer, when the local rsync is 3.1 or newer too | rsync, through the server's login |
+| Copy, move | Between the local disk and a server with `sh` and another rsync (openrsync on macOS, an rsync older than 3.1), when the local rsync is 3.1 or newer | The local rsync, talking to the server's through the server's login |
+| Copy, move | Between two servers that both have `sh` and rsync, one of them rsync 3.1 or newer | That server's rsync, talking to the other's through this machine |
 | Copy | Inside a server with rsync 3.1 or newer | The server's rsync; nothing leaves the server |
 | Move onto what is there | Inside a server with rsync 3.1 or newer | The server's rsync |
 | Delete | On the local disk, or a server with `sh` | The machine's `rm -rf`, one command |
@@ -842,7 +860,7 @@ is there, or one in overwrite mode, merges instead.
 | Copy, move onto what is there | Inside a server with `sh` but no usable rsync | rclone, comparing file by file; each file it copies is copied by the server's `cp` |
 | Delete | On a server without `sh` (an sftp-only account) | rse's own sftp, up to 64 requests under way at once |
 | Rename, new directory | Anywhere | rclone, one request: on the local disk and on any sftp server, one rename or one mkdir there, whatever the size of the directory |
-| Anything else | Copies inside the local disk, other remotes, two different servers, servers on rclone's built-in ssh, a server without `sh` (except deletes) | rclone |
+| Anything else | Copies inside the local disk, other remotes, two servers of which one has no rsync or neither has rsync 3.1 or newer, servers on rclone's built-in ssh, a server without `sh` (except deletes) | rclone |
 
 With `engine = "rclone"` under `[jobs]`, rclone carries out every job, and the
 machine's `rm`, `mv` and `cp` and rse's own sftp are never used. The bottom row of the
@@ -1092,7 +1110,8 @@ cargo fmt --check
 - `tests/resume.rs` stops transfers midway and checks that the next one resumes, from
   a remote to the local disk and to an sftp server through the system ssh.
 - `tests/rsync.rs` copies and moves with rsync both ways through a private `sshd`,
-  stops transfers midway and checks that the next run sends only what was missing
+  and between two of them with either server's rsync starting the transfer, stops
+  transfers midway and checks that the next run sends only what was missing
   (skipped when `sshd` or rsync ≥3.1 is not installed).
 - `tests/concurrency.rs` checks that rclone calls do not block each other.
 - `cargo test` also checks that both language files define the same messages and that

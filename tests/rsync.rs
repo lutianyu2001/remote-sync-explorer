@@ -813,3 +813,203 @@ fn an_inline_certificate_logs_in_through_the_system_ssh() {
     );
     assert_eq!(ssh.shell(&not_a_cert).unwrap(), None);
 }
+
+/// Runs a transfer between two servers to its end, as [`run`] runs rsync here.
+fn run_relay(commands: &[(Vec<String>, String); 2]) -> (Result<(), String>, Option<(u64, u64)>) {
+    let [first, other] = commands;
+    let mut running = Running::spawn_relay((&first.0, &first.1), (&other.0, &other.1)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let (_, Some(result)) = running.poll() {
+            return (result.map_err(rse::rsync::said), running.wire());
+        }
+        assert!(Instant::now() < deadline, "rsync did not finish");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The commands of a transfer of `name` from `src` on the server `from` reaches to `dst`
+/// on the one `to` reaches, started by the rsync `relay` names, going at `kbps` KB/s if
+/// given.
+fn relay_commands(
+    relay: rse::rsync::Relay,
+    (from, src): (&[String], &Path),
+    (to, dst): (&[String], &Path),
+    name: &str,
+    kbps: Option<u32>,
+) -> [(Vec<String>, String); 2] {
+    use rse::rsync::{Relay, relay_args, server_args, show_handed_args};
+    let (src, dst) = (src.to_str().unwrap(), dst.to_str().unwrap());
+    let (first, other, path) = match relay {
+        Relay::Push => (from, to, format!("{dst}/")),
+        Relay::Pull => (to, from, format!("{src}/{name}")),
+    };
+    let hosts = rse::hostops::Hosts::default();
+    let handed = hosts.handed(first, &show_handed_args(Op::Copy, relay, false));
+    let mut server = server_args(&handed, Op::Copy, relay, false, &path)
+        .unwrap_or_else(|| panic!("rsync handed its remote shell {handed:?}"));
+    let mut args = relay_args(Op::Copy, relay, src, dst, name, false);
+    if let Some(kbps) = kbps {
+        // The side that sends is the one that can go slowly.
+        args = slowly(args, kbps);
+        let at = server.len() - 2;
+        server.insert(at, format!("--bwlimit={kbps}").into());
+    }
+    [
+        (first.to_vec(), rse::hostops::relay_command(&args)),
+        (other.to_vec(), rse::hostops::relayed_command(&server)),
+    ]
+}
+
+/// Either server's rsync starts the transfer of a file from `src` on one server to `dst`
+/// on the other; stopped, it keeps the file under way where it is received, and the next
+/// run sends what that lacks.
+fn stopped_relays_pick_up_again(
+    (run_a, src): (&[String], &Path),
+    (run_b, dst): (&[String], &Path),
+) {
+    let size = 8_000_000;
+    let data = noise(usize::try_from(size).unwrap());
+    for (relay, file) in [(rse::rsync::Relay::Push, "pushed"), (rse::rsync::Relay::Pull, "pulled")]
+    {
+        fs::write(src.join(file), &data).unwrap();
+        let commands = |kbps| relay_commands(relay, (run_a, src), (run_b, dst), file, kbps);
+        let [first, other] = commands(Some(2000));
+        let mut running = Running::spawn_relay((&first.0, &first.1), (&other.0, &other.1)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let (stats, result) = running.poll();
+            assert!(result.is_none(), "finished before it was stopped: {result:?}");
+            if stats.bytes >= 6_000_000 {
+                break;
+            }
+            assert!(Instant::now() < deadline, "no progress: {stats:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        running.stop();
+        let (_, result) = running.poll();
+        assert_eq!(result, Some(Err(rse::hostops::Failure::Stopped)));
+        wait_for(&dst.join(PARTIAL_DIR).join(file), 5_000_000);
+        assert!(!dst.join(file).exists());
+        let (result, wire) = run_relay(&commands(None));
+        assert_eq!(result, Ok(()));
+        let (sent, received) = wire.unwrap();
+        eprintln!("{relay:?} picked up again: sent {sent}, received {received} of {size}");
+        assert!(sent.min(received) < size / 2 && sent.max(received) < size / 2);
+        assert_eq!(fs::read(dst.join(file)).unwrap(), data);
+    }
+}
+
+/// Between two servers the rsync of one talks to the rsync of the other through this
+/// machine: whatever the names, either of them starting, through the one login each
+/// server has, and a stopped transfer picks up again.
+#[test]
+fn rsync_between_two_servers() {
+    if !have("ssh") || !have("ssh-keygen") || !rse::rsync::usable() {
+        eprintln!("skipped: ssh, ssh-keygen or rsync 3.1 or newer not installed");
+        return;
+    }
+    let work = socket_work_dir();
+    let key = keygen(work.path());
+    let (a, b) = (work.path().join("a"), work.path().join("b"));
+    fs::create_dir_all(&a).unwrap();
+    fs::create_dir_all(&b).unwrap();
+    let (Some((_sshd_a, port_a)), Some((_sshd_b, port_b))) =
+        (start_sshd(&a, &key), start_sshd(&b, &key))
+    else {
+        eprintln!("skipped: no sshd");
+        return;
+    };
+    let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
+    let embedded: Arc<dyn Backend> = Arc::new(Embedded::new());
+    let askpass = PathBuf::from(env!("CARGO_BIN_EXE_rse"));
+    let ssh = Arc::new(SystemSsh::new(embedded, &work.path().join("sockets"), Some(askpass)));
+    let _close = CloseMasters(ssh.clone());
+    ssh.set_prompter(Box::new(|question| {
+        assert!(question.confirm, "only the host keys are asked about: {question:?}");
+        Some(SshAnswer { text: "yes".to_owned(), remember: false })
+    }));
+    let fs_of = |port: u16| {
+        format!(
+            ":sftp,host=127.0.0.1,port={port},user={user},key_file='{}',known_hosts_file='{}':",
+            key.display(),
+            work.path().join("known_hosts").display()
+        )
+    };
+    let (fs_a, fs_b) = (fs_of(port_a), fs_of(port_b));
+    let at_a = |dir: &str| Location::new(fs_a.as_str(), a.join(dir).to_str().unwrap());
+    let at_b = |dir: &str| Location::new(fs_b.as_str(), b.join(dir).to_str().unwrap());
+
+    let name = "it's a $HOME `tree` -rf";
+    fs::create_dir_all(a.join("src").join(name).join("deep/empty")).unwrap();
+    fs::write(a.join("src").join(name).join("deep/file"), "x").unwrap();
+    fs::write(a.join("src").join(name).join("-n"), vec![3u8; 300_000]).unwrap();
+    std::os::unix::fs::symlink("deep/file", a.join("src").join(name).join("link")).unwrap();
+    fs::create_dir_all(b.join("dst")).unwrap();
+    fs::create_dir_all(b.join("back")).unwrap();
+    fs::create_dir_all(a.join("back")).unwrap();
+
+    let engines = Engines::new(Some(ssh.clone()), EngineChoice::Auto, false);
+    assert_eq!(engines.between(&at_a("src"), &at_b("dst")), Engine::Rsync);
+    assert_eq!(engines_between(&ssh, &at_b("dst"), &at_a("src")), Engine::Rsync);
+    let rclone = Engines::new(Some(ssh.clone()), EngineChoice::Rclone, false);
+    assert_eq!(rclone.between(&at_a("src"), &at_b("dst")), Engine::Rclone);
+
+    let (tx, rx) = unbounded();
+    let exec = Exec::spawn_with(ssh.clone(), tx, 1, Duration::from_millis(50), engines);
+    let finish = |id, transfer: Transfer| {
+        let (method, params) = transfer.rc_call().unwrap();
+        exec.submit(id, transfer, method, params);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (mut engine, mut finished) = (None, None);
+        while finished.is_none() && Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(Event::JobStarted { engine: e, resumable, .. }) => {
+                    assert!(resumable);
+                    engine = Some(e);
+                }
+                Ok(Event::Jobs(snaps)) => finished.clone_from(&snaps[0].finished),
+                _ => {}
+            }
+        }
+        assert_eq!((engine, finished), (Some(Engine::Rsync), Some(Ok(()))));
+    };
+    let entry = |kind, src_dir: Location, dst_dir: Location| Transfer {
+        kind,
+        src_dir,
+        name: name.to_owned(),
+        is_dir: true,
+        dst_dir: Some(dst_dir),
+        size: None,
+        overwrite: false,
+    };
+    finish(1, entry(OpKind::Copy, at_a("src"), at_b("dst")));
+    let (src, dst) = (a.join("src").join(name), b.join("dst").join(name));
+    assert_eq!(tree(&dst), tree(&src));
+    assert!(dst.join("deep/empty").is_dir());
+    assert_eq!(fs::read_link(dst.join("link")).unwrap(), Path::new("deep/file"));
+    // A move takes the source away, directories too, all but the moved one itself.
+    finish(2, entry(OpKind::Move, at_b("dst"), at_a("back")));
+    assert_eq!(tree(&a.join("back").join(name)), tree(&src));
+    assert_eq!(fs::read_dir(&dst).unwrap().count(), 0, "moved away");
+    exec.shutdown();
+
+    let run_on = |fs: &str| ssh.shell(fs).unwrap().unwrap().run;
+    let (run_a, run_b) = (run_on(&fs_a), run_on(&fs_b));
+    stopped_relays_pick_up_again((&run_a, &a.join("src")), (&run_b, &b.join("back")));
+    // The local disk takes a server's place the same way, for a server whose rsync does
+    // not take the options the local one would pass on.
+    let sh = ["/bin/sh".to_owned(), "-c".to_owned()];
+    fs::create_dir_all(b.join("from here")).unwrap();
+    stopped_relays_pick_up_again((&sh, &a.join("src")), (&run_b, &b.join("from here")));
+    // What the first rsync would have the other run is never run as it is.
+    let handed = rse::hostops::Hosts::default()
+        .handed(&run_a, &rse::rsync::show_handed_args(Op::Copy, rse::rsync::Relay::Push, false));
+    let mut more = handed.clone();
+    more.insert(3, "--remove-source-files".to_owned());
+    for handed in [more, handed[1..].to_vec()] {
+        let args = rse::rsync::server_args(&handed, Op::Copy, rse::rsync::Relay::Push, false, "x");
+        assert_eq!(args, None, "{handed:?}");
+    }
+    assert_eq!((logins(&a), logins(&b)), (1, 1), "every transfer through the one login each");
+}

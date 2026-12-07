@@ -96,6 +96,43 @@ pub fn rsync_command(args: &[OsString]) -> String {
     format!("exec /bin/sh -c '{script}'")
 }
 
+/// The command line, for a login shell, that runs a server's own `rsync` with `args`
+/// ([`crate::librse::rsync::relay_args`]) for a transfer with another server, each passed
+/// as it is. The two ends of the connection to this machine become descriptors 3 and 4,
+/// which rsync's remote shell joins to rsync, and what rsync prints goes with what it
+/// complains of, the one output left. No watcher: standard input carries the transfer, and
+/// rsync ends when the connection does.
+pub fn relay_command(args: &[OsString]) -> String {
+    plain_rsync("exec 3<&0 4>&1 </dev/null; ", args, " >&2")
+}
+
+/// The command line, for a login shell, that runs a server's own `rsync` with `args`
+/// ([`crate::librse::rsync::server_args`]) as the other end of such a transfer, each
+/// passed as it is.
+pub fn relayed_command(args: &[OsString]) -> String {
+    plain_rsync("", args, "")
+}
+
+/// The command line that says what the rsync of a server would hand its remote shell:
+/// rsync with `args` ([`crate::librse::rsync::show_handed_args`]), all it writes on
+/// standard output.
+fn show_handed_command(args: &[OsString]) -> String {
+    plain_rsync("", args, " </dev/null 2>&1")
+}
+
+/// `exec /bin/sh -c` of `before`, then `rsync` with `args` spelt in octal and `after`.
+fn plain_rsync(before: &str, args: &[OsString], after: &str) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut script = String::from(before);
+    let mut call = String::from("LC_ALL=C; export LC_ALL; exec rsync");
+    for (i, arg) in args.iter().enumerate() {
+        assign_bytes(&mut script, &format!("a{i}"), arg.as_bytes(), "");
+        let _ = write!(call, r#" "$a{i}""#);
+    }
+    script.push_str(&call);
+    format!("exec /bin/sh -c '{script}{after}'")
+}
+
 /// The command line that carries `op` out, for a login shell. `None` for a path that names
 /// nothing, which `rm -rf` must never be given.
 pub fn command(op: &Op) -> Option<String> {
@@ -158,12 +195,17 @@ pub fn command(op: &Op) -> Option<String> {
     Some(format!("exec /bin/sh -c '{script}'"))
 }
 
+/// What a machine's rsync, by the command that reaches the machine and rsync's arguments,
+/// would hand its remote shell.
+type Handed = HashMap<(Vec<String>, Vec<OsString>), Vec<String>>;
+
 /// Which machines have sh, and which an rsync of their own that rse can use, by the
 /// command that runs a command line on them.
 #[derive(Debug, Default)]
 pub struct Hosts {
     known: Mutex<HashMap<Vec<String>, bool>>,
     rsync: Mutex<HashMap<Vec<String>, bool>>,
+    handed: Mutex<Handed>,
 }
 
 impl Hosts {
@@ -200,13 +242,40 @@ impl Hosts {
     }
 }
 
+impl Hosts {
+    /// What the rsync of the machine that `run` reaches, given `args`
+    /// ([`crate::librse::rsync::show_handed_args`]), would hand its remote shell
+    /// ([`crate::librse::rsync::handed`]), asked once for each `args`. Empty from a
+    /// machine that does not answer, which is asked again the next time.
+    pub fn handed(&self, run: &[String], args: &[OsString]) -> Vec<String> {
+        let key = (run.to_vec(), args.to_vec());
+        if let Some(known) = self.handed.lock().ok().and_then(|known| known.get(&key).cloned()) {
+            return known;
+        }
+        let Some(output) = probe_command(run, show_handed_command(args)) else {
+            return Vec::new();
+        };
+        let handed = crate::librse::rsync::handed(&output);
+        if let Ok(mut known) = self.handed.lock() {
+            known.insert(key, handed.clone());
+        }
+        handed
+    }
+}
+
 /// What sh on the machine `run` reaches prints for `script`, which holds nothing a login
 /// shell reads; `None` when the machine does not answer in time.
 fn probe(run: &[String], script: &str) -> Option<String> {
+    probe_command(run, format!("exec /bin/sh -c '{script}'"))
+}
+
+/// What the machine `run` reaches prints for `command`, a command line for its login
+/// shell; `None` when the machine does not answer in time.
+fn probe_command(run: &[String], command: String) -> Option<String> {
     let (program, args) = run.split_first()?;
     let mut child = Command::new(program)
         .args(args)
-        .arg(format!("exec /bin/sh -c '{script}'"))
+        .arg(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -434,6 +503,19 @@ mod tests {
         }
         let args = ["-rlt", "--", "it's a \\ ! name", "$HOME `id`\n"].map(OsString::from);
         keeps_to_the_rules(&rsync_command(&args));
+        // Between two servers: rsync's remote shell is an argument like any other.
+        let relay = crate::librse::rsync::relay_args(
+            crate::librse::rsync::Op::Copy,
+            crate::librse::rsync::Relay::Pull,
+            "it's a \\ ! name",
+            "$HOME `id`\n",
+            "-rf",
+            false,
+        );
+        for command in [relay_command(&relay), relayed_command(&args), show_handed_command(&relay)]
+        {
+            keeps_to_the_rules(&command);
+        }
     }
 
     fn keeps_to_the_rules(command: &str) {

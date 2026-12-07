@@ -357,6 +357,12 @@ fn start(
         // A stopped copy is removed; a delete or a move keeps what it did.
         return (run, (Engine::Host, whole(transfer.kind != OpKind::Copy)));
     }
+    if let Some([first, other]) = engines.relay(&transfer) {
+        let run = Running::spawn_relay((&first.0, &first.1), (&other.0, &other.1))
+            .map(|run| Active::Rsync { run: Box::new(run), transfer })
+            .map_err(|e| tr!("rsync-not-started", error = e.to_string()));
+        return (run, (Engine::Rsync, whole(true)));
+    }
     if let Some(args) = engines.rsync_args(&transfer) {
         let run = Running::spawn(args)
             .map(|run| Active::Rsync { run: Box::new(run), transfer })

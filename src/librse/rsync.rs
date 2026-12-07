@@ -211,12 +211,22 @@ pub fn supported(version: &[u8]) -> bool {
 /// and leaves the source directories, emptied, for the caller to remove (rclone's
 /// `operations/rmdirs`, with `leaveRoot` off for a directory moved).
 pub fn args(op: Op, src_dir: &Side, dst_dir: &Side, name: &str, checksum: bool) -> Vec<OsString> {
+    build(op, src_dir, dst_dir, name, checksum, true)
+}
+
+/// [`args`], with `-s` for a remote shell that is ssh, or without it for [`BRIDGE`].
+fn build(
+    op: Op,
+    src_dir: &Side,
+    dst_dir: &Side,
+    name: &str,
+    checksum: bool,
+    secluded: bool,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "-rlt",
         // The whole file list first, so that the percentage is of the whole job.
         "--no-inc-recursive",
-        // Paths reach the server's rsync as they are, not through its shell.
-        "-s",
         &format!("--partial-dir={PARTIAL_DIR}"),
         // What rclone keeps of a file it was stopped in the middle of, as rclone skips
         // rsync's: never copied as if it were a file of the user's.
@@ -228,6 +238,13 @@ pub fn args(op: Op, src_dir: &Side, dst_dir: &Side, name: &str, checksum: bool) 
     .iter()
     .map(OsString::from)
     .collect();
+    if secluded {
+        // Paths reach the server's rsync as they are, not through its shell.
+        args.insert(2, "-s".into());
+    } else {
+        // The remote shell is `cat`, which gives up on a pipe that would have it wait.
+        args.insert(2, "--blocking-io".into());
+    }
     if checksum {
         args.push("--checksum".into());
     }
@@ -250,6 +267,168 @@ pub fn args(op: Op, src_dir: &Side, dst_dir: &Side, name: &str, checksum: bool) 
     }
     args.extend([OsString::from_vec(src), OsString::from_vec(dst)]);
     args
+}
+
+/// What stands for the other server in the arguments of an rsync that runs on one server
+/// and transfers with another ([`relay_args`]): a name no machine is looked up by.
+pub const RELAY_HOST: &str = "rse";
+
+/// The remote shell of an rsync run on one server for a transfer with another: no ssh, but
+/// the two ends of the connection its own ssh session has to this machine, which
+/// [`crate::librse::command::relay_command`] keeps as descriptors 3 and 4, and which
+/// [`Running::spawn_relay`] joins to the rsync of the other server. It ends once that
+/// rsync has closed its end, as ssh would.
+const BRIDGE: &str =
+    r#"/bin/sh -c "exec 5<&0; cat <&5 >&4 & b=$!; cat <&3; kill $b 2>/dev/null; exit 0""#;
+
+/// A remote shell that starts nothing and prints, one a line after [`HANDED_TAG`], the
+/// arguments rsync hands it: the command line rsync wants run on the other machine.
+const SHOW_HANDED: &str =
+    r#"/bin/sh -c 'for a do printf "rse-arg:%s\n" "$a"; done >&2; exit 1' rse"#;
+const HANDED_TAG: &str = "rse-arg:";
+
+/// Which of two servers runs rsync, as the one that starts the transfer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relay {
+    /// The source's rsync sends to the target's.
+    Push,
+    /// The target's rsync fetches from the source's.
+    Pull,
+}
+
+/// A directory of the other server, as the rsync that starts the transfer names it.
+fn relayed(dir: &str) -> Side {
+    let remote =
+        RsyncRemote { rsh: BRIDGE.to_owned(), host: RELAY_HOST.to_owned(), root: String::new() };
+    Side::Remote(remote, dir.to_owned())
+}
+
+/// rsync's arguments for copying or moving `name` from `src_dir` on one server into
+/// `dst_dir` on another, as [`args`] does between this machine and a server, for the rsync
+/// of the server that starts the transfer: the source's for [`Relay::Push`], the target's
+/// for [`Relay::Pull`]. Its own directory is a path there, absolute or from the login
+/// directory, where it is to be started. Without `-s`: the other server's rsync takes its
+/// path from the command line this machine gives it ([`server_args`]), not from what the
+/// first rsync sends.
+pub fn relay_args(
+    op: Op,
+    relay: Relay,
+    src_dir: &str,
+    dst_dir: &str,
+    name: &str,
+    checksum: bool,
+) -> Vec<OsString> {
+    let (src, dst) = match relay {
+        Relay::Push => (Side::Local(src_dir.into()), relayed(dst_dir)),
+        Relay::Pull => (relayed(src_dir), Side::Local(dst_dir.into())),
+    };
+    build(op, &src, &dst, name, checksum, false)
+}
+
+/// The arguments that make the rsync of the server starting a transfer say, and do no
+/// more, what command line it would have the other server run ([`handed`] reads it): those
+/// of [`relay_args`], between places that are never looked at.
+pub fn show_handed_args(op: Op, relay: Relay, checksum: bool) -> Vec<OsString> {
+    let mut args = relay_args(op, relay, ".", ".", "", checksum);
+    for arg in &mut args {
+        if arg.to_str().is_some_and(|a| a.starts_with("--rsh=")) {
+            *arg = format!("--rsh={SHOW_HANDED}").into();
+        }
+    }
+    args
+}
+
+/// What rsync handed its remote shell, from the output of an rsync run with
+/// [`show_handed_args`]: the server's name, then the command line for it.
+pub fn handed(output: &str) -> Vec<String> {
+    output.lines().filter_map(|l| l.strip_prefix(HANDED_TAG)).map(str::to_owned).collect()
+}
+
+/// The arguments of the rsync the other server runs, for a transfer whose first rsync
+/// (`op`, `relay`, `checksum`, as given to [`relay_args`]) handed its remote shell
+/// `handed`: those options, once each is seen to be one such a transfer asks for, and
+/// (but `--info`, which only an rsync of the rsync project knows) and
+/// `path`, the entry sent ([`Relay::Pull`]) or the directory received into
+/// ([`Relay::Push`]) on that server, absolute or from the login directory. `None` for
+/// anything else in `handed`, which comes from a server and is never run as it is: an
+/// option that is not expected, such as one that removes the source's files during a
+/// copy, leaves the transfer to others.
+pub fn server_args(
+    handed: &[String],
+    op: Op,
+    relay: Relay,
+    checksum: bool,
+    path: &str,
+) -> Option<Vec<OsString>> {
+    let [host, rsync, server, options @ .., dot, _path] = handed else { return None };
+    if host != RELAY_HOST || rsync != "rsync" || server != "--server" || dot != "." {
+        return None;
+    }
+    let mut args: Vec<OsString> = vec!["--server".into()];
+    let mut options = options.iter().map(String::as_str).peekable();
+    // The sending side says so first.
+    if (options.peek() == Some(&"--sender")) != (relay == Relay::Pull) {
+        return None;
+    }
+    if relay == Relay::Pull {
+        options.next();
+        args.push("--sender".into());
+    }
+    let mut flags = 0;
+    while let Some(option) = options.next() {
+        let expected = match option {
+            "--log-format=X" | "--no-i-r" | "--no-inc-recursive" => true,
+            "--partial-dir" => {
+                // Its value is the next argument.
+                let dir = options.next()?;
+                if dir != PARTIAL_DIR {
+                    return None;
+                }
+                args.extend([OsString::from(option), dir.into()]);
+                continue;
+            }
+            "--remove-source-files" => op == Op::Move && relay == Relay::Pull,
+            // What the other rsync is to print, which nobody reads; an rsync that is not
+            // the rsync project's (openrsync, of macOS) refuses the option.
+            _ if option.starts_with("--info=") => continue,
+            _ => {
+                if option.strip_prefix("--partial-dir=").is_some_and(|d| d == PARTIAL_DIR) {
+                    true
+                } else {
+                    flags += 1;
+                    short_options(option, checksum)
+                }
+            }
+        };
+        if !expected {
+            return None;
+        }
+        args.push(option.into());
+    }
+    if flags != 1 {
+        return None;
+    }
+    args.push(".".into());
+    // Never read as an option; the login directory is where rsync starts.
+    args.push(match path {
+        "" => ".".into(),
+        _ if path.starts_with('/') => path.into(),
+        _ => format!("./{path}").into(),
+    });
+    Some(args)
+}
+
+/// Whether `option` is the short options rsync passes on for [`relay_args`]: of `-rlt`,
+/// and `-c` with `checksum`, then `e.` and the letters by which rsync tells the other one
+/// what it can do.
+fn short_options(option: &str, checksum: bool) -> bool {
+    let Some(letters) = option.strip_prefix('-') else { return false };
+    let Some((options, can)) = letters.split_once("e.") else { return false };
+    let allowed = if checksum { "rltc" } else { "rlt" };
+    !options.is_empty()
+        && options.chars().all(|c| allowed.contains(c))
+        && options.contains('c') == checksum
+        && can.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 /// One argument of rsync's remote shell command, which rsync splits at spaces, joining
@@ -545,6 +724,9 @@ pub struct Running {
     stopped: bool,
     /// When a rsync asked to stop and still running is killed.
     kill_at: Option<Instant>,
+    /// Of a transfer between two servers ([`Self::spawn_relay`]): the ssh that carries
+    /// the other server's rsync, which leads the process group of both.
+    peer: Option<Child>,
 }
 
 #[derive(Default)]
@@ -552,8 +734,57 @@ struct Output {
     progress: Progress,
     /// The end of rsync's error output.
     stderr: Vec<u8>,
-    /// Standard output and error read to their end.
-    closed: [bool; 2],
+    /// Standard output and error read to their end, and the other server's error output
+    /// in a transfer between two.
+    closed: [bool; 3],
+    /// The line under way of an output that carries progress and messages together.
+    mixed: Vec<u8>,
+}
+
+impl Output {
+    /// Takes `data` of an output that carries what rsync prints and what it complains of
+    /// together: all of it is read as progress, and the lines that are none are kept as
+    /// messages.
+    fn feed_mixed(&mut self, data: &[u8]) {
+        self.progress.feed(data);
+        for &b in data {
+            if b != b'\r' && b != b'\n' {
+                if self.mixed.len() < MAX_LINE {
+                    self.mixed.push(b);
+                }
+                continue;
+            }
+            let line = std::mem::take(&mut self.mixed);
+            // A complaint may follow a progress line, which ends in no line break.
+            let said = (0..line.len())
+                .filter(|&at| line[at..].starts_with(b"rsync"))
+                .find(|&at| at > 0 && printed(&line[..at]))
+                .map_or(&line[..], |at| &line[at..]);
+            if !printed(said) {
+                self.say(said);
+                self.say(b"\n");
+            }
+        }
+    }
+
+    /// Keeps `data` of the error output, dropping the oldest beyond `MAX_STDERR`.
+    fn say(&mut self, data: &[u8]) {
+        self.stderr.extend_from_slice(data);
+        let over = self.stderr.len().saturating_sub(MAX_STDERR);
+        self.stderr.drain(..over);
+    }
+}
+
+/// Whether `line` is one rsync prints as it works, not a complaint: empty, a file's, a
+/// progress line or part of the closing summary.
+fn printed(line: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(line);
+    let text = text.trim();
+    text.is_empty()
+        || text.starts_with(FILE_TAG)
+        || text.starts_with("total size is ")
+        || progress_line(text).is_some()
+        || summary_line(text).is_some()
 }
 
 impl Running {
@@ -578,6 +809,70 @@ impl Running {
         Self::start(ssh)
     }
 
+    /// Starts a transfer between two servers: `first`, the rsync of the server that starts
+    /// it ([`crate::librse::command::relay_command`], with [`relay_args`]), and `other`,
+    /// the rsync it talks to on the other server
+    /// ([`crate::librse::command::relayed_command`], with [`server_args`]), each with the
+    /// command that runs a command line on its server. What one writes the other reads,
+    /// through this machine, and the first one's progress comes with its messages.
+    ///
+    /// # Errors
+    /// Fails when the program of either command cannot be started.
+    pub fn spawn_relay(first: (&[String], &str), other: (&[String], &str)) -> io::Result<Self> {
+        let ssh = |(run, command): (&[String], &str)| {
+            let (program, args) = run.split_first().ok_or(io::ErrorKind::InvalidInput)?;
+            let mut ssh = Command::new(program);
+            ssh.args(args).arg(command).stderr(Stdio::piped());
+            Ok::<_, io::Error>(ssh)
+        };
+        let mut peer = ssh(other)?
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            // A process group for both, as in `start`.
+            .process_group(0)
+            .spawn()?;
+        let (Some(to_peer), Some(from_peer)) = (peer.stdin.take(), peer.stdout.take()) else {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        };
+        let group = i32::try_from(peer.id()).unwrap_or_default();
+        let started = ssh(first).and_then(|mut ssh| {
+            ssh.stdin(Stdio::from(from_peer))
+                .stdout(Stdio::from(to_peer))
+                .process_group(group)
+                .spawn()
+        });
+        let mut child = match started {
+            Ok(child) => child,
+            Err(e) => {
+                let _ = peer.kill();
+                let _ = peer.wait();
+                return Err(e);
+            }
+        };
+        let output = Arc::new(Mutex::new(Output::default()));
+        let (said, peer_said) = (child.stderr.take(), peer.stderr.take());
+        let running = Self {
+            child,
+            stdin: None,
+            output,
+            exit: None,
+            stopped: false,
+            kill_at: None,
+            peer: Some(peer),
+        };
+        if let Ok(mut o) = running.output.lock() {
+            // No standard output of its own to read.
+            o.closed[0] = true;
+        }
+        if let Some(pipe) = said {
+            read_into(pipe, &running.output, 1, Output::feed_mixed)?;
+        }
+        if let Some(pipe) = peer_said {
+            read_into(pipe, &running.output, 2, Output::say)?;
+        }
+        Ok(running)
+    }
+
     fn start(mut command: Command) -> io::Result<Self> {
         let mut child = command
             .stdout(Stdio::piped())
@@ -588,17 +883,18 @@ impl Running {
             .spawn()?;
         let output = Arc::new(Mutex::new(Output::default()));
         let stdin = child.stdin.take();
-        let mut running = Self { child, stdin, output, exit: None, stopped: false, kill_at: None };
+        let mut running =
+            Self { child, stdin, output, exit: None, stopped: false, kill_at: None, peer: None };
+        if let Ok(mut o) = running.output.lock() {
+            // No other server whose messages are read.
+            o.closed[2] = true;
+        }
         let (stdout, stderr) = (running.child.stdout.take(), running.child.stderr.take());
         if let Some(pipe) = stdout {
             read_into(pipe, &running.output, 0, |o, data| o.progress.feed(data))?;
         }
         if let Some(pipe) = stderr {
-            read_into(pipe, &running.output, 1, |o, data| {
-                o.stderr.extend_from_slice(data);
-                let over = o.stderr.len().saturating_sub(MAX_STDERR);
-                o.stderr.drain(..over);
-            })?;
+            read_into(pipe, &running.output, 1, Output::say)?;
         }
         Ok(running)
     }
@@ -619,6 +915,9 @@ impl Running {
                 }
                 _ => {}
             }
+        }
+        if let Some((_, seen)) = self.exit {
+            self.reap_peer(seen.elapsed() > DRAIN_TIME);
         }
         let Ok(output) = self.output.lock() else {
             return (Stats::default(), Some(Err(Failure::Internal)));
@@ -689,6 +988,7 @@ impl Running {
     /// [`poll`]: Self::poll
     pub fn stop(&mut self) {
         if self.exit.is_some() {
+            self.reap_peer(true);
             return;
         }
         if let Ok(Some(status)) = self.child.try_wait() {
@@ -720,6 +1020,21 @@ impl Running {
         while !self.output_ended() && Instant::now() < drained {
             std::thread::sleep(Duration::from_millis(5));
         }
+        self.reap_peer(true);
+    }
+
+    /// Waits for the ssh of the other server once it has ended, or ends it with `kill`:
+    /// only after rsync's own ssh was waited for, since signals go to the group it leads.
+    fn reap_peer(&mut self, kill: bool) {
+        let Some(peer) = &mut self.peer else { return };
+        if !matches!(peer.try_wait(), Ok(Some(_))) {
+            if !kill {
+                return;
+            }
+            let _ = peer.kill();
+            let _ = peer.wait();
+        }
+        self.peer = None;
     }
 
     /// Whether standard output and error were read to their end: no process holds them.
@@ -731,7 +1046,8 @@ impl Running {
     /// when the group's number cannot be another's.
     fn signal(&self, signal: rustix::process::Signal) {
         use rustix::process::{Pid, kill_process_group};
-        let _ = kill_process_group(Pid::from_child(&self.child), signal);
+        let leader = self.peer.as_ref().unwrap_or(&self.child);
+        let _ = kill_process_group(Pid::from_child(leader), signal);
     }
 }
 
@@ -817,6 +1133,167 @@ mod tests {
 
     fn strings(args: &[OsString]) -> Vec<&str> {
         args.iter().map(|a| a.to_str().unwrap()).collect()
+    }
+
+    /// What rsync 3.2.8 hands its remote shell for [`relay_args`], sending and fetching.
+    fn handed_by(relay: Relay, moving: bool) -> Vec<String> {
+        let words: &[&str] = match (relay, moving) {
+            (Relay::Push, _) => &[
+                "rse",
+                "rsync",
+                "--server",
+                "-ltre.LsfxCIvu",
+                "--log-format=X",
+                "--partial-dir",
+                ".rse-partial",
+                "--info=STATS",
+                ".",
+                "./",
+            ],
+            (Relay::Pull, false) => &[
+                "rse",
+                "rsync",
+                "--server",
+                "--sender",
+                "-ltre.LsfxCIvu",
+                "--info=STATS",
+                ".",
+                ".",
+            ],
+            (Relay::Pull, true) => &[
+                "rse",
+                "rsync",
+                "--server",
+                "--sender",
+                "-ltre.LsfxCIvu",
+                "--info=STATS",
+                "--remove-source-files",
+                ".",
+                ".",
+            ],
+        };
+        words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    /// The other server's rsync gets the options the first one asks for, without `--info`,
+    /// and a path of rse's own that is never an option.
+    #[test]
+    fn the_other_servers_rsync_runs_what_the_transfer_asks_for() {
+        let push = server_args(&handed_by(Relay::Push, false), Op::Copy, Relay::Push, false, "up/");
+        assert_eq!(
+            strings(&push.unwrap()),
+            [
+                "--server",
+                "-ltre.LsfxCIvu",
+                "--log-format=X",
+                "--partial-dir",
+                ".rse-partial",
+                ".",
+                "./up/"
+            ]
+        );
+        let pull =
+            server_args(&handed_by(Relay::Pull, false), Op::Copy, Relay::Pull, false, "/srv/-x");
+        assert_eq!(
+            strings(&pull.unwrap()),
+            ["--server", "--sender", "-ltre.LsfxCIvu", ".", "/srv/-x"]
+        );
+        let moved = server_args(&handed_by(Relay::Pull, true), Op::Move, Relay::Pull, false, "");
+        assert_eq!(
+            strings(&moved.unwrap()),
+            ["--server", "--sender", "-ltre.LsfxCIvu", "--remove-source-files", ".", "."]
+        );
+        let dashed =
+            server_args(&handed_by(Relay::Push, false), Op::Copy, Relay::Push, false, "-rf");
+        assert_eq!(strings(&dashed.unwrap()).last(), Some(&"./-rf"));
+    }
+
+    /// Anything a transfer does not ask for leaves it to others: the source's files are
+    /// not removed by a copy, no other program is run, no option is added.
+    #[test]
+    fn what_a_server_adds_to_the_command_line_is_refused() {
+        let ok = handed_by(Relay::Pull, false);
+        let with = |at: usize, word: &str| {
+            let mut handed = ok.clone();
+            handed.insert(at, word.to_owned());
+            handed
+        };
+        let swapped = |at: usize, word: &str| {
+            let mut handed = ok.clone();
+            handed[at] = word.to_owned();
+            handed
+        };
+        for handed in [
+            with(5, "--remove-source-files"),
+            with(5, "--files-from=/etc/passwd"),
+            with(5, "--rsync-path=sh"),
+            with(5, "-ltre.LsfxCIvu"),
+            with(5, "-K"),
+            swapped(1, "sh"),
+            swapped(0, "box"),
+            swapped(2, "--daemon"),
+            swapped(3, "-ltre.LsfxCIvu"),
+            swapped(4, "-ltrKe.LsfxCIvu"),
+            swapped(4, "-ltrce.LsfxCIvu"),
+            swapped(4, "-ltre.Ls;id"),
+            swapped(6, ".."),
+            ok[..6].to_vec(),
+            Vec::new(),
+        ] {
+            assert_eq!(server_args(&handed, Op::Copy, Relay::Pull, false, "x"), None, "{handed:?}");
+        }
+        // A move may remove what it sent, when the server that has it is the one asked;
+        // the checksum option comes only with the setting.
+        assert_eq!(
+            server_args(&handed_by(Relay::Pull, true), Op::Copy, Relay::Pull, false, "x"),
+            None
+        );
+        assert!(
+            server_args(&swapped(4, "-ltrce.LsfxCIvu"), Op::Copy, Relay::Pull, true, "x").is_some()
+        );
+        assert_eq!(server_args(&ok, Op::Copy, Relay::Pull, true, "x"), None);
+        assert_eq!(server_args(&ok, Op::Copy, Relay::Push, false, "x"), None);
+    }
+
+    /// Between two servers the first rsync names its own directory as a path and the
+    /// other's after [`RELAY_HOST`], with the bridge as its remote shell and no `-s`.
+    #[test]
+    fn args_between_two_servers() {
+        let push = relay_args(Op::Copy, Relay::Push, "src dir", "/srv/up", "a b", false);
+        let push = strings(&push);
+        assert!(push.contains(&"--blocking-io") && !push.contains(&"-s"), "{push:?}");
+        assert!(push.contains(&format!("--rsh={BRIDGE}").as_str()), "{push:?}");
+        assert_eq!(push[push.len() - 3..], ["--", "./src dir/a b", "rse:/srv/up/"]);
+        let pull = relay_args(Op::Move, Relay::Pull, "", "-x", "a", true);
+        let pull = strings(&pull);
+        assert!(pull.contains(&"--remove-source-files") && pull.contains(&"--checksum"));
+        assert_eq!(pull[pull.len() - 3..], ["--", "rse:a", "./-x/"]);
+        let show = show_handed_args(Op::Copy, Relay::Pull, false);
+        assert!(strings(&show).contains(&format!("--rsh={SHOW_HANDED}").as_str()));
+        assert_eq!(
+            handed("rse-arg:rse\nrsync: connection unexpectedly closed\nrse-arg:rsync\n"),
+            ["rse", "rsync"]
+        );
+    }
+
+    /// An output that carries progress and complaints together gives both: the progress
+    /// as from an output of its own, and only the complaints as what rsync said.
+    #[test]
+    fn progress_and_complaints_from_one_output() {
+        let mut output = Output::default();
+        let complaint =
+            "rsync: connection unexpectedly closed (117 bytes received so far) [receiver]";
+        let data = format!(
+            "{FIRST}\r        3000004  99%    1.93MB/s    0:00:01  {complaint}\nsh: 1: rsync: not found\n"
+        );
+        for piece in data.as_bytes().chunks(7) {
+            output.feed_mixed(piece);
+        }
+        let mut alone = Progress::default();
+        alone.feed(FIRST.as_bytes());
+        assert_eq!(output.progress.stats().bytes, alone.stats().bytes);
+        assert_eq!(output.progress.wire(), Some((3_001_003, 82)));
+        assert_eq!(messages(&output.stderr), [complaint, "sh: 1: rsync: not found"]);
     }
 
     const OPTIONS: [&str; 8] = [

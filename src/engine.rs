@@ -1,10 +1,14 @@
 //! Which program carries out a copy or move: rsync between the local disk and an sftp
 //! server reached through the system ssh that has an `rsync` of its own, when the local one
-//! is rsync 3.1 or newer ([`rsync::usable`]); the machine's own `rm` and `mv` for a delete or
+//! is rsync 3.1 or newer ([`rsync::usable`]), with ssh as its remote shell when the
+//! server's is 3.1 or newer too, and joined to the server's as between two servers
+//! otherwise; the machine's own `rm` and `mv` for a delete or
 //! a move inside the local disk or one such server ([`hostops`]); for a copy inside such a
 //! server, and a move there onto what may be replaced, the server's own rsync, 3.1 or newer
-//! too, or its `cp` for a copy to a name not taken when it has none; rclone for everything
-//! else (other remotes, two servers, a server rclone's built-in ssh reaches).
+//! too, or its `cp` for a copy to a name not taken when it has none; between two such
+//! servers, the rsync of one, 3.1 or newer, talking to the rsync of the other through this
+//! machine ([`Engines::relay`]); rclone for everything else (other remotes, a server
+//! rclone's built-in ssh reaches).
 
 use std::ffi::OsString;
 use std::sync::Arc;
@@ -15,7 +19,7 @@ use crate::jobs::{Engine, OpKind, Transfer};
 use crate::location::Location;
 use crate::rclone::RpcError;
 use crate::rclone::system_ssh::SystemSsh;
-use crate::rsync::{self, Op, Side};
+use crate::rsync::{self, Op, Relay, Side};
 use crate::terminal::{ShellDir, ShellTarget};
 
 /// What the choice of engine depends on.
@@ -181,10 +185,101 @@ impl Engines {
         self.hosts.has_rsync(&target.run).then_some(target)
     }
 
+    /// rsync for `t`, a copy or move between two servers reached through the system ssh,
+    /// or between the local disk and one whose rsync does not take rse's options:
+    /// the rsync of one, 3.1 or newer, which starts the transfer, and the rsync of the
+    /// other, each as its command line and the command that runs it there. The target's
+    /// fetches where it can, the source's sends otherwise; what one writes the other
+    /// reads, through this machine ([`rsync::Running::spawn_relay`]), so neither server
+    /// logs in to the other. `None` when a server has no sh or no rsync, neither has one
+    /// that takes rse's options, or the first would have the other run what such a
+    /// transfer does not ask for ([`rsync::server_args`]). May open the master
+    /// connections.
+    pub fn relay(&self, t: &Transfer) -> Option<[(Vec<String>, String); 2]> {
+        let op = match t.kind {
+            OpKind::Copy => Op::Copy,
+            OpKind::Move => Op::Move,
+            OpKind::Delete => return None,
+        };
+        let dst = t.dst_dir.as_ref()?;
+        if t.name.is_empty() {
+            return None;
+        }
+        let (relay, src_run, dst_run) = self.relay_between(&t.src_dir, dst)?;
+        let dir = |run: &ShellTarget, dir: &Location| match run.dir(&dir.path) {
+            ShellDir::Absolute(path) | ShellDir::Home(path) => path,
+        };
+        let (src_dir, dst_dir) = (dir(&src_run, &t.src_dir), dir(&dst_run, dst));
+        let (first, other, path) = match relay {
+            // Into the directory, even for a single file; the login directory has no name.
+            Relay::Push if dst_dir.is_empty() || dst_dir.ends_with('/') => {
+                (src_run.run, dst_run.run, dst_dir.clone())
+            }
+            Relay::Push => (src_run.run, dst_run.run, format!("{dst_dir}/")),
+            Relay::Pull => (dst_run.run, src_run.run, rsync::join(&src_dir, &t.name)),
+        };
+        let handed = self.hosts.handed(&first, &rsync::show_handed_args(op, relay, self.checksum));
+        let server = rsync::server_args(&handed, op, relay, self.checksum, &path)?;
+        let args = rsync::relay_args(op, relay, &src_dir, &dst_dir, &t.name, self.checksum);
+        Some([(first, hostops::relay_command(&args)), (other, hostops::relayed_command(&server))])
+    }
+
+    /// Which rsync starts a transfer from `src` to `dst`, and how each side is reached: two
+    /// servers reached through the system ssh that both have sh and rsync, or the local
+    /// disk and such a server whose rsync does not take rse's options (openrsync, an
+    /// rsync older than 3.1), which the local rsync then starts. `None` also when that
+    /// rsync would have the other run what no copy asks for.
+    fn relay_between(
+        &self,
+        src: &Location,
+        dst: &Location,
+    ) -> Option<(Relay, ShellTarget, ShellTarget)> {
+        if self.choice != EngineChoice::Auto || src.fs == dst.fs {
+            return None;
+        }
+        let ssh = self.ssh.as_ref()?;
+        // The local disk with a server whose rsync takes rse's options is rsync's own
+        // to carry, with ssh as its remote shell ([`Self::rsync_sides`]).
+        if (src.is_local() || dst.is_local()) && self.rsync_sides(src, dst).is_some() {
+            return None;
+        }
+        let reach = |loc: &Location| {
+            if loc.is_local() {
+                return Some(ShellTarget::local(&loc.fs));
+            }
+            // Any rsync will do as the other end.
+            ssh.rsync_remote(&loc.fs).ok().flatten()?;
+            let target = ssh.shell(&loc.fs).ok().flatten()?;
+            self.hosts.has_sh(&target.run).then_some(target)
+        };
+        // Whether the rsync there can start the transfer.
+        let starts = |loc: &Location, target: &ShellTarget| {
+            if loc.is_local() { rsync::usable() } else { self.hosts.has_rsync(&target.run) }
+        };
+        let (from, to) = (reach(src)?, reach(dst)?);
+        let relay = if starts(dst, &to) {
+            Relay::Pull
+        } else if starts(src, &from) {
+            Relay::Push
+        } else {
+            return None;
+        };
+        let (src, dst) = (from, to);
+        // What the first rsync would have the other run must be what a copy asks for.
+        let first = if relay == Relay::Pull { &dst.run } else { &src.run };
+        let handed =
+            self.hosts.handed(first, &rsync::show_handed_args(Op::Copy, relay, self.checksum));
+        rsync::server_args(&handed, Op::Copy, relay, self.checksum, "")?;
+        Some((relay, src, dst))
+    }
+
     /// The engine of copies and moves between `a` and `b`, either way. May open the
     /// master connection to a server, and ask whether it has rsync.
     pub fn between(&self, a: &Location, b: &Location) -> Engine {
-        if self.rsync_sides(a, b).is_some() || self.server_with_rsync(a, b).is_some() {
+        if self.rsync_sides(a, b).is_some()
+            || self.server_with_rsync(a, b).is_some()
+            || self.relay_between(a, b).is_some()
+        {
             Engine::Rsync
         } else {
             Engine::Rclone
@@ -203,7 +298,7 @@ impl Engines {
     }
 
     /// The sides rsync sees for a transfer from `src` to `dst`: one the local disk, the
-    /// other a server that has rsync.
+    /// other a server that has rsync 3.1 or newer.
     fn rsync_sides(&self, src: &Location, dst: &Location) -> Option<(Side, Side)> {
         if self.choice != EngineChoice::Auto {
             return None;
@@ -214,7 +309,13 @@ impl Engines {
         if src.is_local() == dst.is_local() || !rsync::usable() {
             return None;
         }
-        let remote = |loc: &Location| ssh.rsync_remote(&loc.fs).ok().flatten();
+        // The server's rsync is given rse's options as the local one passes them on,
+        // which only an rsync that knows them takes.
+        let remote = |loc: &Location| {
+            let remote = ssh.rsync_remote(&loc.fs).ok().flatten()?;
+            let target = ssh.shell(&loc.fs).ok().flatten()?;
+            self.hosts.has_rsync(&target.run).then_some(remote)
+        };
         match (src.is_local(), dst.is_local()) {
             (true, false) => Some((rsync::local(src), remote(dst)?.side(&dst.path))),
             (false, true) => Some((remote(src)?.side(&src.path), rsync::local(dst))),

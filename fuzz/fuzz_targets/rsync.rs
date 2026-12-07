@@ -1,7 +1,9 @@
 //! rsync's command line and output: no path or ssh option becomes an rsync option, the
 //! remote shell and the server read back as ssh's own, a path is never read as another
 //! server's or a daemon's; reading the output never panics, does not depend on how it
-//! comes, and narrows the total down to the true one.
+//! comes, and narrows the total down to the true one; whatever a server's rsync would have
+//! another server run, that one is given `rsync --server` with a transfer's own options
+//! and rse's path, never an option or a program more.
 #![no_main]
 
 use std::path::PathBuf;
@@ -9,7 +11,7 @@ use std::path::PathBuf;
 use libfuzzer_sys::arbitrary::{self, Arbitrary};
 use libfuzzer_sys::fuzz_target;
 use rse::fuzz::RsyncProgress;
-use rse::rsync::{Op, RsyncRemote, Side, args};
+use rse::rsync::{Op, Relay, RsyncRemote, Side, args, server_args};
 
 #[derive(Arbitrary, Debug)]
 enum Input {
@@ -18,6 +20,14 @@ enum Input {
     Output {
         data: Vec<u8>,
         cuts: Vec<u16>,
+    },
+    /// What a server's rsync hands its remote shell, for a transfer with another server.
+    Handed {
+        handed: Vec<String>,
+        moving: bool,
+        pull: bool,
+        checksum: bool,
+        path: String,
     },
     /// Output as rsync writes it, for a job of `total` bytes.
     Job {
@@ -43,8 +53,40 @@ struct Transfer {
 fuzz_target!(|input: Input| match input {
     Input::Args(transfer) => command_line(&transfer),
     Input::Output { data, cuts } => output(&data, &cuts),
+    Input::Handed { handed, moving, pull, checksum, path } => {
+        other_server(&handed, moving, pull, checksum, &path);
+    }
     Input::Job { total, steps } => job(total, &steps),
 });
+
+fn other_server(handed: &[String], moving: bool, pull: bool, checksum: bool, path: &str) {
+    let op = if moving { Op::Move } else { Op::Copy };
+    let relay = if pull { Relay::Pull } else { Relay::Push };
+    let Some(args) = server_args(handed, op, relay, checksum, path) else { return };
+    let args: Vec<&str> = args.iter().map(|a| a.to_str().expect("UTF-8")).collect();
+    let [server, options @ .., dot, last] = &args[..] else { panic!("{args:?}") };
+    assert_eq!((*server, *dot), ("--server", "."), "{args:?}");
+    assert!(!last.starts_with('-') && last.ends_with(path), "{last:?} for {path:?}");
+    let mut short = 0;
+    for (i, option) in options.iter().enumerate() {
+        match *option {
+            "--sender" => assert!(pull && i == 0, "{args:?}"),
+            "--remove-source-files" => assert!(moving && pull, "{args:?}"),
+            "--log-format=X" | "--no-i-r" | "--no-inc-recursive" | "--partial-dir"
+            | ".rse-partial" | "--partial-dir=.rse-partial" => {}
+            _ => {
+                short += 1;
+                let (letters, can) =
+                    option.strip_prefix('-').and_then(|o| o.split_once("e.")).expect("short");
+                assert!(letters.chars().all(|c| "rltc".contains(c)), "{args:?}");
+                assert_eq!(letters.contains('c'), checksum, "{args:?}");
+                assert!(can.chars().all(|c| c.is_ascii_alphabetic()), "{args:?}");
+            }
+        }
+    }
+    assert_eq!(short, 1, "{args:?}");
+    assert_eq!(options.first() == Some(&"--sender"), pull, "{args:?}");
+}
 
 fn command_line(t: &Transfer) {
     let Transfer { ssh, root, remote, local, name, upload, moving, checksum } = t;
