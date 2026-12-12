@@ -876,7 +876,8 @@ is there, or one in overwrite mode, merges instead.
 
 With `engine = "rclone"` under `[jobs]`, rclone carries out every job, and the
 machine's `rm`, `mv` and `cp` and rse's own sftp are never used. The bottom row of the
-screen names the program that copies between the two panes.
+screen names the program that copies between the two panes; the name flashes three times
+when it changes.
 
 How a server is logged in to decides which rows can apply: one reached through rclone's
 built-in ssh is "Anything else" for every job, so a copy inside it is downloaded and

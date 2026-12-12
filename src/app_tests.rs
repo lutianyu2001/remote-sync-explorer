@@ -3074,6 +3074,38 @@ fn the_engine_stands_out() {
     }
 }
 
+/// Whether the engine's name is in reverse video now, and after each of `ticks` ticks.
+fn engine_reversed(h: &mut Harness, name: &str, ticks: usize) -> Vec<bool> {
+    let mut seen = Vec::new();
+    for i in 0..=ticks {
+        if i > 0 {
+            h.app.handle(Event::Tick, Instant::now());
+        }
+        h.render();
+        let (x, y) = h.find(&format!(" {name}"));
+        seen.push(h.cell_modifiers(x + 1, y).contains(ratatui::style::Modifier::REVERSED));
+    }
+    seen
+}
+
+/// Another engine than before flashes three times; the first one known, and the same one
+/// found again, do not.
+#[test]
+fn a_changed_engine_flashes_three_times() {
+    let mut h = standard();
+    let endpoints = ("/".to_owned(), "nas:".to_owned());
+    let found = |engine| Event::Engine { endpoints: endpoints.clone(), engine };
+    assert_eq!(engine_reversed(&mut h, "rclone", 3), [true; 4]);
+    h.app.handle(found(Engine::Rclone), Instant::now());
+    assert_eq!(engine_reversed(&mut h, "rclone", 3), [true; 4]);
+    // Not known for a while, as when a server is tried again.
+    h.app.engines.clear();
+    h.app.handle(Event::Tick, Instant::now());
+    h.app.handle(found(Engine::Rsync), Instant::now());
+    let flashes = [true, false, true, false, true, false, true, true];
+    assert_eq!(engine_reversed(&mut h, "rsync", 7), flashes);
+}
+
 #[test]
 fn the_hidden_cursor_waits_at_the_bottom_row_for_an_input_method() {
     let mut h = standard();

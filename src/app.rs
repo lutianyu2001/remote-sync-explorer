@@ -34,6 +34,8 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const QUIT_GRACE: Duration = Duration::from_secs(5);
 /// How often the unfinished jobs are saved at most while they change.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
+/// How many times the engine's name flashes once it changed.
+const ENGINE_FLASHES: u8 = 3;
 const ERROR_LOG_LEN: usize = 100;
 const WHEEL_STEP: usize = 3;
 /// Default button of the conflict dialog: a stray Enter or double click must not overwrite.
@@ -784,6 +786,10 @@ pub struct App {
     /// The engine of copies between two endpoints, by [`pair`].
     engines: HashMap<(String, String), Engine>,
     engines_asked: HashSet<(String, String)>,
+    /// The engine between the panes last known, kept while the one now is found out, and
+    /// the ticks its name still flashes since it changed.
+    engine_seen: Option<Engine>,
+    engine_flash: u8,
     /// The endpoints that could not be reached when last tried, by `endpoint_key`.
     lost: HashSet<String>,
     /// Each pane's terminal, under it, while open; by pane, so a swap takes them along.
@@ -848,6 +854,8 @@ impl App {
             leave_pending: None,
             engines: HashMap::new(),
             engines_asked: HashSet::new(),
+            engine_seen: None,
+            engine_flash: 0,
             lost: HashSet::new(),
             terminals: [None, None],
             term_sync: [false; 2],
@@ -894,6 +902,7 @@ impl App {
         let before = dialog_identity(self.dialog.as_ref());
         self.dispatch(event, now);
         self.save_queue(Some(now));
+        self.watch_engine();
         // The pane lists its server again, or has: there is no host to change.
         if matches!(self.dialog, Some(Dialog::Input { purpose: InputPurpose::Host, .. }))
             && self.panes[self.active].host().is_none()
@@ -956,6 +965,20 @@ impl App {
     pub fn pane_engine(&self) -> Option<Engine> {
         let (a, b) = (&self.panes[0].loc, &self.panes[1].loc);
         self.engines.get(&pair(endpoint_key(a), endpoint_key(b))).copied()
+    }
+
+    /// Has the engine's name flash when it is another one than before.
+    fn watch_engine(&mut self) {
+        let Some(engine) = self.pane_engine() else { return };
+        if self.engine_seen.replace(engine).is_some_and(|before| before != engine) {
+            self.engine_flash = 2 * ENGINE_FLASHES;
+        }
+    }
+
+    /// Whether the engine's name is shown plain now, in the off half of a flash. Each half
+    /// is a tick long, the first one on, as the change comes in the middle of a tick.
+    pub fn engine_plain(&self) -> bool {
+        self.engine_flash % 2 == 1
     }
 
     /// Asks which engine copies between the panes, once for each pair of endpoints.
@@ -2551,6 +2574,7 @@ impl App {
 
     fn on_tick(&mut self, now: Instant) {
         self.spinner = self.spinner.wrapping_add(1);
+        self.engine_flash = self.engine_flash.saturating_sub(1);
         if self.quit == QuitState::Running {
             let effects = self.queue.tick(now);
             self.run_effects(effects);

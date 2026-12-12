@@ -217,12 +217,17 @@ fn draw_hints(buf: &mut Buffer, area: Rect, app: &App) -> Vec<(Rect, Action)> {
     let mut x = area.x + 1;
     let mut end = area.x + area.width;
     if let Some(engine) = app.pane_engine() {
-        // In reverse video, a box of its own that stands out from the hints.
+        // In reverse video, a box of its own that stands out from the hints; plain and back
+        // a few times when the engine changed.
         let name = format!(" {} ", engine.name());
         let w = u16::try_from(width(&name)).unwrap_or(u16::MAX);
         if w < area.width / 2 {
             end -= w;
-            let style = Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD);
+            let style = if app.engine_plain() {
+                Style::new()
+            } else {
+                Style::new().add_modifier(Modifier::REVERSED | Modifier::BOLD)
+            };
             buf.set_string(end, area.y, &name, style);
             end = end.saturating_sub(1);
         }
