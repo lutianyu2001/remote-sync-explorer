@@ -66,6 +66,16 @@ impl Engines {
         }
     }
 
+    /// Before `loc`, whose server could not be reached, is tried again: how it is reached
+    /// and what it has are found out anew, so that a server that has come up is used
+    /// through the system ssh, and with rsync, though it was not before. Never waits.
+    pub fn reconnect(&self, loc: &Location) {
+        self.hosts.forget();
+        if let Some(ssh) = &self.ssh {
+            ssh.reconsider(&loc.fs);
+        }
+    }
+
     /// How a terminal reaches `loc`: sh on the local disk, ssh on a server reached through
     /// the system ssh; `None` elsewhere, and with terminals turned off. May
     /// open the master connection, asking the user to log in.

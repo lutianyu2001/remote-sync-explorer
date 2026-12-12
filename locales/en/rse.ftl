@@ -14,6 +14,7 @@ too-small = terminal too small
 ## Windows
 
 window-address = Address
+window-host = Host
 window-local = Local
 window-remote = Remote
 window-transfers = Transfers
@@ -51,6 +52,7 @@ unknown-protocol = unknown protocol { $name }:// (known: sftp, ftp, ftps, smb, w
 needs-host = { $scheme }:// needs a host, e.g. { $scheme }://me@box
 ipv6-bracket = missing ] after the IPv6 address
 bad-port = bad port: { $port }
+host-only = only a host goes here, e.g. me@box:2222
 
 ## Panes
 

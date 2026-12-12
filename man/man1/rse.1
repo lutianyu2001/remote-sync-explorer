@@ -757,7 +757,7 @@ or
 .B ★
 bookmarks it or takes the bookmark away, on
 .B ↻
-reloads the pane, on
+reloads the pane, on the host under the error of a server that cannot be reached edits it, on
 .B ⇅
 keeps the pane and its terminal in the same directory, or stops;
 a click on a queue row selects the job, on its
@@ -953,6 +953,18 @@ rclone's built-in ssh is used instead when there is no ssh,
 is false, the remote needs something only it can do, or logging in through ssh fails;
 it then checks host keys against ssh's
 .IR known_hosts .
+.PP
+When a server cannot be reached or refuses the login, its pane shows the error and the
+server's host under it
+.RB ( me@box:2222 ).
+Enter or a click edits it, and Enter again opens the same path on the new host;
+unchanged, it tries the same one again.
+Either way rse finds out anew whether the system ssh reaches the server and whether rsync
+can be used.
+This holds for servers opened by address and for sftp, ftp and smb remotes that set no
+.B ssh
+command of their own; the new host is not written to
+.IR rclone.conf .
 .SH ENVIRONMENT
 .TP
 .BR RSE_ *

@@ -209,6 +209,20 @@ pub struct Hosts {
 }
 
 impl Hosts {
+    /// Asks every machine again the next time: a name may lead to another machine since,
+    /// and one whose connection broke while it was asked answered wrongly.
+    pub fn forget(&self) {
+        if let Ok(mut known) = self.known.lock() {
+            known.clear();
+        }
+        if let Ok(mut known) = self.rsync.lock() {
+            known.clear();
+        }
+        if let Ok(mut known) = self.handed.lock() {
+            known.clear();
+        }
+    }
+
     /// Whether the machine that `run` reaches has `/bin/sh`, asked once. A machine that
     /// does not answer is asked again the next time.
     pub fn has_sh(&self, run: &[String]) -> bool {

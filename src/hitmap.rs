@@ -26,6 +26,11 @@ pub struct PaneArea {
     pub edit: Rect,
     /// The rows of entries, below the column headers, left of the scrollbar's column.
     pub list: Rect,
+    /// Under the error of a server that cannot be reached, over the rows: the window with
+    /// its host, border included, and its button box (try again, or go while editing).
+    /// Empty otherwise.
+    pub host: Rect,
+    pub host_button: Rect,
     /// The pane's own line under the entries (the filter, the name under the cursor);
     /// empty when the pane is too short for it.
     pub footer: Rect,
@@ -118,6 +123,10 @@ pub enum Target {
     Title {
         pane: PaneId,
     },
+    /// The host of a pane's server, under the error that it cannot be reached.
+    Host {
+        pane: PaneId,
+    },
     /// A pane's scrollbar: an arrow, the thumb or the track.
     Scrollbar {
         pane: PaneId,
@@ -171,6 +180,12 @@ impl HitMap {
             return Target::Terminal { pane };
         }
         for (pane, area) in self.panes.iter().enumerate() {
+            if area.host_button.contains(p) {
+                return Target::PaneButton { pane, action: Action::Refresh };
+            }
+            if area.host.contains(p) {
+                return Target::Host { pane };
+            }
             if area.list.contains(p) {
                 let r = area.offset + usize::from(row - area.list.y);
                 return if r < area.rows {
@@ -238,6 +253,8 @@ mod tests {
             frame: Rect::default(),
             bar: Rect::new(0, 0, 10, 1),
             list: Rect::new(0, 1, 10, 5),
+            host: Rect::default(),
+            host_button: Rect::default(),
             footer: Rect::default(),
             columns: [Rect::new(0, 6, 4, 1), Rect::new(4, 6, 3, 1), Rect::default()],
             scrollbar: ScrollbarArea::default(),

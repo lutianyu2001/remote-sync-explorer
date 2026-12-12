@@ -52,6 +52,19 @@ pub enum Destination {
     Login(Address),
 }
 
+impl Destination {
+    /// Where a server's address leads: an account on a protocol with passwords, or a
+    /// password in the address, logs in first.
+    pub fn of(address: Address) -> Self {
+        let ep = &address.endpoint;
+        if address.password.is_some() || (ep.scheme.uses_password() && ep.user.is_some()) {
+            Self::Login(address)
+        } else {
+            Self::Ready(Location::on(address.endpoint, &address.path))
+        }
+    }
+}
+
 impl Location {
     pub fn new(fs: impl Into<String>, path: impl Into<String>) -> Self {
         let path: String = path.into();
@@ -129,13 +142,7 @@ impl Location {
             }
             return Self::parse(input, home, cwd).map(Destination::Ready);
         };
-        let address = Address::parse(scheme, rest)?;
-        let ep = &address.endpoint;
-        if address.password.is_some() || (scheme.uses_password() && ep.user.is_some()) {
-            Ok(Destination::Login(address))
-        } else {
-            Ok(Destination::Ready(Self::on(address.endpoint, &address.path)))
-        }
+        Address::parse(scheme, rest).map(Destination::of)
     }
 
     /// The text to edit in the address field, and the protocol tag shown in front of it.

@@ -38,6 +38,10 @@ const STAR_ON: &str = "★";
 const STAR_OFF: &str = "☆";
 const GO: &str = ">";
 const BUTTON_W: u16 = 5;
+/// The window with the host of a server that cannot be reached: a row and its border.
+const HOST_H: u16 = 3;
+/// The least width of that window.
+const HOST_MIN: u16 = 12;
 /// The address window keeps at least this width before the boxes beside it are dropped.
 const BAR_MIN: u16 = 20;
 
@@ -127,9 +131,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) -> PaneArea {
         super::window(buf, bar, super::named(app, bar_action, &address).border_style(bar_border));
     if !button.is_empty() {
         let go = edit.is_some_and(|(purpose, text)| app.address_edited(purpose, text));
-        let inner = super::window(buf, button, Window::new().border_style(bar_border));
-        let bold = Style::new().add_modifier(Modifier::BOLD);
-        buf.set_stringn(inner.x + 1, inner.y, if go { GO } else { REFRESH }, 1, bold);
+        draw_go(buf, button, go, bar_border);
     }
     if !sync.is_empty() {
         let inner = super::window(buf, sync, Window::new().border_style(bar_border));
@@ -200,11 +202,18 @@ fn draw_entries(buf: &mut Buffer, inner: Rect, app: &App, id: PaneId) -> PaneAre
     } else {
         draw_header(buf, header, pane, columns)
     };
-    draw_list(buf, list, app, id, offset, columns);
+    let (host, host_button) = if let PaneStatus::Error(message) = &pane.status {
+        draw_error(buf, list, app, id, message)
+    } else {
+        draw_list(buf, list, app, id, offset, columns);
+        <(Rect, Rect)>::default()
+    };
     draw_footer(buf, footer, app, id);
 
     PaneArea {
         list,
+        host,
+        host_button,
         footer,
         columns: columns_at,
         scrollbar: draw_scrollbar(buf, bar, (offset, rows)),
@@ -352,8 +361,8 @@ fn draw_title(buf: &mut Buffer, area: Rect, app: &App, pane: &Pane) {
     buf.set_stringn(ex, area.y, &extra, width(&extra), style);
 }
 
-/// The active pane's address bar while Go to edits it. The protocol box and the button
-/// box beside it follow the text. Returns the cursor position.
+/// The active pane's address bar while Go to edits it, or the host under its error. The
+/// protocol box and the button box beside it follow the text. Returns the cursor position.
 pub fn draw_address_edit(
     buf: &mut Buffer,
     title: Rect,
@@ -361,7 +370,6 @@ pub fn draw_address_edit(
     text: &str,
     cursor: usize,
 ) -> (u16, u16) {
-    let InputPurpose::Goto { scheme, within } = purpose else { return (title.x, title.y) };
     buf.set_stringn(
         title.x,
         title.y,
@@ -372,7 +380,9 @@ pub fn draw_address_edit(
     let field = Rect::new(title.x + 1, title.y, title.width.saturating_sub(2), 1);
     let underline = Style::new().add_modifier(Modifier::UNDERLINED);
     let at = Field::new(text, cursor).style(underline).render(field, buf);
-    if text.is_empty() && scheme.is_none() {
+    if let InputPurpose::Goto { scheme: None, within } = purpose
+        && text.is_empty()
+    {
         let hint = if within.is_some() { tr!("address-path-hint") } else { tr!("address-hint") };
         let dim = underline.add_modifier(Modifier::DIM);
         buf.set_stringn(field.x, field.y, &hint, usize::from(field.width), dim);
@@ -403,6 +413,59 @@ pub fn breadcrumb(loc: &Location, room: usize) -> String {
     }
 }
 
+/// Why the pane's directory cannot be listed, in place of its entries. When its server was
+/// not reached, the window with the server's host follows, to change it there, and a button
+/// box as the address bar's: try again, or go once the host is edited. Returns where the
+/// two are; empty when not shown, as in a pane without the rows for them and a line of the
+/// error.
+fn draw_error(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, message: &str) -> (Rect, Rect) {
+    let w = usize::from(area.width);
+    if area.height == 0 || w == 0 {
+        return <(Rect, Rect)>::default();
+    }
+    let fits = area.height > HOST_H && area.width >= HOST_MIN + BUTTON_W;
+    let host = app.panes[id].host().filter(|_| fits);
+    let lines = wrap(&tr!("pane-error", error = shown(message)), w.saturating_sub(2));
+    let room = area.height - if host.is_some() { HOST_H } else { 0 };
+    let mut y = area.y;
+    for line in lines.iter().take(usize::from(room)) {
+        buf.set_stringn(area.x + 1, y, line, w - 1, Style::new().fg(Color::Red));
+        y += 1;
+    }
+    let Some(host) = host else { return <(Rect, Rect)>::default() };
+    // A blank row between the two when there is one to spare.
+    y += u16::from(y + HOST_H < area.bottom());
+    let window = Rect { y, height: HOST_H, width: area.width - BUTTON_W, ..area };
+    let button = Rect { x: window.right(), width: BUTTON_W, ..window };
+    let edit = match &app.dialog {
+        Some(Dialog::Input { purpose: InputPurpose::Host, text, .. }) if id == app.active => {
+            Some(text)
+        }
+        _ => None,
+    };
+    let border = if edit.is_some() { super::FOCUSED } else { Style::new() };
+    // Enter edits it in the pane that has the focus, so only there it is named after it.
+    let focused = id == app.active && app.focus == Focus::Panes;
+    let key = if focused { app.keymap.label(Action::Enter) } else { "" };
+    let title = tr!("window-host");
+    let inner = super::window(buf, window, Window::new().name(key, &title).border_style(border));
+    if edit.is_none() {
+        let room = usize::from(inner.width).saturating_sub(2);
+        let bold = Style::new().add_modifier(Modifier::BOLD);
+        buf.set_stringn(inner.x + 1, inner.y, ellipsize_middle(&shown(&host), room), room, bold);
+    }
+    let go = edit.is_some_and(|text| app.address_edited(&InputPurpose::Host, text));
+    draw_go(buf, button, go, border);
+    (window, button)
+}
+
+/// The button box beside an address: reload, or go there (`go`) once it is edited.
+fn draw_go(buf: &mut Buffer, area: Rect, go: bool, border: Style) {
+    let inner = super::window(buf, area, Window::new().border_style(border));
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    buf.set_stringn(inner.x + 1, inner.y, if go { GO } else { REFRESH }, 1, bold);
+}
+
 fn draw_list(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, offset: usize, cols: Columns) {
     let pane = &app.panes[id];
     let w = usize::from(area.width);
@@ -410,31 +473,10 @@ fn draw_list(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, offset: usize,
         return;
     }
     let dim = Style::new().add_modifier(Modifier::DIM);
-    match &pane.status {
-        PaneStatus::Error(msg) => {
-            let style = Style::new().fg(Color::Red);
-            for (i, line) in
-                wrap(&tr!("pane-error", error = shown(msg)), w.saturating_sub(2)).iter().enumerate()
-            {
-                if i >= usize::from(area.height) {
-                    break;
-                }
-                buf.set_stringn(
-                    area.x + 1,
-                    area.y + u16::try_from(i).unwrap_or(0),
-                    line,
-                    w - 1,
-                    style,
-                );
-            }
-            return;
-        }
-        PaneStatus::Loading if pane.view.is_empty() => {
-            let s = tr!("pane-loading", spinner = SPINNER[app.spinner % SPINNER.len()]);
-            buf.set_stringn(area.x + 1, area.y, s, w - 1, dim);
-            return;
-        }
-        _ => {}
+    if pane.status == PaneStatus::Loading && pane.view.is_empty() {
+        let s = tr!("pane-loading", spinner = SPINNER[app.spinner % SPINNER.len()]);
+        buf.set_stringn(area.x + 1, area.y, s, w - 1, dim);
+        return;
     }
 
     let Columns { name: name_w, size: show_size, time: show_time } = cols;

@@ -486,7 +486,7 @@ fn input(
             (tr!("rename-title"), tr!("rename-prompt", name = shown(&old.name)))
         }
         // Edited under the pane's address bar instead (`panes::draw_address_edit`).
-        InputPurpose::Goto { .. } => (String::new(), String::new()),
+        InputPurpose::Goto { .. } | InputPurpose::Host => (String::new(), String::new()),
         InputPurpose::Login(a) => (
             tr!("login-title"),
             tr!(

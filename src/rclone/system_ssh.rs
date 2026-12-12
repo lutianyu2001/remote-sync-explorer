@@ -435,6 +435,26 @@ impl SystemSsh {
         Ok(f(&route))
     }
 
+    /// Has the next use of `fs` decide anew how its server is reached, and whether it has
+    /// rsync: after the system ssh failed, the built-in one would stay in use otherwise. A
+    /// master connection is only checked at once. Never waits: a server being connected to
+    /// now is left to that.
+    pub fn reconsider(&self, fs: &str) {
+        if let Ok(mut rsync) = self.rsync.lock() {
+            rsync.clear();
+        }
+        let Some(colon) = remote_colon(fs) else { return };
+        let entry = self.routes.lock().ok().and_then(|r| r.get(&fs[..colon]).cloned());
+        if let Some(entry) = entry
+            && let Ok(mut route) = entry.try_lock()
+        {
+            match &mut *route {
+                Route::Ssh(login) => login.checked = None,
+                route => *route = Route::Undecided,
+            }
+        }
+    }
+
     /// How rsync reaches the server of `fs` (`box:`, `box:/srv`), whose path after the
     /// colon becomes [`RsyncRemote::root`]; `None` when rsync is not to be used: `fs` is
     /// not an sftp fs reached through the system ssh, or its server has no `rsync`, or
@@ -614,8 +634,11 @@ impl SystemSsh {
         let keys = pinned_keys::parse(params.get("host_keys").map_or("", String::as_str))?;
         let n = self.next_log.fetch_add(1, Ordering::SeqCst);
         let file = dir.join(format!("known-{}-{n}", std::process::id()));
-        let base = split_params(name).remove(0).0;
-        let persist_to = (!base.starts_with(':')).then_some(base);
+        let mut options = split_params(name);
+        let base = options.remove(0).0;
+        // Not the key of another host than the one rclone.conf has for the remote.
+        let elsewhere = options.iter().any(|(k, _)| k == "host" || k == "port");
+        let persist_to = (!base.starts_with(':') && !elsewhere).then_some(base);
         let pins = Pins::new(file.clone(), keys, on_first_use, persist_to)?;
         self.pin_files.lock().map_err(|_| "internal lock".to_owned())?.push(file);
         Ok(Some(pins))

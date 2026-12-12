@@ -313,3 +313,26 @@ fn settings_page_on_a_wide_screen() {
     h.press(KeyCode::Char('0'));
     assert_eq!(h.find("420  "), (x - 1, y));
 }
+
+/// The host of a server that cannot be reached, under the error, and while it is edited.
+#[test]
+fn a_server_not_reached_in_chinese() {
+    crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
+    let backend = crate::rclone::FakeBackend::new(|method, input| match method {
+        "operations/list" if input["fs"] == "/home/sky" => Ok(serde_json::json!({ "list": [] })),
+        "operations/list" => {
+            let why = "NewFs: couldn't connect SSH: dial tcp: lookup ws1: no such host";
+            Err(crate::rclone::RpcError::new(500, why))
+        }
+        "config/get" => Ok(serde_json::json!({"type": "sftp", "host": "ws1"})),
+        _ => Ok(serde_json::json!({})),
+    });
+    let (left, right) = (Location::new("/", "home/sky"), Location::new("ws1:", "/srv"));
+    let mut h = Harness::new(std::sync::Arc::new(backend), left, right);
+    h.wait_until(|a| a.panes[1].host().is_some());
+    h.press(KeyCode::Tab);
+    insta::assert_snapshot!("not_reached_in_chinese", h.render());
+    h.press(KeyCode::Enter);
+    h.type_text("0");
+    insta::assert_snapshot!("host_edited_in_chinese", h.render());
+}

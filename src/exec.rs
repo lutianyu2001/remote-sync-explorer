@@ -24,11 +24,13 @@ use crate::location::{Location, endpoint_key};
 use crate::rclone::api::{self, Stats};
 use crate::rclone::{Backend, RpcError};
 use crate::rsync::{self, Running};
+use crate::server::RemoteServer;
 
 enum BrowseReq {
     List { generation: u64, loc: Location },
     Probe { req: ReqId, loc: Location },
     Op { req: ReqId, op: BrowseOp },
+    Server { fs: String },
     Remotes,
     Obscure { req: ReqId, clear: String },
     Engine { a: Location, b: Location },
@@ -46,6 +48,7 @@ pub struct Exec {
     wanted: Arc<Mutex<[u64; 2]>>,
     handles: Vec<JoinHandle<()>>,
     events: Sender<Event>,
+    engines: Arc<Engines>,
 }
 
 impl Exec {
@@ -84,10 +87,12 @@ impl Exec {
                 browse_worker(&*backend, &engines, &rx, &events, &wanted);
             }));
         }
+        let job_engines = engines.clone();
         handles.push(thread::spawn(move || {
-            job_worker(&*backend, &engines, &jobs_rx, &events, poll);
+            job_worker(&*backend, &job_engines, &jobs_rx, &events, poll);
         }));
-        Self { browse: Some(browse_tx), jobs: Some(jobs_tx), wanted, handles, events: events_out }
+        let (browse, jobs, events) = (Some(browse_tx), Some(jobs_tx), events_out);
+        Self { browse, jobs, wanted, handles, events, engines }
     }
 
     /// Records which listing generations the panes still wait for; others are skipped.
@@ -107,6 +112,17 @@ impl Exec {
 
     pub fn op(&self, req: ReqId, op: BrowseOp) {
         self.send_browse(BrowseReq::Op { req, op });
+    }
+
+    /// Has the next call on `loc`, whose server could not be reached, find out anew how to
+    /// reach it ([`Engines::reconnect`]).
+    pub fn reconnect(&self, loc: &Location) {
+        self.engines.reconnect(loc);
+    }
+
+    /// Asks where the server of the remote `fs` is, answered by [`Event::Server`].
+    pub fn server(&self, fs: String) {
+        self.send_browse(BrowseReq::Server { fs });
     }
 
     pub fn remotes(&self) {
@@ -200,6 +216,10 @@ fn browse_worker(
                 Event::Probed { req, result: list_entries(backend, &loc) }
             }
             BrowseReq::Op { req, op } => Event::OpDone { req, result: run_op(backend, &op) },
+            BrowseReq::Server { fs } => {
+                let server = RemoteServer::find(backend, &fs);
+                Event::Server { fs, server }
+            }
             BrowseReq::Remotes => Event::Remotes(api::remotes(backend)),
             BrowseReq::Obscure { req, clear } => {
                 Event::Obscured { req, result: api::obscure(backend, &clear) }

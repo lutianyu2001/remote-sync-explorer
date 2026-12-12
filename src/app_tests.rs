@@ -3093,6 +3093,155 @@ fn the_hidden_cursor_waits_at_the_bottom_row_for_an_input_method() {
     assert!(at.y < 23, "{at:?}");
 }
 
+// ----- a server that cannot be reached -----------------------------------------------
+
+/// /home/sky on the left; `fs` on the right, none of whose servers answers but `up`'s, at
+/// `/srv`. `ws` is an sftp remote at `me@ws1`, `nas` an smb one.
+fn unreachable(fs: &str, up: &'static str) -> Harness {
+    let backend = FakeBackend::new(move |method, input| match method {
+        "operations/list" => match input["fs"].as_str().unwrap_or_default() {
+            "/home/sky" => Ok(json!({ "list": [] })),
+            fs if fs == format!("{up}/srv") => Ok(json!({ "list": [file("found", 1)] })),
+            fs if fs.starts_with(up) => Err(RpcError::new(404, "directory not found")),
+            _ => Err(RpcError::new(500, "dial tcp: lookup ws1: no such host")),
+        },
+        "config/get" => Ok(match input["name"].as_str() {
+            Some("ws") => json!({"type": "sftp", "host": "ws1", "user": "me"}),
+            Some("s3") => json!({"type": "s3"}),
+            _ => json!({}),
+        }),
+        "core/obscure" => Ok(json!({"obscured": "OB"})),
+        _ => Ok(json!({})),
+    });
+    let mut h = Harness::new(
+        Arc::new(backend),
+        home(),
+        Location::parse(fs, std::path::Path::new("/"), std::path::Path::new("/")).unwrap(),
+    );
+    h.wait_until(|a| matches!(a.panes[1].status, PaneStatus::Error(_)));
+    h.settle();
+    h.press(KeyCode::Tab);
+    h
+}
+
+fn edits_host(h: &Harness) -> Option<&str> {
+    match &h.app.dialog {
+        Some(Dialog::Input { purpose: InputPurpose::Host, text, .. }) => Some(text),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_host_of_a_server_not_reached_is_changed_under_the_error() {
+    let mut h = unreachable("ws:/srv", "ws,host=ws2:");
+    assert!(h.screen.contains("lookup ws1"), "{}", h.screen);
+    assert!(h.screen.contains("[Enter] Host") && h.screen.contains("│ me@ws1 "), "{}", h.screen);
+    // Not typed into until asked for: the keys stay the pane's.
+    assert!(h.app.dialog.is_none());
+    h.press(KeyCode::Enter);
+    assert_eq!(edits_host(&h), Some("me@ws1"));
+    assert!(h.draw_and_park().0, "the text cursor is shown");
+    h.press(KeyCode::Backspace);
+    h.type_text("2");
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[1].loc, Location::new("ws,host=ws2:", "/srv"));
+    assert_eq!(names(&h, 1), ["..", "found"]);
+    assert!(h.app.dialog.is_none() && !h.screen.contains("Host"), "{}", h.screen);
+}
+
+#[test]
+fn a_server_by_address_changes_its_host_with_the_mouse() {
+    let mut h = unreachable("me@ws1:/srv", ":sftp,host=ws2,user=me:");
+    let (x, y) = h.find("│ me@ws1 ");
+    h.click(x + 3, y);
+    assert_eq!(edits_host(&h), Some("me@ws1"));
+    // What is no host is said, and stays to be corrected.
+    h.type_text("/x");
+    h.press(KeyCode::Enter);
+    assert!(h.screen.contains("only a host goes here"), "{}", h.screen);
+    assert_eq!(edits_host(&h), Some("me@ws1/x"));
+    h.press_mod(KeyCode::Char('u'), KeyModifiers::CONTROL);
+    h.type_text("me@ws2");
+    let button = h.app.hitmap.panes[1].host_button;
+    assert_eq!(h.symbol(button.x + 2, button.y + 1), ">");
+    h.click(button.x + 2, button.y + 1);
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[1].loc.to_string(), "sftp://me@ws2/srv");
+}
+
+#[test]
+fn an_unchanged_host_is_tried_again_and_a_click_elsewhere_cancels() {
+    let mut h = unreachable("ws:/srv", "ws,host=ws2:");
+    let listed = |h: &Harness| h.calls("operations/list").len();
+    let before = listed(&h);
+    h.press(KeyCode::Enter);
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| matches!(a.panes[1].status, PaneStatus::Error(_)));
+    assert_eq!((listed(&h), h.app.panes[1].loc.fs.as_str()), (before + 1, "ws:"));
+    let button = h.app.hitmap.panes[1].host_button;
+    assert_eq!(h.symbol(button.x + 2, button.y + 1), "↻");
+    h.click(button.x + 2, button.y + 1);
+    h.wait_until(|a| matches!(a.panes[1].status, PaneStatus::Error(_)));
+    assert_eq!(listed(&h), before + 2);
+    h.press(KeyCode::Enter);
+    assert!(edits_host(&h).is_some());
+    let list = h.app.hitmap.panes[0].list;
+    h.click(list.x + 1, list.y + 3);
+    assert!(h.app.dialog.is_none());
+}
+
+/// A directory that is not there, or not to be read, says nothing against the host, and a
+/// remote without one has none to change.
+#[test]
+fn only_a_server_not_reached_shows_its_host() {
+    for (fs, up) in [("ws:/gone", "ws:"), ("s3:bucket", "none:")] {
+        let mut h = unreachable(fs, up);
+        assert!(!h.screen.contains("Host"), "{fs}: {}", h.screen);
+        h.press(KeyCode::Enter);
+        assert!(h.app.dialog.is_none(), "{fs}");
+    }
+    let about = |m: &str| is_about_directory(&RpcError::new(500, m));
+    assert!(about("error in ListJSON: permission denied") && about("is a file not a directory"));
+    assert!(!about("me@box: Permission denied (publickey,password)."));
+    assert!(!about("NewFs: couldn't connect SSH: ssh: handshake failed"));
+}
+
+/// The engine found while the server could not be reached is forgotten once it is tried
+/// again, and asked for anew.
+#[test]
+fn trying_again_chooses_the_engine_anew() {
+    let mut h = unreachable("ws:/srv", "ws,host=ws2:");
+    let ws = pair("/".to_owned(), "ws:".to_owned());
+    h.wait_until(|a| a.pane_engine().is_some());
+    h.app.engines.insert(ws.clone(), Engine::Sftp);
+    h.app.handle(
+        Event::Key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL)),
+        Instant::now(),
+    );
+    assert_eq!(h.app.engines.get(&ws), None);
+    h.wait_until(|a| a.pane_engine() == Some(Engine::Rclone));
+}
+
+/// The error gives way to the host in a low pane, and the host to the error in one too low
+/// for both.
+#[test]
+fn the_host_fits_into_what_the_pane_has() {
+    let h = unreachable("ws:/srv", "ws,host=ws2:");
+    let mut app = h.app;
+    for height in 5..24 {
+        let area = ratatui::layout::Rect::new(0, 0, 80, height);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        let (map, _) = crate::ui::draw_buffer(&mut buf, area, &app);
+        let p = map.panes[1].clone();
+        assert!(p.host.is_empty() || p.host.y > p.list.y, "{height}: an error line is left");
+        assert!(p.host.is_empty() || p.host.union(p.list) == p.list, "{height}: inside the rows");
+        app.set_hitmap(map);
+    }
+    assert!(!app.hitmap.panes[1].host.is_empty());
+    app.into_exec().shutdown();
+}
+
 // ----- the message line and refreshes -----------------------------------------------
 
 #[test]

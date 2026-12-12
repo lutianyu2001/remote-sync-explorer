@@ -169,6 +169,17 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
                 ..p.bar
             });
             map.buttons = Some(p.button).filter(|b| !b.is_empty()).into_iter().collect();
+        } else if let Dialog::Input { purpose: purpose @ InputPurpose::Host, text, cursor: at } =
+            dialog
+        {
+            // The host of the active pane's server, edited where the pane shows it.
+            let p = &map.panes[app.active];
+            map.dialog = Some(p.host.union(p.host_button));
+            if !p.host.is_empty() {
+                let field = Window::new().inner(p.host);
+                cursor = Some(panes::draw_address_edit(buf, field, purpose, text, *at));
+                map.buttons = vec![p.host_button];
+            }
         } else {
             // Above the key hints and the message line, which stay readable.
             let above = Rect { height: area.height - 2, ..area };

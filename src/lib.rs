@@ -21,6 +21,7 @@ pub mod librse;
 pub mod location;
 pub mod rclone;
 pub mod rsync;
+pub mod server;
 pub mod settings;
 #[cfg(all(unix, feature = "embedded"))]
 pub mod signals;

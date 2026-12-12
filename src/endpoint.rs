@@ -178,15 +178,7 @@ impl Endpoint {
 
     /// `me@box:2222`, without the password.
     pub fn authority(&self) -> String {
-        let mut s = String::new();
-        if let Some(u) = &self.user {
-            let _ = write!(s, "{}@", percent_encode_user(u));
-        }
-        s.push_str(&self.bracketed_host());
-        if let Some(p) = self.port {
-            let _ = write!(s, ":{p}");
-        }
-        s
+        authority(self.user.as_deref(), &self.host, self.port)
     }
 
     /// The start of the address text for `path` up to the first path name:
@@ -211,8 +203,19 @@ impl Endpoint {
     }
 
     fn bracketed_host(&self) -> String {
-        if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() }
+        bracketed(&self.host)
     }
+}
+
+/// `me@box:2222`, as [`Address::parse`] reads it.
+pub(crate) fn authority(user: Option<&str>, host: &str, port: Option<u16>) -> String {
+    let user = user.map(|u| format!("{}@", percent_encode_user(u))).unwrap_or_default();
+    let port = port.map(|p| format!(":{p}")).unwrap_or_default();
+    format!("{user}{}{port}", bracketed(host))
+}
+
+fn bracketed(host: &str) -> String {
+    if host.contains(':') { format!("[{host}]") } else { host.to_owned() }
 }
 
 /// `host`, `host:21` or `[::1]:21`.

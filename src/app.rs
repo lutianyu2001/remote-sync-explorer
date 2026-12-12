@@ -17,6 +17,7 @@ use crate::keymap::{Action, KeyMode, Keymap};
 use crate::location::{Destination, Location, endpoint_key, safe_name};
 use crate::rclone::RpcError;
 use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
+use crate::server::{self, RemoteServer};
 use crate::ui::text::shown;
 
 mod bookmarks;
@@ -148,6 +149,11 @@ pub struct Pane {
     /// occupies one browse worker, not all of them.
     in_flight: Option<u64>,
     pub refresh: Option<Refresh>,
+    /// The last listing failed over more than the directory: its server was not reached,
+    /// or let nobody in.
+    unreachable: bool,
+    /// Where the remote's server is by rclone.conf, asked once it is not reached.
+    server: Option<RemoteServer>,
 }
 
 impl Pane {
@@ -168,7 +174,16 @@ impl Pane {
             select: None,
             in_flight: None,
             refresh: None,
+            unreachable: false,
+            server: None,
         }
+    }
+
+    /// The server as the user may change it under the error, `me@box:2222`: while it
+    /// cannot be reached, and when there is a host to change.
+    pub fn host(&self) -> Option<String> {
+        let failed = self.unreachable && matches!(self.status, PaneStatus::Error(_));
+        if failed { server::text(&self.loc, self.server.as_ref()) } else { None }
     }
 
     pub fn entry(&self, row: usize) -> Option<&Entry> {
@@ -359,6 +374,9 @@ pub enum InputPurpose {
         scheme: Option<Scheme>,
         within: Option<Box<Location>>,
     },
+    /// Another host for the active pane's server, which cannot be reached
+    /// ([`Pane::host`]), typed in the pane under the error.
+    Host,
     /// The password for a server opened by address.
     Login(Box<Address>),
     /// A question from ssh while logging in, such as `me@box's password:`. `remember`:
@@ -766,6 +784,8 @@ pub struct App {
     /// The engine of copies between two endpoints, by [`pair`].
     engines: HashMap<(String, String), Engine>,
     engines_asked: HashSet<(String, String)>,
+    /// The endpoints that could not be reached when last tried, by `endpoint_key`.
+    lost: HashSet<String>,
     /// Each pane's terminal, under it, while open; by pane, so a swap takes them along.
     pub terminals: [Option<Terminal>; 2],
     /// Whether each pane and its terminal keep to one directory (off until asked for).
@@ -828,6 +848,7 @@ impl App {
             leave_pending: None,
             engines: HashMap::new(),
             engines_asked: HashSet::new(),
+            lost: HashSet::new(),
             terminals: [None, None],
             term_sync: [false; 2],
             terminal_allowed: init.terminal,
@@ -873,6 +894,12 @@ impl App {
         let before = dialog_identity(self.dialog.as_ref());
         self.dispatch(event, now);
         self.save_queue(Some(now));
+        // The pane lists its server again, or has: there is no host to change.
+        if matches!(self.dialog, Some(Dialog::Input { purpose: InputPurpose::Host, .. }))
+            && self.panes[self.active].host().is_none()
+        {
+            self.dialog = None;
+        }
         if self.dialog.is_none() {
             self.dialog = self.leave_pending.take();
         }
@@ -896,6 +923,11 @@ impl App {
             Event::ListSkipped { generation } => self.on_listed(generation, None),
             Event::OpDone { req, result } => self.on_op_done(req, result),
             Event::Probed { req, result } => self.on_probed(req, result),
+            Event::Server { fs, server } => {
+                for p in self.panes.iter_mut().filter(|p| p.loc.fs == fs) {
+                    p.server.clone_from(&server);
+                }
+            }
             Event::Remotes(result) => match result {
                 Ok(r) => {
                     self.remotes = r.iter().map(|(name, _)| name.clone()).collect();
@@ -988,6 +1020,7 @@ impl App {
         p.offset = 0;
         p.detached = false;
         p.refresh = None;
+        p.server = None;
         let loc = p.loc.clone();
         self.terminal_follow(pane, &loc, Instant::now());
         self.request_listing(pane);
@@ -1011,7 +1044,21 @@ impl App {
         self.request_listing(pane);
     }
 
+    /// Before an endpoint that could not be reached is tried again: how it is reached, and
+    /// with it the engine of copies from and to it, is found out anew.
+    fn reconnect(&mut self, pane: PaneId) {
+        let key = endpoint_key(&self.panes[pane].loc);
+        if !self.lost.remove(&key) {
+            return;
+        }
+        self.exec.reconnect(&self.panes[pane].loc);
+        self.engines.retain(|(a, b), _| *a != key && *b != key);
+        self.engines_asked.retain(|(a, b)| *a != key && *b != key);
+        self.ask_engine();
+    }
+
     fn request_listing(&mut self, pane: PaneId) {
+        self.reconnect(pane);
         let generation = self.next_gen;
         self.next_gen += 1;
         let p = &mut self.panes[pane];
@@ -1063,6 +1110,7 @@ impl App {
                     .then(|| changes(&p.entries, &entries, show_hidden));
                 p.entries = entries;
                 p.status = PaneStatus::Ready;
+                p.unreachable = false;
                 p.rebuild(show_hidden);
                 p.refresh = changes.map(|(added, removed, changed)| Refresh::Done {
                     time: jiff::ZonedDateTime::now().strftime("%H:%M:%S").to_string(),
@@ -1085,6 +1133,13 @@ impl App {
                 let msg = with_hint(&e.message);
                 p.status = PaneStatus::Error(msg.clone());
                 let loc = p.loc.clone();
+                p.unreachable = !loc.is_local() && !is_about_directory(&e);
+                if p.unreachable {
+                    self.lost.insert(endpoint_key(&loc));
+                    if loc.endpoint.is_none() {
+                        self.exec.server(loc.fs.clone());
+                    }
+                }
                 // Possibly a wrong password: ask again next time instead of reusing it.
                 if let Some(ep) = &loc.endpoint {
                     self.passwords.remove(&ep.login());
@@ -1289,6 +1344,8 @@ impl App {
             }
             Action::Home => self.panes[pane].set_cursor(0),
             Action::End => self.panes[pane].set_cursor(usize::MAX),
+            // The error covers the entries: Enter is for the host under it.
+            Action::Enter if !self.hitmap.panes[pane].host.is_empty() => self.edit_host(pane),
             Action::Enter => self.enter(pane, self.panes[pane].cursor),
             Action::Parent => self.go_parent(pane),
             Action::Mark => {
@@ -1563,7 +1620,33 @@ impl App {
         }
     }
 
-    /// Whether the Go to text differs from the active pane's address.
+    /// Edits the host of `pane`'s server, under the error that it cannot be reached.
+    fn edit_host(&mut self, pane: PaneId) {
+        if let Some(host) = self.panes[pane].host() {
+            self.active = pane;
+            self.focus = Focus::Panes;
+            self.dialog = Some(input(InputPurpose::Host, host));
+        }
+    }
+
+    /// Opens `pane`'s path on the server `text` names; on the same one, tries again.
+    fn change_host(&mut self, pane: PaneId, text: String) {
+        let p = &self.panes[pane];
+        if p.host().as_deref() == Some(text.trim()) {
+            self.refresh(pane);
+            return;
+        }
+        match server::changed(&p.loc, p.server.as_ref(), &text) {
+            Ok(Destination::Ready(loc)) => self.navigate(pane, loc),
+            Ok(Destination::Login(address)) => self.log_in(pane, address),
+            Err(e) => {
+                self.say(e);
+                self.dialog = Some(input(InputPurpose::Host, text));
+            }
+        }
+    }
+
+    /// Whether the text being edited differs from the active pane's address, or its host.
     pub fn address_edited(&self, purpose: &InputPurpose, text: &str) -> bool {
         let loc = &self.panes[self.active].loc;
         match purpose {
@@ -1571,6 +1654,7 @@ impl App {
             InputPurpose::Goto { scheme, within: None } => {
                 loc.address() != (*scheme, text.trim().to_owned())
             }
+            InputPurpose::Host => self.panes[self.active].host().as_deref() != Some(text.trim()),
             _ => false,
         }
     }
@@ -1602,6 +1686,7 @@ impl App {
                 }
             }
             InputPurpose::Login(_)
+            | InputPurpose::Host
             | InputPurpose::SshPrompt { .. }
             | InputPurpose::Mkdir
             | InputPurpose::Rename(_) => None,
@@ -1640,6 +1725,7 @@ impl App {
                     Err(e) => self.say(e),
                 }
             }
+            InputPurpose::Host => self.change_host(pane, text),
             InputPurpose::Login(mut address) => {
                 address.password = Some(text);
                 self.log_in(pane, *address);
@@ -2565,17 +2651,7 @@ impl App {
                 _ if matches!(&dialog, Dialog::Settings(page) if page.menu.is_some()) => {
                     self.close_settings_menu(dialog);
                 }
-                // Clicking outside a drop menu or the address being edited dismisses it;
-                // other dialogs stay.
-                Target::Nothing
-                    if matches!(
-                        dialog,
-                        Dialog::Drop { .. }
-                            | Dialog::Help { .. }
-                            | Dialog::Errors { .. }
-                            | Dialog::Settings(_)
-                            | Dialog::Input { purpose: InputPurpose::Goto { .. }, .. }
-                    ) => {}
+                Target::Nothing if goes_with_a_click_outside(&dialog) => {}
                 _ => self.dialog = Some(dialog),
             }
             return;
@@ -2611,6 +2687,7 @@ impl App {
                 self.focus = Focus::Address;
                 self.action(Action::Goto, now);
             }
+            Target::Host { pane } => self.edit_host(pane),
             Target::Sort { pane, key } => {
                 self.active = pane;
                 self.focus = Focus::Panes;
@@ -2784,6 +2861,7 @@ impl App {
             }
             Target::Blank { pane }
             | Target::Title { pane }
+            | Target::Host { pane }
             | Target::Scrollbar { pane }
             | Target::Sort { pane, .. }
             | Target::PaneButton { pane, .. } => Some((pane, None, self.panes[pane].loc.clone())),
@@ -2940,6 +3018,19 @@ fn dialog_identity(d: Option<&Dialog>) -> Option<(std::mem::Discriminant<Dialog>
     })
 }
 
+/// Clicking outside a drop menu, or the address or host being edited, dismisses it; other
+/// dialogs stay.
+fn goes_with_a_click_outside(dialog: &Dialog) -> bool {
+    matches!(
+        dialog,
+        Dialog::Drop { .. }
+            | Dialog::Help { .. }
+            | Dialog::Errors { .. }
+            | Dialog::Settings(_)
+            | Dialog::Input { purpose: InputPurpose::Goto { .. } | InputPurpose::Host, .. }
+    )
+}
+
 fn toggle(set: &mut BTreeSet<Mark>, mark: Mark) {
     if !set.remove(&mark) {
         set.insert(mark);
@@ -3026,6 +3117,17 @@ fn valid_name(name: &str) -> Result<(), String> {
 
 fn is_not_found(e: &RpcError) -> bool {
     e.status == 404 || e.message.contains("not found") || e.message.contains("no such file")
+}
+
+/// Whether a listing failed over the directory alone, its server reached: it is not there,
+/// is a file, or may not be read. ssh words a refused login `Permission denied (publickey)`.
+fn is_about_directory(e: &RpcError) -> bool {
+    let m = e.message.to_lowercase();
+    is_not_found(e)
+        || m.contains("not a directory")
+        || (m.contains("permission denied")
+            && !m.contains("permission denied (")
+            && !m.contains("ssh"))
 }
 
 /// Adds a hint to errors from remotes that run the system ssh: the terminal belongs to

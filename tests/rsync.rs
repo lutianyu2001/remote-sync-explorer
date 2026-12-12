@@ -65,6 +65,26 @@ fn start_sshd(dir: &Path, client_key: &Path) -> Option<(Sshd, u16)> {
     start_sshd_with(dir, client_key, "")
 }
 
+/// Starts the server `start_sshd` set up in `dir`, on its port, once it was ended.
+fn restart_sshd(dir: &Path, port: u16) -> Sshd {
+    let child = Command::new("/usr/sbin/sshd")
+        .args(["-D", "-f"])
+        .arg(dir.join("sshd_config"))
+        .arg("-E")
+        .arg(dir.join("sshd.log"))
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let guard = Sshd(child);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(Instant::now() < deadline, "sshd did not start");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    guard
+}
+
 /// A private sshd with `more` lines in its configuration.
 fn start_sshd_with(dir: &Path, client_key: &Path, more: &str) -> Option<(Sshd, u16)> {
     let sshd = Path::new("/usr/sbin/sshd");
@@ -278,6 +298,47 @@ fn rsync_through_the_master_connection() {
 }
 
 /// `len` bytes that do not repeat, so that rsync finds no part of a file in another.
+/// A server that was down when first asked for is left to rclone's built-in ssh, until it
+/// is tried again: then it is used through the system ssh, and with rsync.
+#[test]
+fn a_server_that_comes_up_is_used_with_rsync_once_tried_again() {
+    if !have("ssh") || !have("ssh-keygen") || !rse::rsync::usable() {
+        eprintln!("skipped: ssh, ssh-keygen or rsync 3.1 or newer not installed");
+        return;
+    }
+    let work = socket_work_dir();
+    let key = keygen(work.path());
+    let Some((sshd, port)) = start_sshd(work.path(), &key) else {
+        eprintln!("skipped: no sshd");
+        return;
+    };
+    drop(sshd);
+    let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
+    let askpass = PathBuf::from(env!("CARGO_BIN_EXE_rse"));
+    let sockets = work.path().join("sockets");
+    let ssh = Arc::new(SystemSsh::new(Arc::new(Embedded::new()), &sockets, Some(askpass)));
+    let _close = CloseMasters(ssh.clone());
+    ssh.set_prompter(Box::new(|_| Some(SshAnswer { text: "yes".to_owned(), remember: false })));
+    let fs_name = format!(
+        ":sftp,host=127.0.0.1,port={port},user={user},key_file='{}',known_hosts_file='{}':",
+        key.display(),
+        work.path().join("known_hosts").display()
+    );
+    let engines = Engines::new(Some(ssh.clone()), EngineChoice::Auto, false);
+    let (here, there) = (Location::local(work.path()), Location::new(&*fs_name, "/"));
+    assert!(api::list(&*ssh, &there.fs_string(), "").is_err());
+    assert_eq!(engines.between(&here, &there), Engine::Rclone);
+
+    let _sshd = restart_sshd(work.path(), port);
+    assert_eq!(engines.between(&here, &there), Engine::Rclone, "not asked again by itself");
+    engines.reconnect(&there);
+    assert_eq!(engines.between(&here, &there), Engine::Rsync);
+    // A connection in use stays.
+    engines.reconnect(&there);
+    assert_eq!(engines.between(&here, &there), Engine::Rsync);
+    assert_eq!(logins(work.path()), 1);
+}
+
 fn noise(len: usize) -> Vec<u8> {
     let mut x = 0x9e37_79b9_7f4a_7c15_u64;
     (0..len)

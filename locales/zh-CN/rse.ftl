@@ -11,6 +11,7 @@ too-small = 终端太小
 ## 窗格
 
 window-address = 地址
+window-host = 主机
 window-local = 本地
 window-remote = 远程
 window-transfers = 传输
@@ -48,6 +49,7 @@ unknown-protocol = 未知协议 { $name }://（支持：sftp、ftp、ftps、smb�
 needs-host = { $scheme }:// 需要主机名，例如 { $scheme }://me@box
 ipv6-bracket = IPv6 地址缺少 ]
 bad-port = 端口无效：{ $port }
+host-only = 这里只填主机，例如 me@box:2222
 
 ## 文件窗格
 

@@ -499,6 +499,17 @@ and the protocol. On a remote or a server the field holds only the path (`backup
 so editing it never leaves that server; F9 or `g` chooses another remote or the local
 disk.
 
+When a server cannot be reached or refuses the login, its pane shows the error and, under
+it, the server's host, as `me@box:2222` (the account and the port only where they are
+set). Enter or a click on it edits it, and Enter again, or the `>` button, opens the same
+path on the new host; unchanged, Enter or the `↻` button tries the same one again. Either
+way rse finds out anew whether the system ssh reaches the server and whether rsync can
+[carry out the jobs](#which-program-does-what). The host can be changed for a server
+opened by address and for `sftp`, `ftp` and `smb` remotes. A remote's new host is not
+written to `rclone.conf`: the pane shows the remote with it (`nas,host=box:`), and the
+remote's other settings still apply, its password or key included. A remote that sets its
+own `ssh` command names the host there, so it has none to change here.
+
 Marked entries are counted in the pane's bottom right corner (`[2 marked]`). Esc, or a
 click on blank space in the pane, clears the marks.
 
@@ -666,6 +677,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click the address bar | Edit the address |
 | Click the ☆ / ★ left of the address | Bookmark the address / take the bookmark away |
 | Click the ↻ / > button right of the address | Reload that pane / go to the edited address |
+| Click the host under the error of a server that cannot be reached / the ↻ / > button beside it | Edit the host / try again, or go to the edited host |
 | Click the ⇅ button left of it (there while the pane has a terminal) | Keep the pane and its terminal in the same directory, or stop; the keys stay where they are |
 | Drag | Copy or move (see below) |
 | Click a queue row / its ✕ | Select the job / cancel it |
@@ -1077,6 +1089,10 @@ settings) when:
   ssh knows it by, must show the key listed there. A changed key is refused, where
   OpenSSH with `no` would go on with password logins turned off. When rse cannot tell
   (a `%` token in the file's path, a `KnownHostsCommand`), it checks.
+
+A server on the built-in ssh stays on it until rse is quit, except one that could not be
+reached that way either: trying it again (Ctrl+R, `↻`, or opening it again) tries the
+system ssh first.
 
 The reason is written to the rclone log. Two failures are errors instead of reasons to
 fall back: a host key that differs from the known one (the built-in ssh does not check

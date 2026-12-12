@@ -90,6 +90,11 @@ pub enum Event {
         req: ReqId,
         result: Result<Vec<Entry>, RpcError>,
     },
+    /// Where the server of the remote `fs` is by rclone.conf; `None` when it has no host.
+    Server {
+        fs: String,
+        server: Option<crate::server::RemoteServer>,
+    },
     /// The configured remotes with their backend types.
     Remotes(Result<Vec<(String, String)>, RpcError>),
     /// ssh asks something to log in (a password, a one-time code); the answer, or `None`

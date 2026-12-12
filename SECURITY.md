@@ -191,7 +191,11 @@ names.
   only to ssh's own question for the server's account (`me@box's password:` or
   `(me@box) …`, `me@box` as `ssh -G` resolves it) or for the remote's `key_file`. A
   question for a jump host, or a server asking for a passphrase, is put to the user, and
-  what they type is not remembered for the server.
+  what they type is not remembered for the server. When the user changes the host of a
+  remote that cannot be reached, its password or key from rclone.conf goes to the host
+  they typed, as with `host=` in a connection string; the password of a server opened by
+  address does not, and is asked for. rse adds no host key accepted for that host to the
+  remote's `host_keys`.
 - **Falling back to rclone's built-in ssh** after the system ssh fails, or for a remote
   with options only the built-in ssh honours, keeps checking the host key against ssh's
   `known_hosts` file. The built-in ssh checks none by itself, so otherwise blocking ssh
