@@ -227,13 +227,16 @@ impl App {
         if config.ui.language != self.ui.language {
             crate::i18n::set(config.ui.language);
         }
-        // Only when the setting changed: the key that shows hidden files for now stays
+        // Only when one of the two changed: the key that shows hidden files for now stays
         // in charge otherwise.
-        if config.ui.show_hidden != self.ui.show_hidden {
-            self.show_hidden = config.ui.show_hidden;
+        let hidden = |ui: &crate::config::UiConfig| (ui.show_hidden, ui.hidden_scope);
+        let hidden_changed = hidden(&config.ui) != hidden(&self.ui);
+        self.ui = config.ui;
+        if hidden_changed {
+            self.show_hidden = self.ui.show_hidden;
+            self.hidden_on.clear();
             self.rebuild_all();
         }
-        self.ui = config.ui;
         self.keymap = keymap;
         self.vi = super::ViState::default();
         self.queue.set_retry(config.jobs.retry_policy());

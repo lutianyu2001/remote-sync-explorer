@@ -263,6 +263,73 @@ fn sort_filter_and_hidden_files() {
     assert_eq!(names(&h, 0).len(), 5);
 }
 
+/// Panes on the home directory and a server, both with a dot file in each directory.
+fn dot_files() -> Harness {
+    let list = || vec![file(".dot", 1), file("a", 1), dir("sub")];
+    let (backend, _) = fake_fs(
+        &[
+            ("/home/sky", list()),
+            ("/home/sky/sub", list()),
+            ("nas:backup", list()),
+            ("nas:backup/sub", list()),
+        ],
+        &[],
+    );
+    Harness::new(backend, home(), nas())
+}
+
+fn dots_shown(h: &Harness) -> [bool; 2] {
+    [0, 1].map(|pane| names(h, pane).contains(&".dot".to_owned()))
+}
+
+/// The key shows the dot files of the server the active pane is on: the other server's stay
+/// hidden, the state goes with the server from directory to directory and from pane to
+/// pane, and two panes on one server show the same.
+#[test]
+fn dot_files_are_shown_on_the_server_of_the_active_pane() {
+    let mut h = dot_files();
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [true, false]);
+    h.app.navigate(0, home().join("sub"));
+    h.settle();
+    assert_eq!(dots_shown(&h), [true, false]);
+    // The other pane's server has a state of its own.
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [true, true]);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [true, false]);
+    // Both panes on one server.
+    h.app.navigate(1, home());
+    h.settle();
+    assert_eq!(dots_shown(&h), [true, true]);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [false, false]);
+}
+
+/// `hidden_scope = "both"` has the key act on both panes; a change of the setting holds at
+/// once, from what `show_hidden` says.
+#[test]
+fn dot_files_can_be_shown_in_both_panes_at_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("config.toml");
+    let mut h = dot_files();
+    with_settings(&mut h, &path, &[]);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [true, false]);
+    h.press(KeyCode::F(4));
+    to_setting(&mut h, "ui.hidden_scope");
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Esc);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[ui]\nhidden_scope = \"both\"\n");
+    assert_eq!(dots_shown(&h), [false, false]);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [true, true]);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Char('.'));
+    assert_eq!(dots_shown(&h), [false, false]);
+}
+
 #[test]
 fn size_sort_puts_largest_files_first() {
     let mut h = standard();
@@ -3596,7 +3663,7 @@ fn the_settings_page_shows_what_the_environment_sets_and_takes_clicks() {
     assert_eq!(settings_page(&h).rows[settings_page(&h).cursor].key, "ui.show_hidden");
     // The wheel moves the cursor with the content; a click outside closes the page.
     h.mouse_at(MouseEventKind::ScrollUp, x, y, KeyModifiers::NONE, Instant::now());
-    assert_eq!(settings_page(&h).rows[settings_page(&h).cursor].key, "ui.mouse");
+    assert_eq!(settings_page(&h).rows[settings_page(&h).cursor].key, "ui.hidden_scope");
     h.mouse_at(MouseEventKind::ScrollDown, x, y, KeyModifiers::NONE, Instant::now());
     assert_eq!(settings_page(&h).rows[settings_page(&h).cursor].key, "ui.show_hidden");
     h.click(0, 0);

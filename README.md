@@ -569,7 +569,7 @@ action, for those who know it; a key the two share spans both columns.
 <tr><td>Filter by name, on the pane's last row (Enter keeps it, Esc clears it; the entries still scroll meanwhile)</td><td>/</td><td>—</td></tr>
 <tr><td>Sort by name, size, time</td><td>s</td><td>—</td></tr>
 <tr><td>Reverse the sort order</td><td>S</td><td>—</td></tr>
-<tr><td>Show or hide dot files</td><td>.</td><td>Alt+.</td></tr>
+<tr><td>Show or hide dot files on this server (<code>hidden_scope</code>: or in both panes)</td><td>.</td><td>Alt+.</td></tr>
 <tr><td>Go to a path, remote or address, e.g. <code>nas:backup</code>, <code>ftp://me@box/pub</code></td><td>:</td><td>Alt+C</td></tr>
 <tr><td>Choose what the pane shows from a list of the local disk and the remotes in <code>rclone.conf</code> (type to narrow it; with no remotes, it says how to add one)</td><td>F9 / g</td><td>—</td></tr>
 <tr><td><a href="#bookmarks">Bookmarks</a> of the server each pane is on</td><td>b</td><td>Ctrl+\</td></tr>
@@ -914,12 +914,12 @@ its values to choose from. Enter or a click edits the other settings, keys as th
 names with spaces between them (`F5 c`). Del takes a setting
 out of the file, which leaves its default. A change is written to your file at once, and
 the rest of the file, comments included, stays as you wrote it; a value that does not fit
-its setting is not written. `ui.show_hidden`, `ui.mouse`, `ui.multi_select_modifier`,
-`ui.drop_action`, `ui.language`, `ui.key_mode`, `jobs.max_concurrent`, the retry settings
-(`jobs.retries`, `jobs.retry_delay`, `jobs.retry_backoff`, `jobs.chunked_retry`,
-`jobs.chunk_size`) and the keys hold at once, the
-other settings from the next start. Where the environment or `--set` sets a setting for
-this run, the page shows that value beside the file's.
+its setting is not written. `ui.show_hidden`, `ui.hidden_scope`, `ui.mouse`,
+`ui.multi_select_modifier`, `ui.drop_action`, `ui.language`, `ui.key_mode`,
+`jobs.max_concurrent`, the retry settings (`jobs.retries`, `jobs.retry_delay`,
+`jobs.retry_backoff`, `jobs.chunked_retry`, `jobs.chunk_size`) and the keys hold at
+once, the other settings from the next start. Where the environment or `--set` sets a
+setting for this run, the page shows that value beside the file's.
 
 The settings and their defaults, as [`src/defaults.toml`](src/defaults.toml) has them,
 with `[keys]` (every action's defaults are on the help screen, `?`):
@@ -936,6 +936,7 @@ system_ssh = true               # sftp through the system ssh, one login per ser
 left = "~"                      # left pane at start
 right = ""                      # right pane at start; empty = first remote's root
 show_hidden = false
+hidden_scope = "server"         # what the key for dot files acts on; or "both" panes
 mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu

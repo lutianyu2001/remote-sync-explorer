@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
-use crate::config::{DropAction, MultiSelectModifier, UiConfig};
+use crate::config::{DropAction, HiddenScope, MultiSelectModifier, UiConfig};
 use crate::endpoint::{Address, Endpoint, Scheme};
 use crate::event::{BrowseOp, Entry, Event, JobId, JobSnapshot, Mark, PaneId, ReqId};
 use crate::exec::Exec;
@@ -742,7 +742,10 @@ pub struct App {
     pub remotes: Vec<String>,
     /// Backend type of each remote, for the protocol tag.
     pub remote_types: HashMap<String, String>,
+    /// Whether dot files are shown, but on the servers of `hidden_on`.
     pub show_hidden: bool,
+    /// The servers the key changed it on, by `endpoint_key` (`HiddenScope::Server`).
+    hidden_on: HashMap<String, bool>,
     pub ui: UiConfig,
     pub keymap: Keymap,
     pub spinner: usize,
@@ -827,6 +830,7 @@ impl App {
             remotes: init.remotes.iter().map(|(name, _)| name.clone()).collect(),
             remote_types: init.remotes.into_iter().collect(),
             show_hidden: init.ui.show_hidden,
+            hidden_on: HashMap::new(),
             ui: init.ui,
             keymap: init.keymap,
             spinner: 0,
@@ -1122,7 +1126,7 @@ impl App {
             self.send_listing(pane);
             return;
         };
-        let show_hidden = self.show_hidden;
+        let show_hidden = self.shows_hidden(pane);
         let p = &mut self.panes[pane];
         match result {
             Ok(mut entries) => {
@@ -1194,10 +1198,31 @@ impl App {
     }
 
     fn rebuild_all(&mut self) {
-        let show_hidden = self.show_hidden;
-        for p in &mut self.panes {
-            p.rebuild(show_hidden);
+        for pane in 0..self.panes.len() {
+            let show_hidden = self.shows_hidden(pane);
+            self.panes[pane].rebuild(show_hidden);
         }
+    }
+
+    /// Whether `pane` shows dot files.
+    fn shows_hidden(&self, pane: PaneId) -> bool {
+        let here = self.hidden_on.get(&endpoint_key(&self.panes[pane].loc));
+        here.copied().unwrap_or(self.show_hidden)
+    }
+
+    /// Shows or hides the dot files where the key does: on the server `pane` shows, or in
+    /// both panes.
+    fn set_hidden(&mut self, pane: PaneId, on: bool) {
+        if self.shows_hidden(pane) == on {
+            return;
+        }
+        match self.ui.hidden_scope {
+            HiddenScope::Server => {
+                self.hidden_on.insert(endpoint_key(&self.panes[pane].loc), on);
+            }
+            HiddenScope::Both => self.show_hidden = on,
+        }
+        self.rebuild_all();
     }
 
     // ----- keys -------------------------------------------------------------------
@@ -1386,22 +1411,15 @@ impl App {
             }
             Action::Filter => self.dialog = Some(Dialog::Filter),
             Action::Sort | Action::SortReverse => {
+                let show_hidden = self.shows_hidden(pane);
                 let p = &mut self.panes[pane];
                 let key = if action == Action::Sort { p.sort.next() } else { p.sort };
-                p.sort_by(key, self.show_hidden);
+                p.sort_by(key, show_hidden);
                 self.say(tr!("sorted-by", key = self.panes[pane].sort.label()));
             }
-            Action::ToggleHidden => {
-                self.show_hidden = !self.show_hidden;
-                self.rebuild_all();
-            }
-            Action::ShowHidden | Action::HideHidden => {
-                let on = action == Action::ShowHidden;
-                if self.show_hidden != on {
-                    self.show_hidden = on;
-                    self.rebuild_all();
-                }
-            }
+            Action::ToggleHidden => self.set_hidden(pane, !self.shows_hidden(pane)),
+            Action::ShowHidden => self.set_hidden(pane, true),
+            Action::HideHidden => self.set_hidden(pane, false),
             Action::Bookmark => self.bookmark(None),
             Action::Unbookmark => self.bookmark(Some(false)),
             Action::Bookmarks => self.open_bookmarks(),
@@ -2715,7 +2733,8 @@ impl App {
             Target::Sort { pane, key } => {
                 self.active = pane;
                 self.focus = Focus::Panes;
-                self.panes[pane].sort_by(key, self.show_hidden);
+                let show_hidden = self.shows_hidden(pane);
+                self.panes[pane].sort_by(key, show_hidden);
             }
             Target::QueueRow { index, cancel } => {
                 self.focus = Focus::Queue;

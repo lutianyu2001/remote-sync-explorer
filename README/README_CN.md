@@ -371,7 +371,7 @@ right = ["sftp://me@box/srv/www"]
 <tr><td>按名称过滤，在窗格的最后一行输入（Enter 保留，Esc 清除；过滤时条目照样可以滚动）</td><td>/</td><td>—</td></tr>
 <tr><td>按名称、大小、时间排序</td><td>s</td><td>—</td></tr>
 <tr><td>反转排序顺序</td><td>S</td><td>—</td></tr>
-<tr><td>显示或隐藏点文件</td><td>.</td><td>Alt+.</td></tr>
+<tr><td>显示或隐藏当前服务器的点文件（<code>hidden_scope</code> 可改为两个窗格一起）</td><td>.</td><td>Alt+.</td></tr>
 <tr><td>跳转到路径、远程或地址，例如 <code>nas:backup</code>、<code>ftp://me@box/pub</code></td><td>:</td><td>Alt+C</td></tr>
 <tr><td>从本地磁盘和 <code>rclone.conf</code> 里的远程组成的列表中，选择窗格要显示的内容（输入文字缩小范围；没有远程时会说明怎样添加）</td><td>F9 / g</td><td>—</td></tr>
 <tr><td>两个窗格各自所在服务器的<a href="#书签">书签</a></td><td>b</td><td>Ctrl+\</td></tr>
@@ -551,7 +551,7 @@ sftp 以及经由它工作的 rclone 有两个慢的毛病，这套分派就是�
 
 环境变量或命令行里的值不符合它的配置项时会报错，并说明是哪个环境变量，或者是命令行上的。
 
-设置页面（F4）列出所有配置项（包括 `[keys]`）和你的文件给它们的值，可以直接在上面修改：开关类和只有几个取值的配置项，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该配置项则展开它的取值列表供选择；其余配置项按 Enter 或单击进入编辑，按键写成用空格隔开的按键名（`F5 c`）。Del 把配置项从文件里删掉，即恢复默认值。每次修改都立即写入你的文件，文件的其余部分（包括注释）保持原样；不符合配置项的值不会写入。`ui.show_hidden`、`ui.mouse`、`ui.multi_select_modifier`、`ui.drop_action`、`ui.language`、`ui.key_mode`、`jobs.max_concurrent`、重试的各项设置（`jobs.retries`、`jobs.retry_delay`、`jobs.retry_backoff`、`jobs.chunked_retry`、`jobs.chunk_size`）和按键立即生效，其余配置项下次启动时生效。环境变量或 `--set` 为本次运行设置了某个配置项时，页面会在文件的值旁边显示那个值。
+设置页面（F4）列出所有配置项（包括 `[keys]`）和你的文件给它们的值，可以直接在上面修改：开关类和只有几个取值的配置项，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该配置项则展开它的取值列表供选择；其余配置项按 Enter 或单击进入编辑，按键写成用空格隔开的按键名（`F5 c`）。Del 把配置项从文件里删掉，即恢复默认值。每次修改都立即写入你的文件，文件的其余部分（包括注释）保持原样；不符合配置项的值不会写入。`ui.show_hidden`、`ui.hidden_scope`、`ui.mouse`、`ui.multi_select_modifier`、`ui.drop_action`、`ui.language`、`ui.key_mode`、`jobs.max_concurrent`、重试的各项设置（`jobs.retries`、`jobs.retry_delay`、`jobs.retry_backoff`、`jobs.chunked_retry`、`jobs.chunk_size`）和按键立即生效，其余配置项下次启动时生效。环境变量或 `--set` 为本次运行设置了某个配置项时，页面会在文件的值旁边显示那个值。
 
 配置项和它们的默认值，和 [`src/defaults.toml`](../src/defaults.toml) 里的一样，再加上 `[keys]`（每个动作的默认按键在帮助界面 `?` 里）：
 
@@ -567,6 +567,7 @@ system_ssh = true               # sftp through the system ssh, one login per ser
 left = "~"                      # left pane at start
 right = ""                      # right pane at start; empty = first remote's root
 show_hidden = false
+hidden_scope = "server"         # what the key for dot files acts on; or "both" panes
 mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu

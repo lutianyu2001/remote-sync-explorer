@@ -106,6 +106,16 @@ pub enum DropAction {
     Copy,
 }
 
+/// What the key that shows or hides dot files acts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HiddenScope {
+    /// The server the active pane shows, the local disk being one too.
+    Server,
+    /// Both panes, wherever they are.
+    Both,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiConfig {
@@ -113,6 +123,7 @@ pub struct UiConfig {
     /// Empty means the root of the first remote (or the home directory without remotes).
     pub right: String,
     pub show_hidden: bool,
+    pub hidden_scope: HiddenScope,
     pub mouse: bool,
     pub multi_select_modifier: MultiSelectModifier,
     pub drop_action: DropAction,
@@ -127,6 +138,7 @@ impl Default for UiConfig {
             left: "~".to_owned(),
             right: String::new(),
             show_hidden: false,
+            hidden_scope: HiddenScope::Server,
             mouse: true,
             multi_select_modifier: MultiSelectModifier::Ctrl,
             drop_action: DropAction::Ask,
@@ -398,6 +410,7 @@ checkers = 8
 left = "~"
 right = ""
 show_hidden = false
+hidden_scope = "both"
 mouse = true
 multi_select_modifier = "alt"
 drop_action = "copy"
@@ -422,6 +435,7 @@ move = ["F6", "m"]
         .unwrap();
         assert_eq!(c.ui.multi_select_modifier, MultiSelectModifier::Alt);
         assert_eq!(c.ui.drop_action, DropAction::Copy);
+        assert_eq!(c.ui.hidden_scope, HiddenScope::Both);
         assert_eq!(c.ui.language, Language::ZhCn);
         assert_eq!(c.jobs.max_concurrent, 3);
         assert_eq!((c.jobs.engine, c.jobs.checksum), (EngineChoice::Rclone, true));

@@ -4,16 +4,16 @@ expression: h.render()
 ---
 ╭──────╮╭───╮╭─[1] 地址───────────╮╭───╮╭────────╮╭───╮╭─[3] 地址─────────╮╭───╮
 │ ╭ 设置 ────────────────────────────────────────────────────────────────────╮ │
-╰─│   rclone 配置文件             config                     ""              │─╯
-╭─│   同时传输的文件数            transfers                  4               │─╮
-│ │   同时比对的文件数            checkers                   8               │ │
+╰─│   同时传输的文件数            transfers                  4               │─╯
+╭─│   同时比对的文件数            checkers                   8               │─╮
 │ │   浏览线程数                  browse_threads             2               │ │
-│ │   使用系统 ssh                system_ssh               ◂ 开 ▸  true      │>│
-│ │                                                                          │B│
+│ │   使用系统 ssh                system_ssh               ◂ 开 ▸  true      │ │
+│ │                                                                          │>│
 │ │ 界面  [ui]                                                               │B│
-│ │   左侧窗格初始位置            left                       ~               │ │
+│ │   左侧窗格初始位置            left                       ~               │B│
 │ │   右侧窗格初始位置            right                      ""              │ │
 │ │   显示隐藏文件                show_hidden              ◂ 关 ▸  false     │ │
+│ │   隐藏文件按键范围            hidden_scope             ◂ 当前服务器 ▸    │ │
 │ │   鼠标                        mouse                    ◂ 开 ▸  true      │ │
 │ │   多选修饰键                  multi_select_modifier    ◂ Ctrl ▸  ctrl    │ │
 │ │   拖放动作                    drop_action              ◂ 询问 ▸  ask     │ │

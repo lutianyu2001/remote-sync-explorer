@@ -282,6 +282,7 @@ fn settings_page() {
     let mut h = harness(80, 24, "/home/sky/projects", projects());
     h.press(KeyCode::F(4));
     h.press(KeyCode::PageDown);
+    h.press(KeyCode::Down);
     insta::assert_snapshot!("settings_page", h.render());
     crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
     insta::assert_snapshot!("settings_page_in_chinese", h.render());

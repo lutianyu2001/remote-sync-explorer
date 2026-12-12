@@ -15,6 +15,7 @@ system_ssh = true               # sftp through the system ssh, one login per ser
 left = "~"                      # left pane at start
 right = ""                      # right pane at start; empty = first remote's root
 show_hidden = false
+hidden_scope = "server"         # what the key for dot files acts on; or "both" panes
 mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"             # or "copy": copy on release without the menu

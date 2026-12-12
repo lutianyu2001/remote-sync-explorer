@@ -474,7 +474,7 @@ T}	T{
 \fBS\fR
 T}	\(em
 T{
-Show or hide dot files.
+Show or hide dot files on this server.
 T}	T{
 \fB\&.\fR
 T}	T{
@@ -674,7 +674,8 @@ search, with a count the third one
 Sort by name, size, time; reverse the order.
 .TP
 .BR za ", " zo ", " zm
-Toggle, show, hide the dot files.
+Toggle, show, hide the dot files of the server the pane shows (of both panes with
+.BR "hidden_scope = \(dqboth\(dq" ).
 .TP
 .BI ":cd " path
 Go to
@@ -885,7 +886,8 @@ system_ssh = true        # sftp through the system ssh
 [ui]
 left = "\(ti"              # left pane at start
 right = ""               # right pane at start; empty: first remote or \(ti
-show_hidden = false
+show_hidden = false      # dot files at start
+hidden_scope = "server"  # what the key for dot files acts on; or "both" panes
 mouse = true
 multi_select_modifier = "ctrl"  # or "alt"
 drop_action = "ask"      # or "copy"
@@ -926,6 +928,7 @@ them. Del takes a setting out of the file, which leaves its default.
 A change is written to the config file at once, and the rest of the file, comments
 included, stays as it was written; a value that does not fit its setting is not written.
 .BR ui.show_hidden ,
+.BR ui.hidden_scope ,
 .BR ui.mouse ,
 .BR ui.multi_select_modifier ,
 .BR ui.drop_action ,

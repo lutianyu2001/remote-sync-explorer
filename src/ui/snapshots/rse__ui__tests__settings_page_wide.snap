@@ -15,6 +15,7 @@ expression: h.render()
 │    │   Left pane starts at         left                            ~                                            │    │
 │    │   Right pane starts at        right                          ""                                            │    │
 │    │   Show hidden files           show_hidden              ◂     Off     ▸  false                              │    │
+│    │   Hidden files key            hidden_scope             ◂ This server ▸  server                             │    │
 │    │   Mouse                       mouse                    ◂     On      ▸  true                               │    │
 │    │   Multi-select modifier       multi_select_modifier    ◂    Ctrl     ▸  ctrl                               │    │
 │    │   Drop action                 drop_action              ◂     Ask     ▸  ask                                │    │
@@ -22,7 +23,6 @@ expression: h.render()
 │    │   Keys                        key_mode                 ◂   Default   ▸  default                            │    │
 │    │                                                                                                            │    │
 │    │ Jobs  [jobs]                                                                                               │    │
-│    │   Concurrent jobs             max_concurrent                  2                                            │    │
 │    │────────────────────────────────────────────────────────────────────────────────────────────────────────────│    │
 │    │ rclone.config: The rclone.conf to use; empty for rclone's own default                                      │    │
 │    │                                                                                                            │    │

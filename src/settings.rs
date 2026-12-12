@@ -18,6 +18,7 @@ use crate::keymap::Keymap;
 
 /// The settings with a fixed set of values, in the order the page goes through them.
 const CHOICES: &[(&str, &[&str])] = &[
+    ("ui.hidden_scope", &["server", "both"]),
     ("ui.multi_select_modifier", &["ctrl", "alt"]),
     ("ui.drop_action", &["ask", "copy"]),
     ("ui.language", &["auto", "en", "zh-CN"]),
@@ -29,6 +30,7 @@ const CHOICES: &[(&str, &[&str])] = &[
 /// rse starts.
 const LIVE: &[&str] = &[
     "ui.show_hidden",
+    "ui.hidden_scope",
     "ui.mouse",
     "ui.multi_select_modifier",
     "ui.drop_action",
