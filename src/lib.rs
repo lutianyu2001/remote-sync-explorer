@@ -19,6 +19,7 @@ pub mod hostops;
 pub mod jobs;
 pub mod keymap;
 pub mod librse;
+pub mod listings;
 pub mod location;
 pub mod rclone;
 pub mod rsync;

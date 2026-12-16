@@ -14,7 +14,9 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use super::text::{
     ellipsize_middle, ellipsize_name, fit, fit_right, format_time, human_size, shown, width,
 };
-use crate::app::{App, Dialog, Drag, Focus, InputPurpose, Pane, PaneStatus, Refresh, Row, SortKey};
+use crate::app::{
+    App, Dialog, Drag, Focus, InputPurpose, Pane, PaneStatus, Refresh, Row, Shown, SortKey,
+};
 use crate::event::PaneId;
 use crate::hitmap::{PaneArea, ScrollbarArea};
 use crate::keymap::Action;
@@ -473,11 +475,6 @@ fn draw_list(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, offset: usize,
         return;
     }
     let dim = Style::new().add_modifier(Modifier::DIM);
-    if pane.status == PaneStatus::Loading && pane.view.is_empty() {
-        let s = tr!("pane-loading", spinner = SPINNER[app.spinner % SPINNER.len()]);
-        buf.set_stringn(area.x + 1, area.y, s, w - 1, dim);
-        return;
-    }
 
     let Columns { name: name_w, size: show_size, time: show_time } = cols;
 
@@ -540,11 +537,21 @@ fn draw_list(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, offset: usize,
         buf.set_stringn(area.x, y, &line, w, style);
     }
 
-    if pane.view.iter().all(|r| *r == Row::Parent) && pane.status == PaneStatus::Ready {
+    // Under `..`, when nothing else is listed: that the listing runs, or why it shows none.
+    if pane.view.iter().all(|r| *r == Row::Parent) {
+        let msg = match pane.status {
+            PaneStatus::Loading => Some(with_wait(
+                tr!("pane-loading", spinner = SPINNER[app.spinner % SPINNER.len()]),
+                pane,
+            )),
+            PaneStatus::Ready if pane.entries.is_empty() => Some(tr!("pane-empty")),
+            PaneStatus::Ready => Some(tr!("pane-no-match")),
+            PaneStatus::Error(_) => None,
+        };
         let y = area.y + u16::try_from(pane.view.len()).unwrap_or(0);
-        if y < area.y + area.height {
-            let msg =
-                if pane.entries.is_empty() { tr!("pane-empty") } else { tr!("pane-no-match") };
+        if let Some(msg) = msg
+            && y < area.y + area.height
+        {
             buf.set_stringn(area.x + 1, y, msg, w - 1, dim);
         }
     }
@@ -616,11 +623,41 @@ fn draw_footer(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) {
     }
 }
 
-/// How the refresh the user asked for goes: under way, or what it found, until the cursor
+/// A listing's wait is told once it has lasted this many seconds.
+const WAIT_TOLD: u64 = 5;
+
+/// `note`, and how long the pending listing has taken once that is long.
+fn with_wait(note: String, pane: &Pane) -> String {
+    if pane.status == PaneStatus::Loading && pane.waited >= WAIT_TOLD {
+        format!("{note} {}", tr!("waited", seconds = pane.waited))
+    } else {
+        note
+    }
+}
+
+/// When a listing was made: the time, and the day too when it was not today.
+fn listing_time(at: &jiff::ZonedDateTime) -> String {
+    let today = jiff::ZonedDateTime::now().date() == at.date();
+    at.strftime(if today { "%H:%M:%S" } else { "%m-%d %H:%M" }).to_string()
+}
+
+/// That the entries shown are an earlier listing, and whether it is listed anew; or how
+/// the refresh the user asked for goes: under way, or what it found, until the cursor
 /// moves.
 fn refresh_note(app: &App, pane: &Pane) -> Option<String> {
+    if let (true, Some(at)) = (pane.shown != Shown::Latest, pane.listed_at.as_ref()) {
+        let time = listing_time(at);
+        return Some(if pane.status == PaneStatus::Loading {
+            let spinner = SPINNER[app.spinner % SPINNER.len()];
+            with_wait(tr!("earlier-listing-refreshing", spinner = spinner, time = time), pane)
+        } else {
+            tr!("earlier-listing", time = time)
+        });
+    }
     match pane.refresh.as_ref()? {
-        Refresh::Running => Some(tr!("refreshing", spinner = SPINNER[app.spinner % SPINNER.len()])),
+        Refresh::Running => {
+            Some(with_wait(tr!("refreshing", spinner = SPINNER[app.spinner % SPINNER.len()]), pane))
+        }
         Refresh::Done { cursor, .. } if *cursor != pane.cursor => None,
         Refresh::Done { time, added, removed, changed, .. } => {
             let found: Vec<String> = [

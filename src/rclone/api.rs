@@ -32,6 +32,9 @@ pub struct JobStatus {
     pub success: bool,
     #[serde(default)]
     pub error: String,
+    /// What the method returned, once the job has finished.
+    #[serde(default)]
+    pub output: Option<Value>,
 }
 
 /// One file in `core/stats`' `transferring` list.
@@ -84,6 +87,37 @@ fn decode<T: for<'de> Deserialize<'de>>(method: &str, v: Value) -> Result<T, Rpc
 pub fn list(b: &dyn Backend, fs: &str, remote: &str) -> Result<Vec<ListItem>, RpcError> {
     let v = b.rpc("operations/list", json!({ "fs": fs, "remote": remote, "opt": {} }))?;
     Ok(decode::<ListReply>("operations/list", v)?.list)
+}
+
+/// How long a listing waits to connect, and for the server between two answers: less
+/// than rclone's defaults (1 minute and 5), which transfers keep.
+const LIST_CONNECT_TIMEOUT: &str = "15s";
+const LIST_IDLE_TIMEOUT: &str = "60s";
+
+/// Starts listing one directory (not recursive) as an rclone job, which `job/stop` can
+/// cancel. Returns its job id; [`listed`] reads the entries from its finished status.
+///
+/// # Errors
+/// Returns rclone's error when the job cannot be started.
+pub fn list_job(b: &dyn Backend, fs: &str, remote: &str) -> Result<i64, RpcError> {
+    let config = json!({ "ConnectTimeout": LIST_CONNECT_TIMEOUT, "Timeout": LIST_IDLE_TIMEOUT });
+    submit(
+        b,
+        "operations/list",
+        json!({ "fs": fs, "remote": remote, "opt": {}, "_config": config }),
+    )
+}
+
+/// The entries of a finished [`list_job`].
+///
+/// # Errors
+/// Returns the job's error, e.g. when the directory does not exist.
+pub fn listed(status: &JobStatus) -> Result<Vec<ListItem>, RpcError> {
+    if !status.success {
+        return Err(RpcError::new(500, &status.error));
+    }
+    let output = status.output.clone().unwrap_or_else(|| json!({}));
+    Ok(decode::<ListReply>("operations/list", output)?.list)
 }
 
 /// # Errors

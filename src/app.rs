@@ -14,6 +14,7 @@ use crate::exec::Exec;
 use crate::hitmap::{HitMap, ScrollbarArea, Target};
 use crate::jobs::{Checked, Effect, Engine, JobState, OpKind, Queue, Transfer, same_name};
 use crate::keymap::{Action, KeyMode, Keymap};
+use crate::listings::Listings;
 use crate::location::{Destination, Location, endpoint_key, safe_name};
 use crate::rclone::RpcError;
 use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
@@ -122,6 +123,18 @@ enum Life {
     },
 }
 
+/// Which listing a pane's entries are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// The latest, or none yet.
+    Latest,
+    /// An earlier listing, kept from before or kept by a refresh given up.
+    Earlier,
+    /// An earlier listing whose refresh was given up while the user worked on the
+    /// entries: it is made once they are done.
+    Held,
+}
+
 /// One visible row of a pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
@@ -156,6 +169,15 @@ pub struct Pane {
     unreachable: bool,
     /// Where the remote's server is by rclone.conf, asked once it is not reached.
     server: Option<RemoteServer>,
+    /// When the entries held were listed; `None` while there are none (a directory not
+    /// listed yet, or one whose listing failed).
+    pub listed_at: Option<jiff::ZonedDateTime>,
+    /// Which listing the entries shown are.
+    pub shown: Shown,
+    /// When the pending listing was asked for.
+    loading_since: Option<Instant>,
+    /// Whole seconds the pending listing has taken, counted at each tick.
+    pub waited: u64,
 }
 
 impl Pane {
@@ -178,6 +200,10 @@ impl Pane {
             refresh: None,
             unreachable: false,
             server: None,
+            listed_at: None,
+            shown: Shown::Latest,
+            loading_since: None,
+            waited: 0,
         }
     }
 
@@ -552,6 +578,24 @@ impl SignIn {
 }
 
 impl Dialog {
+    /// Whether the dialog acts on entries of a pane, which a refresh must not change
+    /// under it: an operation to confirm, a drop's menu, a name or an address typed. The
+    /// one saying entries are gone is not: the pane is listed anew to show it.
+    fn acts_on_entries(&self) -> bool {
+        matches!(
+            self,
+            Self::Confirm { .. }
+                | Self::Conflict { .. }
+                | Self::Drop { .. }
+                | Self::Input {
+                    purpose: InputPurpose::Mkdir
+                        | InputPurpose::Rename(_)
+                        | InputPurpose::Goto { .. },
+                    ..
+                }
+        )
+    }
+
     pub fn buttons(&self) -> Vec<String> {
         match self {
             Self::Confirm { plan, .. } => vec![plan.kind.title(), tr!("button-cancel")],
@@ -825,6 +869,8 @@ pub struct App {
     home: PathBuf,
     cwd: PathBuf,
     next_gen: u64,
+    /// Directories listed this session, shown at once when a pane opens one again.
+    listings: Listings,
     next_req: ReqId,
     pending: HashMap<ReqId, Pending>,
     /// Obscured passwords of servers opened by address this session, by login.
@@ -913,6 +959,7 @@ impl App {
             home: init.home,
             cwd: init.cwd,
             next_gen: 1,
+            listings: Listings::default(),
             next_req: 1,
             pending: HashMap::new(),
             passwords,
@@ -995,6 +1042,7 @@ impl App {
         self.sync_job_conflicts();
         self.sync_job_missing();
         self.sync_job_failures();
+        self.hold_refreshes();
         let after = dialog_identity(self.dialog.as_ref());
         if after != before {
             self.dialog_since = after.is_some().then_some(now);
@@ -1115,8 +1163,10 @@ impl App {
     /// Opens `loc` in `pane`, pausing the jobs that lose an endpoint and starting those
     /// that have theirs now.
     fn go(&mut self, pane: PaneId, loc: Location) {
+        self.panes[pane].loc = loc;
+        let show_hidden = self.shows_hidden(pane);
+        let kept = self.listings.get(&self.panes[pane].loc).cloned();
         let p = &mut self.panes[pane];
-        p.loc = loc;
         p.entries.clear();
         p.view.clear();
         p.marks.clear();
@@ -1126,6 +1176,20 @@ impl App {
         p.detached = false;
         p.refresh = None;
         p.server = None;
+        p.select = None;
+        p.shown = if kept.is_some() { Shown::Earlier } else { Shown::Latest };
+        p.listed_at = None;
+        match kept {
+            // Shown at once, while it is listed anew.
+            Some(kept) => {
+                p.entries = kept.entries;
+                p.listed_at = Some(kept.at);
+                p.rebuild(show_hidden);
+            }
+            // `..` stays while the listing runs, so the way back is open before it returns.
+            None if p.loc.parent().is_some() => p.view.push(Row::Parent),
+            None => {}
+        }
         let loc = p.loc.clone();
         self.terminal_follow(pane, &loc, Instant::now());
         self.request_listing(pane);
@@ -1142,7 +1206,13 @@ impl App {
     }
 
     /// Lists the pane's location again, keeping what is shown until the result arrives.
+    /// While the user works on the entries shown, the refresh waits until they are done
+    /// (one the user asked for does not).
     fn reload(&mut self, pane: PaneId) {
+        if self.holds_refresh(pane) {
+            self.panes[pane].shown = Shown::Held;
+            return;
+        }
         if self.panes[pane].select.is_none() {
             self.panes[pane].select = self.panes[pane].current().map(Entry::mark);
         }
@@ -1169,6 +1239,8 @@ impl App {
         let p = &mut self.panes[pane];
         p.generation = generation;
         p.status = PaneStatus::Loading;
+        p.loading_since = Some(Instant::now());
+        p.waited = 0;
         self.exec.set_wanted([self.panes[0].generation, self.panes[1].generation]);
         // With a listing already running, the new one is sent when that one returns.
         if self.panes[pane].in_flight.is_none() {
@@ -1183,6 +1255,13 @@ impl App {
     }
 
     fn reload_showing(&mut self, dirs: &[Location], select: Option<&Mark>) {
+        // A directory changed: what was kept of it is out of date, unless a pane lists
+        // it anew now.
+        for dir in dirs {
+            if !self.panes.iter().any(|p| p.loc == *dir) {
+                self.listings.forget(dir);
+            }
+        }
         for pane in 0..2 {
             if dirs.contains(&self.panes[pane].loc) {
                 if let Some(mark) = select {
@@ -1193,6 +1272,18 @@ impl App {
         }
     }
 
+    /// Lists `dir` again where a pane shows it, after an operation found that the
+    /// entries shown are not there any more. It is not held while the user works on the
+    /// entries, who decides by what the pane then shows, and it says what changed.
+    fn relist_found_changed(&mut self, dir: &Location) {
+        for pane in 0..2 {
+            if self.panes[pane].loc == *dir {
+                self.panes[pane].refresh = Some(Refresh::Running);
+            }
+        }
+        self.reload_showing(std::slice::from_ref(dir), None);
+    }
+
     /// A listing returned (`None`: the worker skipped it as no longer wanted).
     fn on_listed(&mut self, generation: u64, result: Option<Result<Vec<Entry>, RpcError>>) {
         let Some(pane) = self.panes.iter().position(|p| p.in_flight == Some(generation)) else {
@@ -1200,20 +1291,30 @@ impl App {
         };
         self.panes[pane].in_flight = None;
         let (Some(result), true) = (result, self.panes[pane].generation == generation) else {
-            // Outdated: the pane moved on meanwhile, so list what it shows now.
-            self.send_listing(pane);
+            // Outdated: the pane moved on meanwhile, so list what it shows now, unless
+            // its refresh was given up.
+            if self.panes[pane].status == PaneStatus::Loading {
+                self.send_listing(pane);
+            }
             return;
         };
         let show_hidden = self.shows_hidden(pane);
         let p = &mut self.panes[pane];
+        p.loading_since = None;
+        p.waited = 0;
         match result {
             Ok(mut entries) => {
                 let listed = entries.len();
                 entries.retain(|e| safe_name(&e.name));
                 let left_out = listed - entries.len();
-                let changes = (p.refresh == Some(Refresh::Running))
+                // What changed is told when the user asked, or saw an earlier listing.
+                let changes = (p.refresh == Some(Refresh::Running) || p.shown != Shown::Latest)
                     .then(|| changes(&p.entries, &entries, show_hidden));
+                let now = jiff::ZonedDateTime::now();
+                self.listings.keep(p.loc.clone(), entries.clone(), now.clone());
                 p.entries = entries;
+                p.listed_at = Some(now);
+                p.shown = Shown::Latest;
                 p.status = PaneStatus::Ready;
                 p.unreachable = false;
                 p.rebuild(show_hidden);
@@ -1233,8 +1334,14 @@ impl App {
             Err(e) => {
                 p.refresh = None;
                 p.entries.clear();
+                p.listed_at = None;
+                p.shown = Shown::Latest;
                 p.select = None;
                 p.rebuild(show_hidden);
+                if is_about_directory(&e) {
+                    self.listings.forget(&p.loc);
+                }
+                let p = &mut self.panes[pane];
                 let msg = with_hint(&e.message);
                 p.status = PaneStatus::Error(msg.clone());
                 let loc = p.loc.clone();
@@ -1270,8 +1377,58 @@ impl App {
 
     fn go_parent(&mut self, pane: PaneId) {
         if let Some((parent, name)) = self.panes[pane].loc.parent() {
-            self.navigate(pane, parent);
+            self.navigate(pane, parent.clone());
             self.panes[pane].select = Some(Mark { is_dir: true, name });
+            // A listing kept from before is shown already: the cursor goes on the
+            // directory left now, not when the new listing arrives.
+            if self.panes[pane].loc == parent && self.panes[pane].listed_at.is_some() {
+                let show_hidden = self.shows_hidden(pane);
+                self.panes[pane].rebuild(show_hidden);
+            }
+        }
+    }
+
+    /// Whether the user works on `pane`'s entries: some are marked, or a drag or a dialog
+    /// that acts on entries is under way. Moving the cursor, scrolling and filtering do
+    /// not count.
+    fn operating_on(&self, pane: PaneId) -> bool {
+        !self.panes[pane].marks.is_empty()
+            || matches!(self.drag, Drag::Dragging { .. })
+            || self.dialog.as_ref().is_some_and(Dialog::acts_on_entries)
+    }
+
+    /// Whether a refresh of `pane` waits until the user is done with its entries: it
+    /// shows entries, the user works on them, and did not ask for the refresh.
+    fn holds_refresh(&self, pane: PaneId) -> bool {
+        let p = &self.panes[pane];
+        p.listed_at.is_some() && p.refresh != Some(Refresh::Running) && self.operating_on(pane)
+    }
+
+    /// Gives up the refresh of a pane the user works on, keeping the entries shown, and
+    /// makes it once the user is done.
+    fn hold_refreshes(&mut self) {
+        let mut given_up = false;
+        for pane in 0..self.panes.len() {
+            if self.holds_refresh(pane) {
+                let generation = self.next_gen;
+                let p = &mut self.panes[pane];
+                if p.status == PaneStatus::Loading {
+                    // The listing under way is no longer wanted, and is stopped.
+                    p.generation = generation;
+                    p.status = PaneStatus::Ready;
+                    p.loading_since = None;
+                    p.waited = 0;
+                    p.shown = Shown::Held;
+                    self.next_gen += 1;
+                    given_up = true;
+                }
+            } else if self.panes[pane].shown == Shown::Held {
+                self.panes[pane].shown = Shown::Earlier;
+                self.reload(pane);
+            }
+        }
+        if given_up {
+            self.exec.set_wanted([self.panes[0].generation, self.panes[1].generation]);
         }
     }
 
@@ -1931,7 +2088,7 @@ impl App {
             }
         };
         if !entries.iter().any(|e| e.mark() == *old) {
-            self.reload_showing(std::slice::from_ref(&dir), None);
+            self.relist_found_changed(&dir);
             if self.dialog.is_some() {
                 // Never replace a dialog the user is looking at.
                 let name = shown(&old.name).into_owned();
@@ -1947,7 +2104,7 @@ impl App {
             Some(e) if !self.queue.overwrite => {
                 self.fail(tr!("name-exists", name = shown(&e.name)));
                 // The pane did not show it.
-                self.reload_showing(&[dir], None);
+                self.relist_found_changed(&dir);
             }
             _ => self.rename(dir, old, new_name),
         }
@@ -2376,7 +2533,7 @@ impl App {
             return;
         }
         let dir = plan.src_dir.clone();
-        self.reload_showing(std::slice::from_ref(&dir), None);
+        self.relist_found_changed(&dir);
         let rest = (!plan.items.is_empty()).then_some(plan);
         self.dialog = Some(Dialog::SourceMissing { dir, missing, rest, focus: 0 });
     }
@@ -2729,6 +2886,11 @@ impl App {
         }
         self.age_status(now);
         self.age_refresh(now);
+        for p in &mut self.panes {
+            if let Some(since) = p.loading_since {
+                p.waited = now.saturating_duration_since(since).as_secs();
+            }
+        }
         self.check_quit(now);
         self.terminal_tick(now);
         // Keep scrolling while a drag rests on the top or bottom row of a pane.

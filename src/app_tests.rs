@@ -140,6 +140,131 @@ fn stale_listing_does_not_overwrite_a_newer_one() {
     assert_eq!(names(&h, 0), ["..", "new.txt"]);
 }
 
+/// While a directory lists, `..` is there under the cursor, and Enter on it goes back
+/// at once: the directory left is shown as listed before, the cursor on the directory
+/// just left, while it is listed anew.
+#[test]
+fn the_parent_row_is_there_while_a_directory_lists() {
+    let (backend, _) = fake_fs(
+        &[
+            ("/home/sky", vec![dir("slow"), file("a.txt", 1)]),
+            ("/home/sky/slow", vec![file("old.txt", 1)]),
+            ("nas:backup", vec![]),
+        ],
+        &[("/home/sky/slow", Duration::from_millis(400))],
+    );
+    let mut h = Harness::new(backend, home(), nas());
+    select(&mut h, "slow");
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), Instant::now());
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    assert_eq!(names(&h, 0), [".."]);
+    assert_eq!(cursor_name(&h, 0), "..");
+    let screen = h.render().to_owned();
+    assert!(screen.contains("..") && screen.contains("loading…"), "{screen}");
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), Instant::now());
+    assert_eq!(h.app.panes[0].loc, home());
+    assert_eq!(names(&h, 0), ["..", "slow", "a.txt"], "shown before it is listed");
+    assert_eq!(cursor_name(&h, 0), "slow");
+    assert_eq!(h.app.panes[0].shown, Shown::Earlier);
+    assert!(h.render().contains("list from"), "{}", h.screen);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].shown, Shown::Latest);
+    assert_eq!(cursor_name(&h, 0), "slow");
+    assert!(h.render().contains("no change"), "{}", h.screen);
+}
+
+/// /home/sky lists slowly, its subdirectory at once; the left pane has been in both.
+fn back_from_a_subdirectory() -> Harness {
+    let (backend, _) = fake_fs(
+        &[
+            ("/home/sky", vec![dir("sub"), file("a.txt", 1), file("b.txt", 1)]),
+            ("/home/sky/sub", vec![]),
+            ("nas:backup", vec![]),
+        ],
+        &[("/home/sky", Duration::from_millis(600))],
+    );
+    let mut h = Harness::new(backend, home(), nas());
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    select(&mut h, "sub");
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), Instant::now());
+    assert_eq!(h.app.panes[0].shown, Shown::Earlier);
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    h
+}
+
+/// Marking an entry gives up the refresh of the earlier listing shown: the listing is
+/// stopped and the entries stay as they are; unmarked, the refresh is made.
+#[test]
+fn marking_gives_up_the_refresh_until_nothing_is_marked() {
+    let mut h = back_from_a_subdirectory();
+    select(&mut h, "a.txt");
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)), Instant::now());
+    let p = &h.app.panes[0];
+    assert_eq!(p.status, PaneStatus::Ready, "the refresh is given up");
+    assert_eq!(p.shown, Shown::Held);
+    assert!(p.is_marked(2));
+    std::thread::sleep(Duration::from_millis(200));
+    h.settle();
+    assert_eq!(h.backend.calls_to("job/stop").len(), 1, "the listing is stopped");
+    let screen = h.render().to_owned();
+    assert!(screen.contains("list from") && !screen.contains("refreshing"), "{screen}");
+    // Unmarked: the refresh is made, and the cursor stays where it is.
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)), Instant::now());
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)), Instant::now());
+    assert!(h.app.panes[0].marks.is_empty());
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].shown, Shown::Latest);
+    assert_eq!(cursor_name(&h, 0), "b.txt");
+}
+
+/// Moving the cursor while the earlier listing is refreshed does not give the refresh
+/// up; the cursor stays on its entry when the new listing arrives.
+#[test]
+fn moving_the_cursor_keeps_the_refresh() {
+    let mut h = back_from_a_subdirectory();
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE)), Instant::now());
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].shown, Shown::Latest);
+    assert_eq!(cursor_name(&h, 0), "b.txt");
+    assert_eq!(h.backend.calls_to("job/stop").len(), 0);
+}
+
+/// A dialog that acts on entries gives the refresh up; once it closes, the refresh is
+/// made.
+#[test]
+fn a_dialog_holds_the_refresh_until_it_closes() {
+    let mut h = back_from_a_subdirectory();
+    select(&mut h, "a.txt");
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::F(8), KeyModifiers::NONE)), Instant::now());
+    assert!(matches!(h.app.dialog, Some(Dialog::Confirm { .. })));
+    assert_eq!(h.app.panes[0].status, PaneStatus::Ready);
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)), Instant::now());
+    assert_eq!(h.app.dialog, None);
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
+    assert_eq!(h.app.panes[0].shown, Shown::Latest);
+}
+
+/// A listing that takes long says how long it has waited.
+#[test]
+fn a_long_listing_says_how_long_it_has_waited() {
+    let (backend, _) = fake_fs(
+        &[("/home/sky", vec![dir("slow")]), ("/home/sky/slow", vec![]), ("nas:backup", vec![])],
+        &[("/home/sky/slow", Duration::from_secs(2))],
+    );
+    let mut h = Harness::new(backend, home(), nas());
+    select(&mut h, "slow");
+    h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), Instant::now());
+    h.app.handle(Event::Tick, Instant::now() + Duration::from_secs(3));
+    assert!(!h.render().contains("waiting"), "{}", h.screen);
+    h.app.handle(Event::Tick, Instant::now() + Duration::from_secs(7));
+    assert!(h.render().contains("loading… waiting 7 s"), "{}", h.screen);
+}
+
 #[test]
 fn listing_error_is_shown_in_the_pane_and_logged() {
     let mut h = standard();

@@ -1,8 +1,10 @@
 //! The `Backend` trait and its implementations.
 
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// An error returned by an rc call, or a failure to reach rclone at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -201,17 +203,34 @@ impl Backend for Http {
 
 type Handler = dyn Fn(&str, &Value) -> Result<Value, RpcError> + Send + Sync;
 
+/// Listing jobs by id, with their result once the closure has answered.
+type FakeListings = Arc<Mutex<HashMap<i64, Option<Result<Value, RpcError>>>>>;
+
 /// A scripted backend for tests: every call goes to a closure and is logged.
+///
+/// A listing started as a job (`_async`), as rclone runs it, is answered by the closure
+/// in a thread of its own, without `_async` and `_config`; `job/status` and `job/stop`
+/// for it are answered here, and its `job/status` calls are not logged.
 pub struct FakeBackend {
-    handler: Box<Handler>,
+    handler: Arc<Handler>,
     calls: Mutex<Vec<(String, Value)>>,
+    listings: FakeListings,
+    next_listing: AtomicI64,
 }
+
+/// The first job id of a listing, above any the closures make up.
+const FAKE_LISTING_IDS: i64 = 1 << 40;
 
 impl FakeBackend {
     pub fn new(
         handler: impl Fn(&str, &Value) -> Result<Value, RpcError> + Send + Sync + 'static,
     ) -> Self {
-        Self { handler: Box::new(handler), calls: Mutex::new(Vec::new()) }
+        Self {
+            handler: Arc::new(handler),
+            calls: Mutex::new(Vec::new()),
+            listings: Arc::default(),
+            next_listing: AtomicI64::new(FAKE_LISTING_IDS),
+        }
     }
 
     /// All calls made so far, in order.
@@ -223,12 +242,64 @@ impl FakeBackend {
     pub fn calls_to(&self, method: &str) -> Vec<Value> {
         self.calls().into_iter().filter(|(m, _)| m == method).map(|(_, v)| v).collect()
     }
+
+    fn start_listing(&self, input: &Value) -> Value {
+        let id = self.next_listing.fetch_add(1, Ordering::SeqCst);
+        let mut sync = input.clone();
+        if let Value::Object(map) = &mut sync {
+            map.remove("_async");
+            map.remove("_config");
+        }
+        if let Ok(mut l) = self.listings.lock() {
+            l.insert(id, None);
+        }
+        let (handler, listings) = (self.handler.clone(), self.listings.clone());
+        std::thread::spawn(move || {
+            let result = handler("operations/list", &sync);
+            if let Ok(mut l) = listings.lock()
+                && let Some(slot) = l.get_mut(&id)
+            {
+                *slot = Some(result);
+            }
+        });
+        json!({ "jobid": id })
+    }
+
+    /// The answer to `job/status` or `job/stop` for a listing job, `None` for other jobs.
+    fn listing_job(&self, method: &str, id: i64) -> Option<Result<Value, RpcError>> {
+        let mut listings = self.listings.lock().ok()?;
+        let done = listings.get(&id)?.clone();
+        Some(match (method, done) {
+            ("job/stop", _) => {
+                listings.remove(&id);
+                Ok(json!({}))
+            }
+            ("job/status", None) => Ok(json!({ "id": id, "finished": false, "success": false })),
+            ("job/status", Some(Ok(output))) => {
+                Ok(json!({ "id": id, "finished": true, "success": true, "output": output }))
+            }
+            ("job/status", Some(Err(e))) => {
+                Ok(json!({ "id": id, "finished": true, "success": false, "error": e.message }))
+            }
+            _ => return None,
+        })
+    }
 }
 
 impl Backend for FakeBackend {
     fn rpc(&self, method: &str, input: Value) -> Result<Value, RpcError> {
-        if let Ok(mut calls) = self.calls.lock() {
+        let job = input.get("jobid").and_then(Value::as_i64).filter(|&id| id >= FAKE_LISTING_IDS);
+        if (method != "job/status" || job.is_none())
+            && let Ok(mut calls) = self.calls.lock()
+        {
             calls.push((method.to_owned(), input.clone()));
+        }
+        if method == "operations/list" && input.get("_async").and_then(Value::as_bool) == Some(true)
+        {
+            return Ok(self.start_listing(&input));
+        }
+        if let Some(reply) = job.and_then(|id| self.listing_job(method, id)) {
+            return reply;
         }
         (self.handler)(method, &input)
     }

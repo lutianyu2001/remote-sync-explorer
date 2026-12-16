@@ -2,7 +2,8 @@
 //! the results as events.
 //!
 //! - Browse workers (a small pool) run listings and other short calls. A slow remote only
-//!   occupies one worker, and listings nobody waits for any more are skipped.
+//!   occupies one worker. Listings run as rclone jobs: one nobody waits for any more is
+//!   skipped, or stopped while it runs, so a hung server gives the worker back at once.
 //! - One job worker starts transfers, as rsync runs where rsync carries them out (see
 //!   [`Engines`]) and as async rclone jobs otherwise, polls them (`job/status` and
 //!   `core/stats` for rclone), and stops them on request.
@@ -191,8 +192,41 @@ impl Exec {
     }
 }
 
-fn list_entries(backend: &dyn Backend, loc: &Location) -> Result<Vec<Entry>, RpcError> {
-    Ok(api::list(backend, &loc.fs_string(), "")?.into_iter().map(Entry::from).collect())
+/// How long a worker waits at most between two looks at a listing job; the first looks
+/// come sooner, so a quick listing is not held up.
+const LIST_POLL: Duration = Duration::from_millis(50);
+
+/// Lists `loc` as an rclone job, stopped as soon as `wanted` says nobody waits for it any
+/// more (then `None`).
+fn list_entries(
+    backend: &dyn Backend,
+    loc: &Location,
+    wanted: &dyn Fn() -> bool,
+) -> Option<Result<Vec<Entry>, RpcError>> {
+    if !wanted() {
+        return None;
+    }
+    let id = match api::list_job(backend, &loc.fs_string(), "") {
+        Ok(id) => id,
+        Err(e) => return Some(Err(e)),
+    };
+    let mut pause = Duration::from_millis(1);
+    loop {
+        if !wanted() {
+            let _ = api::job_stop(backend, id);
+            return None;
+        }
+        match api::job_status(backend, id) {
+            Ok(status) if status.finished => {
+                let items = api::listed(&status);
+                return Some(items.map(|items| items.into_iter().map(Entry::from).collect()));
+            }
+            Ok(_) => {}
+            Err(e) => return Some(Err(e)),
+        }
+        thread::sleep(pause);
+        pause = (pause * 2).min(LIST_POLL);
+    }
 }
 
 fn browse_worker(
@@ -205,15 +239,16 @@ fn browse_worker(
     for req in rx {
         let event = match req {
             BrowseReq::List { generation, loc } => {
-                let still_wanted = wanted.lock().map_or(true, |w| w.contains(&generation));
-                if still_wanted {
-                    Event::Listed { generation, result: list_entries(backend, &loc) }
-                } else {
-                    Event::ListSkipped { generation }
+                let still_wanted = || wanted.lock().map_or(true, |w| w.contains(&generation));
+                match list_entries(backend, &loc, &still_wanted) {
+                    Some(result) => Event::Listed { generation, result },
+                    None => Event::ListSkipped { generation },
                 }
             }
             BrowseReq::Probe { req, loc } => {
-                Event::Probed { req, result: list_entries(backend, &loc) }
+                let result = list_entries(backend, &loc, &|| true)
+                    .unwrap_or_else(|| Err(RpcError::new(0, "stopped")));
+                Event::Probed { req, result }
             }
             BrowseReq::Op { req, op } => Event::OpDone { req, result: run_op(backend, &op) },
             BrowseReq::Server { fs } => {
@@ -528,10 +563,53 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
         exec.shutdown();
+        let config = json!({"ConnectTimeout": "15s", "Timeout": "60s"});
         assert_eq!(
             b.calls_to("operations/list"),
-            vec![json!({"fs": "/x", "remote": "", "opt": {}})]
+            vec![json!({"fs": "/x", "remote": "", "opt": {}, "_async": true, "_config": config})]
         );
+    }
+
+    /// A listing nobody waits for any more is stopped while it runs, and the worker is
+    /// free for the next one before the server answers.
+    #[test]
+    fn a_running_listing_nobody_waits_for_is_stopped() {
+        let b = Arc::new(FakeBackend::new(|_, input| {
+            if input["fs"] == "/hung" {
+                std::thread::sleep(Duration::from_secs(5));
+            }
+            Ok(json!({"list": []}))
+        }));
+        let (tx, rx) = unbounded();
+        let exec = Exec::spawn(b.clone(), tx, 1, Duration::from_millis(20));
+        exec.set_wanted([1, 0]);
+        exec.list(1, Location::new("/", "hung"));
+        std::thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        exec.set_wanted([2, 0]);
+        exec.list(2, Location::new("/", "next"));
+        assert!(matches!(recv(&rx), Event::ListSkipped { generation: 1 }));
+        assert!(matches!(recv(&rx), Event::Listed { generation: 2, result: Ok(_) }));
+        assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+        assert_eq!(b.calls_to("job/stop").len(), 1);
+        exec.shutdown();
+    }
+
+    /// The error of a listing job comes back as the listing's error.
+    #[test]
+    fn a_listing_job_that_fails_returns_its_error() {
+        let b = Arc::new(FakeBackend::new(|_, _| Err(RpcError::new(404, "directory not found"))));
+        let (tx, rx) = unbounded();
+        let exec = Exec::spawn(b, tx, 1, Duration::from_millis(20));
+        exec.set_wanted([1, 0]);
+        exec.list(1, Location::new("/", "gone"));
+        match recv(&rx) {
+            Event::Listed { generation: 1, result: Err(e) } => {
+                assert_eq!(e.message, "directory not found");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        exec.shutdown();
     }
 
     #[test]
