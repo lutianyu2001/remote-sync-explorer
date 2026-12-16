@@ -476,6 +476,107 @@ fn passphrases_come_from_rclone_conf_or_the_user() {
     assert_eq!(logins(work.path()), 4);
 }
 
+/// A login script answers ssh's question in the user's place: given the question as its
+/// last argument and the host in `RSE_LOGIN_HOST`, its first line of output is the answer.
+/// One that fails, or whose answer the server refuses, hands the question to the user
+/// with why.
+#[test]
+fn a_login_script_answers_for_the_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let _turn = RCLONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !have("ssh") || !have("ssh-keygen") {
+        eprintln!("skipped: ssh or ssh-keygen not installed");
+        return;
+    }
+    let work = socket_work_dir();
+    let served = work.path().join("served");
+    fs::create_dir_all(&served).unwrap();
+    fs::write(served.join("f.txt"), "x").unwrap();
+    let key = keygen_with(work.path(), "open sesame");
+    let Some((_sshd, port)) = start_sshd(work.path(), &key) else {
+        eprintln!("skipped: no sshd or sftp-server");
+        return;
+    };
+    let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
+    let embedded: Arc<dyn Backend> = Arc::new(Embedded::new());
+    let conf = work.path().join("rclone.conf");
+    fs::write(
+        &conf,
+        format!(
+            "[box]\ntype = sftp\nhost = 127.0.0.1\nport = {port}\nuser = {user}\n\
+             key_file = {}\nknown_hosts_file = {}\n",
+            key.display(),
+            work.path().join("known_hosts").display()
+        ),
+    )
+    .unwrap();
+    api::set_config_path(embedded.as_ref(), conf.to_str().unwrap()).unwrap();
+    let seen = work.path().join("seen");
+    let script = |name: &str, body: &str| {
+        let path = work.path().join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.display().to_string()
+    };
+    let answers = script(
+        "answers",
+        &format!(
+            "for q; do :; done\nprintf '%s|%s|%s\\n' \"$RSE_LOGIN_HOST\" \"$1\" \"$q\" >> '{}'\n\
+             echo 'open sesame'",
+            seen.display()
+        ),
+    );
+    let fails = script("fails", "echo 'starting' >&2\necho 'no bridge running' >&2\nexit 3");
+    let wrong = script("wrong", "echo 'not it'");
+    let root = served.to_str().unwrap().to_owned();
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<SshQuestion>::new()));
+    let announced = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let login = |command: &str| {
+        let mut ssh =
+            SystemSsh::new(embedded.clone(), &work.path().join("sockets"), Some(askpass()));
+        // By the host's name in any case, with an argument of its own.
+        ssh.set_login_scripts([("127.0.0.1".to_owned(), format!("{command} --quiet"))].into());
+        let ssh = Arc::new(ssh);
+        let log = asked.clone();
+        ssh.set_prompter(Box::new(move |question| {
+            if question.confirm {
+                return Some(SshAnswer { text: "yes".to_owned(), remember: false });
+            }
+            log.lock().unwrap().push(question.clone());
+            Some(SshAnswer { text: "open sesame".to_owned(), remember: false })
+        }));
+        let told = announced.clone();
+        ssh.set_announcer(Box::new(move |host| told.lock().unwrap().push(host.to_owned())));
+        let listed = api::list(ssh.as_ref(), &format!("box:{root}"), "").map(|l| l.len());
+        ssh.close_masters();
+        listed.map_err(|e| e.message)
+    };
+
+    // The script answers: nobody is asked.
+    assert_eq!(login(&answers), Ok(1));
+    assert!(asked.lock().unwrap().is_empty(), "{:?}", asked.lock().unwrap());
+    let said = fs::read_to_string(&seen).unwrap();
+    assert!(said.starts_with("127.0.0.1|--quiet|Enter passphrase for key"), "{said}");
+    assert_eq!(*announced.lock().unwrap(), ["127.0.0.1"]);
+    assert_eq!(logins(work.path()), 1);
+
+    // It fails: the user is asked, and told what it said last.
+    assert_eq!(login(&fails), Ok(1));
+    let questions = asked.lock().unwrap().clone();
+    assert_eq!(questions.len(), 1, "{questions:?}");
+    let notice = questions[0].notice.clone().unwrap_or_default();
+    assert!(notice.contains("no bridge running") && !notice.contains("starting"), "{notice}");
+    assert_eq!(logins(work.path()), 2);
+
+    // Its answer is refused: ssh asks again, and the user answers.
+    assert_eq!(login(&wrong), Ok(1));
+    let questions = asked.lock().unwrap().clone();
+    assert_eq!(questions.len(), 2, "{questions:?}");
+    let notice = questions[1].notice.clone().unwrap_or_default();
+    assert!(notice.contains("did not accept the login script's answer"), "{notice}");
+    assert_eq!(logins(work.path()), 3);
+}
+
 /// An sshd running as an ordinary user cannot check passwords, so every one is refused:
 /// ssh asks again, and the dialog shows what ssh said. A failed login remembers nothing.
 #[test]

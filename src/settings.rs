@@ -13,7 +13,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use layeredcfg::{Environment, Type, Value};
 use toml::de::DeTable;
 
-use crate::config::{Config, to_toml};
+use crate::config::{Config, LOGIN_SCRIPTS, to_toml};
 use crate::keymap::Keymap;
 
 /// The settings with a fixed set of values, in the order the page goes through them.
@@ -98,6 +98,7 @@ impl Row {
     pub fn description_id(&self) -> String {
         match self.kind {
             Kind::Keys => format!("key-{}", self.name()),
+            _ if self.section() == LOGIN_SCRIPTS => format!("setting-{LOGIN_SCRIPTS}"),
             _ => format!("setting-{}-{}", self.section(), self.name()),
         }
     }
@@ -106,6 +107,7 @@ impl Row {
     pub fn name_id(&self) -> String {
         match self.kind {
             Kind::Keys => format!("key-{}", self.name()),
+            _ if self.section() == LOGIN_SCRIPTS => format!("setting-{LOGIN_SCRIPTS}-name"),
             _ => format!("setting-{}-{}-name", self.section(), self.name()),
         }
     }
@@ -200,6 +202,8 @@ pub fn section_id(section: &str) -> String {
 #[cfg(test)]
 pub fn message_ids() -> Vec<String> {
     let mut ids = vec!["settings-on".to_owned(), "settings-off".to_owned()];
+    ids.extend([section_id(LOGIN_SCRIPTS), format!("setting-{LOGIN_SCRIPTS}")]);
+    ids.push(format!("setting-{LOGIN_SCRIPTS}-name"));
     for row in Source::none().rows().unwrap_or_default() {
         ids.extend([row.description_id(), row.name_id(), section_id(row.section())]);
         if let Kind::Choice(choices) = row.kind {
@@ -368,6 +372,11 @@ fn set(text: &str, key: &str, value: &str) -> Result<String> {
         return Ok(format!("{}{value}{}", &text[..at.start], &text[at.end..]));
     }
     let (section, name) = key.split_once('.').unwrap_or(("", key));
+    // A host's name in login_scripts may hold dots, which a bare key would split.
+    let bare = !name.is_empty()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let name =
+        if bare { name.to_owned() } else { toml::Value::String(name.to_owned()).to_string() };
     let line = format!("{name} = {value}\n");
     // The end of the section's last line that sets something, or of its header.
     let mut end = None;
@@ -501,6 +510,10 @@ mod tests {
         assert_eq!(set("", "ui.mouse", "false").unwrap(), "[ui]\nmouse = false\n");
         assert_eq!(set("[ui]", "ui.mouse", "false").unwrap(), "[ui]\nmouse = false\n");
         assert_eq!(set("# mine", "ui.mouse", "false").unwrap(), "# mine\n\n[ui]\nmouse = false\n");
+        assert_eq!(
+            set("", "login_scripts.login.example.org", "\"x\"").unwrap(),
+            "[login_scripts]\n\"login.example.org\" = \"x\"\n"
+        );
     }
 
     #[test]
@@ -573,6 +586,26 @@ mod tests {
             fs::read_to_string(&file).unwrap(),
             "[jobs]\n\n[keys]\ncopy = [\"F5\", \"y\"]\n"
         );
+    }
+
+    /// A login script is listed under its host, changed there, and gone once taken out.
+    #[test]
+    fn a_login_script_is_a_setting_of_its_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        fs::write(&file, "[login_scripts]\n\"login.example.org\" = \"old\"  # sso\n").unwrap();
+        let source = source(&file, &[], &[]);
+        let key = "login_scripts.login.example.org";
+        let rows = source.rows().unwrap();
+        let row = row(&rows, key);
+        assert_eq!((row.section(), row.name()), ("login_scripts", "login.example.org"));
+        assert_eq!((row.text(), row.kind, row.live), ("old".to_owned(), Kind::Text, false));
+        let (config, _) = source.write(key, Some(&Value::Str("new \"x\"".to_owned()))).unwrap();
+        assert_eq!(config.login_scripts["login.example.org"], "new \"x\"");
+        assert!(fs::read_to_string(&file).unwrap().ends_with("  # sso\n"));
+        source.write(key, None).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[login_scripts]\n");
+        assert!(!source.rows().unwrap().iter().any(|r| r.key == key));
     }
 
     #[test]

@@ -21,6 +21,10 @@
 //! for this server's account or `key_file`, never to one a server words, which OpenSSH
 //! marks with a `(user@host)` prefix, nor to a jump host's.
 //!
+//! A server may have a script of the user's that answers its questions, such as one that
+//! approves a single sign-on link ([`super::login_script`]): it is asked after those
+//! passwords and before the user, but never whether to trust a host key.
+//!
 //! An inline key (`key_pem`) goes into a private ssh-agent ([`crate::librse::agent`]),
 //! from memory, never into a file, and the ssh commands of that remote log in with it.
 //! An inline certificate (`pubkey`) is given to ssh in a file of the session's, and pinned
@@ -49,6 +53,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::backend::{Backend, RpcError};
+use super::login_script::{LoginScript, NoAnswer};
 use super::obscure::reveal;
 use super::pinned_keys::{self, Pins};
 use super::ssh_passwords::PasswordFile;
@@ -66,6 +71,9 @@ const RECHECK: Duration = Duration::from_secs(10);
 /// How long a login may take, not counting the time the user takes to answer: enough for
 /// a slow server or a push to a phone, not for a server that stalls after its banner.
 const LOGIN_TIME: Duration = Duration::from_secs(120);
+/// How long a login script may take for one answer: enough for a sign-in in a browser of
+/// its own.
+const SCRIPT_TIME: Duration = Duration::from_secs(120);
 /// How long asking a server whether it has rsync may take, through a master already up.
 const PROBE_TIME: Duration = Duration::from_secs(15);
 
@@ -128,6 +136,9 @@ pub(crate) const TRANSFER_ONLY: [&str; 12] = [
 /// Asks the user ssh's question; `None` when they cancel.
 pub type Prompter = dyn Fn(&SshQuestion) -> Option<SshAnswer> + Send + Sync;
 
+/// Told the host whose login script starts.
+pub type Announcer = dyn Fn(&str) + Send + Sync;
+
 /// A question from ssh for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshQuestion {
@@ -172,6 +183,9 @@ pub struct SystemSsh {
     /// it without a display.
     askpass: Option<PathBuf>,
     prompter: Mutex<Option<Arc<Prompter>>>,
+    /// The command that answers each host's questions.
+    scripts: BTreeMap<String, String>,
+    announcer: Mutex<Option<Arc<Announcer>>>,
     /// Remembered passwords; `None` when rse remembers none.
     passwords: Option<PasswordFile>,
     /// Why remembering a login's password failed last time, by its `password_key`.
@@ -218,6 +232,9 @@ struct Login {
     control: Vec<String>,
     /// Whether rse opened the master, and so closes it at the end.
     opened: bool,
+    /// The user's ssh config says how long the master stays (`ControlPersist`): rse neither
+    /// sets another time nor closes it, so that a login approved by hand serves them on.
+    users_persist: bool,
     checked: Option<Instant>,
     secrets: Secrets,
     /// Why the password or passphrase from rclone.conf cannot be used, if it cannot: told
@@ -240,6 +257,8 @@ struct Login {
     fallback: Option<HostKeys>,
     /// The remote's pinned host keys, which ssh checks the server against.
     pins: Option<Pins>,
+    /// What answers the server's questions before the user is asked.
+    script: Option<LoginScript>,
 }
 
 /// Clear-text answers from rclone.conf, then the remembered password, each offered to
@@ -270,6 +289,7 @@ struct Unusable {
 
 /// How ssh's questions were answered during one login.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools, reason = "separate facts of one login")]
 struct Asked {
     unused: Secrets,
     /// The remembered password was given; asked again, ssh refused it.
@@ -280,6 +300,11 @@ struct Asked {
     typed: Option<SshAnswer>,
     /// Why the remembered password could not be had.
     notice: Option<String>,
+    /// What each question the login script answered ended with: asked again, its answer did
+    /// not do.
+    scripted: Vec<String>,
+    /// The login script is not asked again during this login.
+    script_done: bool,
     /// ssh's log (`-E`), and how much of it has been read.
     log: Option<PathBuf>,
     log_read: usize,
@@ -354,6 +379,8 @@ impl SystemSsh {
             login_time: LOGIN_TIME,
             askpass,
             prompter: Mutex::new(None),
+            scripts: BTreeMap::new(),
+            announcer: Mutex::new(None),
             passwords: None,
             save_errors: Mutex::new(HashMap::new()),
             routes: Mutex::new(HashMap::new()),
@@ -369,6 +396,19 @@ impl SystemSsh {
     pub fn set_prompter(&self, prompter: Box<Prompter>) {
         if let Ok(mut p) = self.prompter.lock() {
             *p = Some(Arc::from(prompter));
+        }
+    }
+
+    /// Sets the commands that answer what a server asks when logging in, by its host: as an
+    /// address or a remote names it, or as ssh resolves it. Until then there are none.
+    pub fn set_login_scripts(&mut self, scripts: BTreeMap<String, String>) {
+        self.scripts = scripts;
+    }
+
+    /// Sets whom to tell that a login script starts.
+    pub fn set_announcer(&self, announcer: Box<Announcer>) {
+        if let Ok(mut a) = self.announcer.lock() {
+            *a = Some(Arc::from(announcer));
         }
     }
 
@@ -549,6 +589,14 @@ impl SystemSsh {
                 format!("ControlPath={}/%C-{}", dir.display(), options_tag(&dest)),
             ]
         };
+        let users_persist = own_sharing
+            && effective.get("controlpersist").is_some_and(|v| v != "no" && v != "false");
+        let hosts: Vec<&str> = [params.get("host"), effective.get("hostname")]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        let script = LoginScript::find(&self.scripts, &hosts);
         let (secrets, unusable) = conf_secrets(name, &params);
         let password_key = login_key(&effective);
         let fs_name = ssh_fs_name(name, &params, &ssh_command(&control, &dest));
@@ -556,6 +604,7 @@ impl SystemSsh {
             dest,
             control,
             opened: false,
+            users_persist,
             checked: None,
             secrets,
             unusable,
@@ -570,6 +619,7 @@ impl SystemSsh {
             },
             fallback,
             pins,
+            script,
         };
         if let Some((agent, key)) = agent {
             if let Err(why) = self.add_key(&agent, &key, &login)? {
@@ -813,20 +863,15 @@ impl SystemSsh {
         // messages go to a file instead.
         let n = self.next_log.fetch_add(1, Ordering::SeqCst);
         let log = dir.join(format!("open-{}-{n}.log", std::process::id()));
-        let mut args: Vec<String> = [
-            "-E",
-            &log.to_string_lossy(),
-            "-o",
-            "ConnectTimeout=15",
-            "-o",
-            "ControlMaster=yes",
-            "-o",
-            &format!("ControlPersist={PERSIST}"),
-        ]
-        .iter()
-        .chain(&TRANSFER_ONLY)
-        .map(|s| (*s).to_owned())
-        .collect();
+        let mut args: Vec<String> =
+            ["-E", &log.to_string_lossy(), "-o", "ConnectTimeout=15", "-o", "ControlMaster=yes"]
+                .iter()
+                .chain(&TRANSFER_ONLY)
+                .map(|s| (*s).to_owned())
+                .collect();
+        if !login.users_persist {
+            args.extend(["-o".to_owned(), format!("ControlPersist={PERSIST}")]);
+        }
         args.extend(login.control.iter().cloned());
         args.extend(["-N".to_owned(), "-f".to_owned()]);
         args.extend(login.dest.iter().cloned());
@@ -948,7 +993,8 @@ impl SystemSsh {
             match listener.accept() {
                 Ok((stream, _)) => {
                     let asking = Instant::now();
-                    let answer = self.answer(stream, login, asked);
+                    let mut gone = || !matches!(child.try_wait(), Ok(None));
+                    let answer = self.answer(stream, login, asked, &mut gone);
                     deadline += asking.elapsed();
                     if answer == Answer::Cancelled {
                         // The user gave this login up: end it, rather than let ssh, or a
@@ -987,8 +1033,52 @@ impl SystemSsh {
         }
     }
 
-    /// Answers one question from the askpass program.
-    fn answer(&self, mut stream: UnixStream, login: &Login, asked: &mut Asked) -> Answer {
+    /// What the login script says to `prompt`, if there is one to ask; why it gave no
+    /// answer, or that its last one did not do, is for the user.
+    fn scripted(
+        &self,
+        login: &Login,
+        prompt: &str,
+        asked: &mut Asked,
+        gone: &mut dyn FnMut() -> bool,
+    ) -> Scripted {
+        let Some(script) = login.script.as_ref().filter(|_| !asked.script_done) else {
+            return Scripted::No(None);
+        };
+        if is_confirmation(prompt) {
+            return Scripted::No(None);
+        }
+        let host = script.host.as_str();
+        let asks = last_line(prompt);
+        if asked.scripted.iter().any(|a| a == asks) {
+            asked.script_done = true;
+            return Scripted::No(Some(tr!("login-script-refused", host = host)));
+        }
+        if let Some(announce) = self.announcer.lock().ok().and_then(|a| a.clone()) {
+            announce(host);
+        }
+        match script.answer(prompt, SCRIPT_TIME, gone) {
+            Ok(text) => {
+                asked.scripted.push(asks.to_owned());
+                Scripted::Answer(text)
+            }
+            Err(NoAnswer::Gone) => Scripted::Gone,
+            Err(NoAnswer::Failed(why)) => {
+                asked.script_done = true;
+                note(&format!("{}: the login script for {host}: {why}", login.remote));
+                Scripted::No(Some(tr!("login-script-failed", host = host, error = why)))
+            }
+        }
+    }
+
+    /// Answers one question from the askpass program; `gone` says whether ssh ended.
+    fn answer(
+        &self,
+        mut stream: UnixStream,
+        login: &Login,
+        asked: &mut Asked,
+        gone: &mut dyn FnMut() -> bool,
+    ) -> Answer {
         let mut request = String::new();
         if stream.set_nonblocking(false).is_err() || stream.read_to_string(&mut request).is_err() {
             return Answer::Failed;
@@ -1001,19 +1091,27 @@ impl SystemSsh {
             .is_some_and(|k| login.key_file.as_deref().is_some_and(|f| shown_as(f, k)));
         let ssh_said = asked.ssh_said();
         let refused = std::mem::take(&mut asked.remembered_last);
-        let unused = &mut asked.unused;
         let reply = if kind == "none" {
             // Only information, such as "confirm user presence": nothing to answer.
             Some(String::new())
-        } else if our_key && unused.passphrase.is_some() {
-            unused.passphrase.take()
-        } else if password && owned && unused.password.is_some() {
-            unused.password.take()
-        } else if password && owned && unused.remembered.is_some() {
+        } else if our_key && asked.unused.passphrase.is_some() {
+            asked.unused.passphrase.take()
+        } else if password && owned && asked.unused.password.is_some() {
+            asked.unused.password.take()
+        } else if password && owned && asked.unused.remembered.is_some() {
             asked.gave_remembered = true;
             asked.remembered_last = true;
-            unused.remembered.take()
+            asked.unused.remembered.take()
         } else {
+            let script_said = match self.scripted(login, prompt, asked, gone) {
+                Scripted::Answer(text) => {
+                    let _ = stream.write_all(format!("OK\n{text}").as_bytes());
+                    return Answer::Given;
+                }
+                Scripted::Gone => return Answer::Failed,
+                Scripted::No(why) => why,
+            };
+            let unused = &asked.unused;
             let Some(ask) = self.prompter.lock().ok().and_then(|p| p.clone()) else {
                 // Nobody to ask yet: a failed login, not a cancelled one.
                 let _ = stream.write_all(b"NO\n");
@@ -1044,7 +1142,8 @@ impl SystemSsh {
             } else {
                 asked.notice.clone()
             };
-            let notes: Vec<String> = conf.into_iter().chain(own).chain(ssh_said).collect();
+            let notes: Vec<String> =
+                conf.into_iter().chain(own).chain(script_said).chain(ssh_said).collect();
             let notice = (!notes.is_empty()).then(|| notes.join("\n"));
             let question = SshQuestion {
                 confirm: !password && is_confirmation(prompt),
@@ -1071,6 +1170,21 @@ impl SystemSsh {
         let _ = stream.write_all(bytes.as_bytes());
         answer
     }
+}
+
+/// What came of asking the login script.
+enum Scripted {
+    Answer(String),
+    /// None, with why when the user is to know.
+    No(Option<String>),
+    /// The login ended meanwhile.
+    Gone,
+}
+
+/// The last line of `prompt` that says something: what a question of several lines, with a
+/// link of its own each time, asks for.
+fn last_line(prompt: &str) -> &str {
+    prompt.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or_default()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1141,7 +1255,8 @@ impl Backend for SystemSsh {
 }
 
 impl SystemSsh {
-    /// Closes the master connections rse opened. Finalizing does this too.
+    /// Closes the master connections rse opened, but those the user's ssh config keeps for a
+    /// time of its own. Finalizing does this too.
     pub fn close_masters(&self) {
         let routes: Vec<_> =
             self.routes.lock().map(|r| r.values().cloned().collect()).unwrap_or_default();
@@ -1149,6 +1264,7 @@ impl SystemSsh {
             if let Ok(route) = route.lock()
                 && let Route::Ssh(login) = &*route
                 && login.opened
+                && !login.users_persist
             {
                 let mut args = login.control.clone();
                 args.extend(["-O".to_owned(), "exit".to_owned()]);
@@ -1750,7 +1866,7 @@ pub(crate) fn space_sep_quote(arg: &str) -> String {
 
 /// Ends ssh, started in a session of its own, with what it started there, such as a
 /// `ProxyCommand`; then waits for it.
-fn end_session(child: &mut std::process::Child) {
+pub(super) fn end_session(child: &mut std::process::Child) {
     use rustix::process::{Pid, Signal, kill_process_group};
     let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
     let _ = child.kill();
@@ -1794,7 +1910,7 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
 /// Starts `cmd` in a session of its own, without a controlling terminal: ssh then cannot
 /// ask on the terminal rse draws on, and its process group is its pid (`end_session`).
 #[allow(unsafe_code)]
-fn in_a_session_of_its_own(cmd: &mut Command) {
+pub(super) fn in_a_session_of_its_own(cmd: &mut Command) {
     let detach = || {
         rustix::process::setsid()?;
         Ok(())
@@ -1972,7 +2088,7 @@ mod tests {
         let (mut ours, theirs) = UnixStream::pair().unwrap();
         ours.write_all(format!("\n{prompt}").as_bytes()).unwrap();
         ours.shutdown(std::net::Shutdown::Write).unwrap();
-        ssh.answer(theirs, login, asked);
+        ssh.answer(theirs, login, asked, &mut || false);
         let mut reply = String::new();
         ours.read_to_string(&mut reply).unwrap();
         reply.strip_prefix("OK\n").map(str::to_owned)
@@ -2398,6 +2514,8 @@ mod tests {
             login_time: LOGIN_TIME,
             askpass: None,
             prompter: Mutex::new(None),
+            scripts: BTreeMap::new(),
+            announcer: Mutex::new(None),
             passwords: Some(PasswordFile::new(path.to_owned())),
             save_errors: Mutex::new(HashMap::new()),
             routes: Mutex::new(HashMap::new()),
@@ -2417,6 +2535,7 @@ mod tests {
             dest: vec!["box".to_owned()],
             control: Vec::new(),
             opened: false,
+            users_persist: false,
             checked: None,
             secrets: Secrets::default(),
             unusable: Unusable::default(),
@@ -2427,6 +2546,7 @@ mod tests {
             key_file: Some("/k/id".to_owned()),
             fallback: None,
             pins: None,
+            script: None,
         };
         (ssh, login, questions, answers)
     }
@@ -2639,6 +2759,8 @@ mod tests {
             login_time: LOGIN_TIME,
             askpass: None,
             prompter: Mutex::new(None),
+            scripts: BTreeMap::new(),
+            announcer: Mutex::new(None),
             passwords: None,
             save_errors: Mutex::new(HashMap::new()),
             routes: Mutex::new(HashMap::new()),

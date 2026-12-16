@@ -495,7 +495,18 @@ copy = ["F5", "c"]       # 任何操作，按下面的名称
 .PP
 设置页面（\fBF4\fR）列出所有设置和配置文件给它们的值，可以直接在上面修改：开关类和只有几个取值的设置，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该设置则展开它的取值列表供选择；其余设置按 Enter 或单击进入编辑，按键写成用空格隔开的按键名。Del 把设置从文件里删掉，即恢复默认值。每次修改都立即写入配置文件，文件的其余部分（包括注释）保持原样；不符合设置的值不会写入。\fBui.show_hidden\fR、\fBui.hidden_scope\fR、\fBui.mouse\fR、\fBui.multi_select_modifier\fR、\fBui.drop_action\fR、\fBui.language\fR、\fBui.key_mode\fR、\fBjobs.max_concurrent\fR、重试的各项设置（\fBjobs.retries\fR、\fBjobs.retry_delay\fR、\fBjobs.retry_backoff\fR、\fBjobs.chunked_retry\fR、\fBjobs.chunk_size\fR）和按键立即生效，其余设置下次启动时生效。环境变量或 \fB\-\-set\fR 为本次运行设了某项设置时，页面会在文件的值旁边显示那个值。
 .SH 经由 OpenSSH 的 SFTP
-rse 经由系统 ssh 访问 sftp 服务器，所以 \fI\(ti/.ssh/config\fR 里的设置都适用。每台服务器只登录一次，并保持这条主连接；rclone 的所有连接都经由它，所以服务器每次会话只看到一次登录。这条连接不转发 agent、X11 或端口。ssh 要的密码、密钥口令或一次性验证码在对话框里询问，对话框可以记住密码（见\fB文件\fR一节）。没有 ssh、\fBrclone.system_ssh\fR 为 false、远程需要只有 rclone 内置 ssh 才能做的事，或经由 ssh 登录失败时，改用 rclone 内置的 ssh；这时它按 ssh 的 \fIknown_hosts\fR 检查主机密钥。
+rse 经由系统 ssh 访问 sftp 服务器，所以 \fI\(ti/.ssh/config\fR 里的设置都适用。每台服务器只登录一次，并保持这条主连接；rclone 的所有连接都经由它，所以服务器每次会话只看到一次登录。这条连接不转发 agent、X11 或端口。ssh 要的密码、密钥口令或一次性验证码在对话框里询问，对话框可以记住密码（见\fB文件\fR一节）。要求在网页上登录的服务器，会在对话框里显示它的完整提示，包括链接，并有打开链接（rse 所在的机器有图形界面时）和通过终端复制链接的按钮；在网页上登录后按 Enter。没有 ssh、\fBrclone.system_ssh\fR 为 false、远程需要只有 rclone 内置 ssh 才能做的事，或经由 ssh 登录失败时，改用 rclone 内置的 ssh；这时它按 ssh 的 \fIknown_hosts\fR 检查主机密钥。
+.PP
+也可以让登录脚本替你回答：
+.PP
+.EX
+[login_scripts]
+"<HOST>" = "<COMMAND>"
+.EE
+.PP
+\fIHOST\fR 是远程或地址里写的服务器名，或者它在 \fI\(ti/.ssh/config\fR 里的 \fBHostName\fR。ssh 每次提问（主机密钥的确认除外），rse 都用 sh 运行一次 \fICOMMAND\fR，最后一个参数是 ssh 的提问，\fBRSE_LOGIN_HOST\fR 设为 \fIHOST\fR，和 ssh 运行 \fBSSH_ASKPASS\fR 程序的方式相同。脚本在 2 分钟内以状态 0 退出时，它输出的第一行就是回答（空行相当于按 Enter）；否则，或者服务器又问了同一个问题，就改在对话框里问你，并显示脚本在 stderr 上的最后一行。
+.PP
+如果主连接是你自己的 \fBControlMaster\fR、\fBControlPath\fR 和 \fBControlPersist\fR 设置的，它按 \fBControlPersist\fR 保持，rse 退出后也不关闭。
 .PP
 连不上服务器或登录被拒绝时，窗格显示错误，错误下方是这台服务器的主机（\fBme@box:2222\fR）。按 Enter 或点击它就可以修改，再按 Enter 在新主机上打开同一个路径；没有改动时重新连接同一台主机。无论哪种情况，rse 都会重新判断系统 ssh 能不能连上这台服务器，以及能不能用 rsync。按地址打开的服务器，以及没有自己设置 \fBssh\fR 命令的 sftp、ftp、smb 远程都可以这样改主机；新主机不会写进 \fIrclone.conf\fR。
 .SH 环境变量

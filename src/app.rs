@@ -487,11 +487,68 @@ pub enum Dialog {
         text: String,
         cursor: usize,
     },
+    /// A server's question with a web link to sign in at: what it says, and the buttons to
+    /// open the link, to copy it and to go on, with `text` as the answer when it asks for
+    /// one.
+    SshLink {
+        link: SignIn,
+        text: String,
+        cursor: usize,
+        focus: usize,
+    },
     /// A yes-or-no question of ssh's own, such as whether to trust a new host key.
     SshConfirm {
         question: String,
         focus: usize,
     },
+}
+
+/// A server's question that holds a web link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignIn {
+    /// What the server says.
+    pub question: String,
+    pub url: String,
+    /// The server takes text, such as a code the page shows, not only Enter.
+    pub wants_text: bool,
+    /// There is a browser to open the link in.
+    pub can_open: bool,
+    /// Why the user is asked, as for a password.
+    pub notice: Option<String>,
+}
+
+/// What a button of [`Dialog::SshLink`] does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SignInButton {
+    Open,
+    Copy,
+    GoOn,
+    Cancel,
+}
+
+impl SignIn {
+    fn new(q: &SshQuestion, url: &str, can_open: bool) -> Self {
+        let last = q.prompt.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or_default();
+        let last = last.to_lowercase();
+        let enter = ["press enter", "press return", "hit enter", "press <enter", "press [enter"];
+        Self {
+            question: q.prompt.clone(),
+            url: url.to_owned(),
+            wants_text: !enter.iter().any(|e| last.contains(e)),
+            can_open,
+            notice: q.notice.clone(),
+        }
+    }
+
+    fn buttons(&self) -> &'static [SignInButton] {
+        use SignInButton::{Cancel, Copy, GoOn, Open};
+        if self.can_open { &[Open, Copy, GoOn, Cancel] } else { &[Copy, GoOn, Cancel] }
+    }
+
+    /// Where the button to go on is.
+    fn go_on(&self) -> usize {
+        self.buttons().iter().position(|b| *b == SignInButton::GoOn).unwrap_or(0)
+    }
 }
 
 impl Dialog {
@@ -513,6 +570,16 @@ impl Dialog {
             Self::Leave { .. } => vec![tr!("button-pause-and-leave"), tr!("button-stay")],
             Self::Input { .. } => vec![tr!("button-ok"), tr!("button-cancel")],
             Self::SshConfirm { .. } => vec![tr!("button-yes"), tr!("button-no")],
+            Self::SshLink { link, .. } => link
+                .buttons()
+                .iter()
+                .map(|b| match b {
+                    SignInButton::Open => tr!("button-open-link"),
+                    SignInButton::Copy => tr!("button-copy-link"),
+                    SignInButton::GoOn => tr!("button-continue"),
+                    SignInButton::Cancel => tr!("button-cancel"),
+                })
+                .collect(),
             Self::JobFailed { chunkable, .. } => {
                 let mut buttons = vec![tr!("button-retry-now")];
                 if *chunkable {
@@ -540,6 +607,7 @@ impl Dialog {
             | Self::JobSourceMissing { focus, .. }
             | Self::Drop { focus, .. }
             | Self::SshConfirm { focus, .. }
+            | Self::SshLink { focus, .. }
             | Self::JobFailed { focus, .. }
             | Self::Quit { focus, .. }
             | Self::Leave { focus, .. } => Some(focus),
@@ -556,6 +624,7 @@ impl Dialog {
             | Self::JobSourceMissing { focus, .. }
             | Self::Drop { focus, .. }
             | Self::SshConfirm { focus, .. }
+            | Self::SshLink { focus, .. }
             | Self::JobFailed { focus, .. }
             | Self::Quit { focus, .. }
             | Self::Leave { focus, .. } => Some(*focus),
@@ -764,6 +833,10 @@ pub struct App {
     /// other dialog is.
     ssh_prompts: VecDeque<(SshQuestion, crossbeam_channel::Sender<Option<SshAnswer>>)>,
     ssh_prompt_shown: bool,
+    /// What opens a web link, where there is a browser.
+    pub(crate) opener: Option<&'static str>,
+    /// Text for the terminal's clipboard, which the event loop takes there.
+    pub copied: Option<String>,
     /// Jobs that found their target taken, with what it has, oldest first; asked about
     /// once no other dialog is open.
     job_conflicts: Vec<(JobId, Entry)>,
@@ -845,6 +918,8 @@ impl App {
             passwords,
             ssh_prompts: VecDeque::new(),
             ssh_prompt_shown: false,
+            opener: crate::desktop::opener(),
+            copied: None,
             job_conflicts: Vec::new(),
             job_missing: Vec::new(),
             job_failures: Vec::new(),
@@ -949,6 +1024,9 @@ impl App {
                 Err(e) => self.log_error(tr!("listing-remotes-failed", error = e.to_string())),
             },
             Event::Obscured { req, result } => self.on_obscured(req, result),
+            Event::LoginScript(host) => {
+                self.show(tr!("login-script-running", host = host), Life::Long);
+            }
             Event::SshPrompt { question, reply } => self.ssh_prompts.push_back((question, reply)),
             Event::Jobs(snaps) => self.on_jobs(snaps, now),
             Event::JobStarted { id, engine, resumable, chunkable } => {
@@ -1496,6 +1574,7 @@ impl App {
 
     // ----- dialogs ----------------------------------------------------------------
 
+    #[allow(clippy::too_many_lines, reason = "one arm per kind of dialog")]
     fn dialog_key(&mut self, key: KeyEvent, now: Instant) {
         let Some(mut dialog) = self.dialog.take() else { return };
         match &mut dialog {
@@ -1589,6 +1668,7 @@ impl App {
             | Dialog::JobFailed { .. }
             | Dialog::Drop { .. }
             | Dialog::SshConfirm { .. }
+            | Dialog::SshLink { .. }
             | Dialog::Quit { .. }
             | Dialog::Bookmarks { .. }
             | Dialog::Leave { .. } => {
@@ -1608,6 +1688,15 @@ impl App {
         if leaves && self.keymap.pane_action(&key) == Some(Action::Quit) {
             self.press_button(std::mem::replace(dialog, Dialog::Filter), 0, now);
             return false;
+        }
+        if let Dialog::SshLink { link, text, cursor, focus } = dialog
+            && link.wants_text
+            && matches!(key.code, KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete)
+        {
+            // Typing the answer: Enter then sends it.
+            edit_text(text, cursor, key.code, key.modifiers);
+            *focus = link.go_on();
+            return true;
         }
         match key.code {
             KeyCode::Esc => return false,
@@ -1894,6 +1983,7 @@ impl App {
             Some(
                 Dialog::Input { purpose: InputPurpose::SshPrompt { .. }, .. }
                     | Dialog::SshConfirm { .. }
+                    | Dialog::SshLink { .. }
             )
         );
         if self.ssh_prompt_shown && !showing {
@@ -1909,6 +1999,11 @@ impl App {
             self.dialog = Some(if q.confirm {
                 // No is the default: trusting a server's key must be a choice.
                 Dialog::SshConfirm { question: q.prompt.clone(), focus: 1 }
+            } else if let Some(url) = crate::desktop::link(&q.prompt) {
+                // Enter goes on, as it does in a terminal.
+                let link = SignIn::new(q, url, self.opener.is_some());
+                let focus = link.go_on();
+                Dialog::SshLink { link, text: String::new(), cursor: 0, focus }
             } else {
                 let purpose = InputPurpose::SshPrompt {
                     question: q.prompt.clone(),
@@ -1918,6 +2013,38 @@ impl App {
                 input(purpose, String::new())
             });
             self.ssh_prompt_shown = true;
+        }
+    }
+
+    /// A button of the dialog of a sign-in link. Opening and copying leave it open, on the
+    /// button to go on, for when the user has signed in.
+    fn press_sign_in(&mut self, link: SignIn, text: String, cursor: usize, button: usize) {
+        let reply = match link.buttons().get(button) {
+            Some(SignInButton::Open) => {
+                let opened = crate::desktop::open(self.opener.unwrap_or_default(), &link.url);
+                if let Err(e) = opened {
+                    self.show(tr!("link-not-opened", error = e.to_string()), Life::Long);
+                }
+                None
+            }
+            Some(SignInButton::Copy) => {
+                self.copied = Some(link.url.clone());
+                self.say(tr!("link-copied"));
+                None
+            }
+            Some(SignInButton::GoOn) => {
+                Some(Some(SshAnswer { text: text.clone(), remember: false }))
+            }
+            Some(SignInButton::Cancel) | None => Some(None),
+        };
+        if let Some(reply) = reply {
+            self.ssh_prompt_shown = false;
+            if let Some((_, to)) = self.ssh_prompts.pop_front() {
+                let _ = to.send(reply);
+            }
+        } else {
+            let focus = link.go_on();
+            self.dialog = Some(Dialog::SshLink { link, text, cursor, focus });
         }
     }
 
@@ -2127,6 +2254,9 @@ impl App {
                 if button == 0 {
                     self.go(pane, *loc);
                 }
+            }
+            Dialog::SshLink { link, text, cursor, .. } => {
+                self.press_sign_in(link, text, cursor, button);
             }
             Dialog::SshConfirm { .. } => {
                 self.ssh_prompt_shown = false;

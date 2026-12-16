@@ -8,7 +8,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
 use super::panes::wrap;
 use super::text::{ellipsize_middle, ellipsize_name, fit, format_time, human_size, shown, width};
-use crate::app::{App, Dialog, InputPurpose, Plan, job_label};
+use crate::app::{App, Dialog, InputPurpose, Plan, SignIn, job_label};
 use crate::event::{Entry, JobId, Mark};
 use crate::jobs::{JobState, OpKind, same_name};
 use crate::keymap::Action;
@@ -87,6 +87,9 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
         Dialog::SshConfirm { question, focus } => {
             let lines: Vec<_> = question.lines().map(|l| plain(l.to_owned())).collect();
             boxed(buf, screen, &tr!("ssh-title"), &lines, &dialog.buttons(), Some(*focus))
+        }
+        Dialog::SshLink { link, text, cursor, focus } => {
+            sign_in(buf, screen, link, (text, *cursor), &dialog.buttons(), *focus)
         }
         Dialog::Settings(page) => super::settings::draw(buf, screen, app, page),
         Dialog::Filter | Dialog::Line { .. } | Dialog::Bookmarks { .. } => Drawn::default(),
@@ -471,6 +474,57 @@ pub(super) fn frame(buf: &mut Buffer, rect: Rect, title: &str) -> Rect {
     inner
 }
 
+/// What a server says, in lines of `w` cells, whole when `room` lines hold it: else
+/// without its blank lines, and then without its first ones, since it asks at the end.
+fn server_words(question: &str, w: usize, room: usize) -> Vec<String> {
+    let mut lines: Vec<String> =
+        question.trim().lines().flat_map(|l| wrap(shown(l.trim_end()).as_ref(), w)).collect();
+    if lines.len() > room {
+        lines.retain(|l| !l.trim().is_empty());
+    }
+    lines.split_off(lines.len().saturating_sub(room))
+}
+
+/// A server's question with a link to sign in at, a field when it takes text, and the
+/// buttons.
+fn sign_in(
+    buf: &mut Buffer,
+    screen: Rect,
+    link: &SignIn,
+    (text, cursor): (&str, usize),
+    buttons: &[String],
+    focus: usize,
+) -> Drawn {
+    let w = screen.width.saturating_sub(4).clamp(20, 76).min(screen.width);
+    // The border, a blank line and the buttons, and the field.
+    let around = if link.wants_text { 5 } else { 4 };
+    let room = usize::from(screen.height.saturating_sub(around));
+    let lines = server_words(&link.question, usize::from(w.saturating_sub(4)), room);
+    let h = u16::try_from(lines.len()).unwrap_or(u16::MAX).saturating_add(around);
+    let rect = centered(screen, w, h);
+    let inner = frame(buf, rect, &tr!("ssh-title"));
+    let inner_w = usize::from(inner.width.saturating_sub(2));
+    let bottom = inner.y + inner.height;
+    let mut y = inner.y;
+    for line in lines.iter().take(usize::from(inner.height)) {
+        buf.set_stringn(inner.x + 1, y, line, inner_w, Style::new());
+        y += 1;
+    }
+    let mut at = None;
+    if link.wants_text && y < bottom {
+        let field = Rect::new(inner.x + 1, y, u16::try_from(inner_w).unwrap_or(0), 1);
+        let underline = Style::new().add_modifier(Modifier::UNDERLINED);
+        let masked = "•".repeat(text.chars().count());
+        let p = Field::new(&masked, cursor).style(underline).render(field, buf);
+        at = Some((p.x, p.y));
+    }
+    let buttons = button_row(buf, inner, buttons, Some(focus));
+    if let Some(notice) = &link.notice {
+        notice_window(buf, screen, rect, notice);
+    }
+    Drawn { rect: Some(rect), buttons, cursor: at, ..Drawn::default() }
+}
+
 fn input(
     buf: &mut Buffer,
     screen: Rect,
@@ -494,9 +548,8 @@ fn input(
                 address = format!("{}://{}", a.endpoint.scheme.name(), a.endpoint.authority())
             ),
         ),
-        InputPurpose::SshPrompt { question, .. } => {
-            (tr!("ssh-title"), shown(question).into_owned())
-        }
+        // The server's own words, in as many lines as it wrote.
+        InputPurpose::SshPrompt { .. } => (tr!("ssh-title"), String::new()),
     };
     let remember = match purpose {
         InputPurpose::SshPrompt { remember, .. } => *remember,
@@ -510,29 +563,34 @@ fn input(
         text
     };
     let w = screen.width.saturating_sub(4).clamp(20, 76).min(screen.width);
-    let rect = centered(screen, w, if remember.is_some() { 7 } else { 6 });
+    // The border, the field, a blank line and the buttons, and the box.
+    let around = if remember.is_some() { 6 } else { 5 };
+    let prompt_w = usize::from(w.saturating_sub(4));
+    let prompt = if let InputPurpose::SshPrompt { question, .. } = purpose {
+        server_words(question, prompt_w, usize::from(screen.height.saturating_sub(around)).max(1))
+    } else {
+        vec![ellipsize_middle(&prompt, prompt_w)]
+    };
+    let lines = u16::try_from(prompt.len()).unwrap_or(u16::MAX).max(1);
+    let rect = centered(screen, w, around.saturating_add(lines));
     let inner = frame(buf, rect, &title);
     let inner_w = usize::from(inner.width.saturating_sub(2));
-    buf.set_stringn(
-        inner.x + 1,
-        inner.y,
-        ellipsize_middle(&prompt, inner_w),
-        inner_w,
-        Style::new(),
-    );
-    let field = Rect::new(inner.x + 1, inner.y + 1, u16::try_from(inner_w).unwrap_or(0), 1);
+    for (y, line) in (inner.y..inner.y + inner.height).zip(&prompt) {
+        buf.set_stringn(inner.x + 1, y, line, inner_w, Style::new());
+    }
+    let field = Rect::new(inner.x + 1, inner.y + lines, u16::try_from(inner_w).unwrap_or(0), 1);
     let underline = Style::new().add_modifier(Modifier::UNDERLINED);
     let mut at = Position::new(field.x, field.y);
-    if inner.height > 1 {
+    if inner.height > lines {
         at = Field::new(text, cursor).style(underline).render(field, buf);
     }
     let mut buttons = button_row(buf, inner, &[tr!("button-ok"), tr!("button-cancel")], None);
     if let Some(on) = remember
-        && inner.height > 3
+        && inner.height > lines + 2
     {
         let label = format!("[{}] {}", if on { "x" } else { " " }, tr!("ssh-remember"));
         let hint = format!("  {}", tr!("ssh-remember-key"));
-        let (x, y) = (inner.x + 1, inner.y + 2);
+        let (x, y) = (inner.x + 1, inner.y + lines + 1);
         buf.set_stringn(x, y, &label, inner_w, Style::new());
         let label_w = width(&label).min(inner_w);
         buf.set_stringn(

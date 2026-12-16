@@ -1,5 +1,6 @@
 //! `rse`: command line, start-up, the event loop and clean shutdown.
 
+use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -364,7 +365,7 @@ fn run(cli: &Cli) -> Result<()> {
     // An external rcd runs its own ssh, on its own machine.
     let mut ssh = None;
     if config.rclone.system_ssh && cli.rcd.is_none() {
-        let wrapped = system_ssh(backend);
+        let wrapped = system_ssh(backend, config.login_scripts.clone());
         ssh = Some(wrapped.clone());
         backend = wrapped;
     }
@@ -450,6 +451,10 @@ fn run(cli: &Cli) -> Result<()> {
 
 /// Questions from ssh (passwords, codes) are asked in the interface, through `tx`.
 fn ask_in_interface(ssh: &SystemSsh, tx: Sender<Event>) {
+    let scripts = tx.clone();
+    ssh.set_announcer(Box::new(move |host| {
+        let _ = scripts.send(Event::LoginScript(host.to_owned()));
+    }));
     ssh.set_prompter(Box::new(move |question| {
         let (reply, answer) = crossbeam_channel::bounded(1);
         tx.send(Event::SshPrompt { question: question.clone(), reply }).ok()?;
@@ -457,13 +462,15 @@ fn ask_in_interface(ssh: &SystemSsh, tx: Sender<Event>) {
     }));
 }
 
-/// sftp through the system ssh around `backend`, remembering passwords in the usual file.
-fn system_ssh(backend: Arc<dyn Backend>) -> Arc<SystemSsh> {
+/// sftp through the system ssh around `backend`, remembering passwords in the usual file;
+/// `scripts` answer the servers' questions, by host.
+fn system_ssh(backend: Arc<dyn Backend>, scripts: BTreeMap<String, String>) -> Arc<SystemSsh> {
     let dir = SystemSsh::default_socket_dir();
     let mut ssh = SystemSsh::new(backend, &dir, std::env::current_exe().ok());
     if let Some(path) = PasswordFile::default_path() {
         ssh.set_password_file(PasswordFile::new(path));
     }
+    ssh.set_login_scripts(scripts);
     Arc::new(ssh)
 }
 
@@ -768,6 +775,9 @@ fn event_loop(
         }
         if app.quit == QuitState::Done {
             return Ok(());
+        }
+        if let Some(text) = app.copied.take() {
+            execute!(io::stdout(), crossterm::style::Print(rse::desktop::copy_sequence(&text)))?;
         }
         // The settings page turns the mouse on and off.
         if app.ui.mouse != mouse {

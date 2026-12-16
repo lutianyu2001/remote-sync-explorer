@@ -646,6 +646,104 @@ fn ssh_questions_are_asked_in_a_dialog() {
     assert_eq!(answer.try_recv(), Ok(Some(typed("x", false))));
 }
 
+const SIGN_IN: &str = "(me@login.example.org) \n\
+    ==================================================\n\
+    \x20 Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH\n\
+    \x20 Code: ABCD-EFGH\n\
+    \x20 Authenticate with your credentials\n\
+    ==================================================\n\
+    \n\
+    Press ENTER after approving in the browser: ";
+
+/// A server that sends a link to sign in at: its words are shown whole, the link can be
+/// copied, and Enter goes on with an empty answer, as in a terminal.
+#[test]
+fn a_sign_in_link_is_shown_whole_and_enter_goes_on() {
+    let mut h = standard();
+    h.app.opener = None;
+    let answer = ssh_asks(&mut h, SIGN_IN);
+    let url = "https://sso.example.org/realms/x/device?user_code=ABCD-EFGH";
+    for words in [url, "Code: ABCD-EFGH", "Press ENTER after approving in the browser:"] {
+        assert!(h.screen.contains(words), "{words}\n{}", h.screen);
+    }
+    assert!(h.screen.contains("Copy link") && h.screen.contains("Continue"), "{}", h.screen);
+    assert!(!h.screen.contains("Open link"), "no browser\n{}", h.screen);
+    assert!(!h.screen.contains('•'), "no field for Enter alone\n{}", h.screen);
+
+    // Copying keeps the dialog, on Continue.
+    let (x, y) = h.find("Copy link");
+    h.click(x + 1, y);
+    assert_eq!(h.app.copied.as_deref(), Some(url));
+    assert!(h.screen.contains("Link copied"), "{}", h.screen);
+    assert!(matches!(h.app.dialog, Some(Dialog::SshLink { .. })));
+    assert!(answer.try_recv().is_err(), "not answered yet");
+    h.press(KeyCode::Enter);
+    assert_eq!(answer.try_recv(), Ok(Some(typed("", false))));
+    assert_eq!(h.app.dialog, None);
+
+    // Esc cancels the login.
+    let answer = ssh_asks(&mut h, SIGN_IN);
+    h.press(KeyCode::Esc);
+    assert_eq!(answer.try_recv(), Ok(None));
+    assert_eq!(h.app.dialog, None);
+}
+
+/// With a browser the link can be opened; a server that asks for text takes what is typed.
+#[test]
+fn a_sign_in_link_opens_and_a_code_can_be_typed() {
+    let mut h = standard();
+    h.app.opener = Some("true");
+    let answer = ssh_asks(&mut h, "Sign in at https://sso.example.org/d and type the code:");
+    let (x, y) = h.find("Open link");
+    h.click(x + 1, y);
+    assert!(!h.screen.contains("Could not open"), "{}", h.screen);
+    assert!(matches!(h.app.dialog, Some(Dialog::SshLink { .. })));
+    h.type_text("12x");
+    h.press(KeyCode::Backspace);
+    assert!(h.screen.contains("••") && !h.screen.contains("12"), "{}", h.screen);
+    h.press(KeyCode::Enter);
+    assert_eq!(answer.try_recv(), Ok(Some(typed("12", false))));
+
+    // An opener that cannot start says so, and the dialog stays.
+    h.app.opener = Some("/no/such/opener");
+    let answer = ssh_asks(&mut h, "Sign in at https://sso.example.org/d and press Enter");
+    let (x, y) = h.find("Open link");
+    h.click(x + 1, y);
+    assert!(h.screen.contains("Could not open the link"), "{}", h.screen);
+    let (x, y) = h.find("Cancel");
+    h.click(x + 1, y);
+    assert_eq!(answer.try_recv(), Ok(None));
+}
+
+/// A question of several lines without a link is shown whole above the field.
+#[test]
+fn a_question_of_several_lines_is_shown_whole() {
+    let mut h = standard();
+    let answer = ssh_asks(
+        &mut h,
+        "Duo two-factor login\n\n 1. Push\n 2. Phone call\n\nPasscode or option (1-2):",
+    );
+    for words in ["Duo two-factor login", "1. Push", "2. Phone call", "Passcode or option (1-2):"] {
+        assert!(h.screen.contains(words), "{words}\n{}", h.screen);
+    }
+    h.type_text("1");
+    h.press(KeyCode::Enter);
+    assert_eq!(answer.try_recv(), Ok(Some(typed("1", false))));
+}
+
+/// A login script at work is said in the status line.
+#[test]
+fn a_login_script_at_work_is_said() {
+    let mut h = standard();
+    h.app.handle(Event::LoginScript("login.example.org".to_owned()), Instant::now());
+    h.render();
+    assert!(
+        h.screen.contains("Logging in to login.example.org with its login script"),
+        "{}",
+        h.screen
+    );
+}
+
 #[test]
 fn ssh_passwords_can_be_remembered() {
     let mut h = standard();

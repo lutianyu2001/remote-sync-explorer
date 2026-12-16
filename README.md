@@ -998,7 +998,8 @@ connections rclone makes go through it. A server therefore sees one login per se
 not one for each of rclone's parallel connections, which keeps tools such as fail2ban
 from banning you. The connection is shared by every remote or address for the same
 account on the same server, closes when rse quits, and otherwise ends 15 minutes after
-its last use. Remotes reaching one account with different settings, such as their own
+its last use; a master set up by your own `ControlMaster`, `ControlPath` and
+`ControlPersist` lasts as `ControlPersist` says, also after rse quits. Remotes reaching one account with different settings, such as their own
 `known_hosts_file`, get connections of their own. Whatever `~/.ssh/config` says, these
 connections forward no agent, X11 or ports and run no local or remote command, as
 OpenSSH's own sftp does; the [terminal](#terminal) alone runs a command on the server,
@@ -1073,6 +1074,35 @@ rse --forget-password <user>@<host>
 ```
 
 These problems also go to the rclone log.
+
+### Signing In on a Web Page
+
+A server that signs you in on a web page shows its whole message, link included, in a
+dialog. Sign in on the page, then press Enter (**Continue**), typing the code first if the
+server asks for one.
+
+**Open link** needs a display on rse's machine; **Copy link** copies through the terminal
+(OSC 52).
+
+A login script can answer instead of you. Give one per server in your config:
+
+```toml
+[login_scripts]
+"<HOST>" = "<COMMAND>"
+```
+
+`<HOST>` is the server as the remote or address names it, or its `HostName` in
+`~/.ssh/config`. rse runs `<COMMAND>` with `sh` for each of ssh's questions but host keys:
+
+| The script gets | The script gives |
+|-----------------|------------------|
+| the question as its last argument | the answer as the first line of its output; an empty line is Enter |
+| `RSE_LOGIN_HOST`: the `<HOST>` it was given for | exit status 0; anything else, or no end within 2 minutes, means no answer |
+| no input | on failure, a last line on stderr, which the dialog shows |
+
+This is how ssh runs an `SSH_ASKPASS` program, so such a program works as it is. When a
+script fails, or the server asks the same question again after its answer, the rest of
+that login is asked in the dialog.
 
 ### Fallback to rclone's Built-in SSH
 

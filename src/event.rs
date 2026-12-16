@@ -103,6 +103,8 @@ pub enum Event {
         question: SshQuestion,
         reply: crossbeam_channel::Sender<Option<SshAnswer>>,
     },
+    /// The login script set for this host starts, to answer what its server asks.
+    LoginScript(String),
     /// A password obscured for a connection string.
     Obscured {
         req: ReqId,

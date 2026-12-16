@@ -2,7 +2,7 @@
 //! `defaults.toml`, the user's `~/.config/rse/config.toml`, the environment's `RSE_*`
 //! variables, and `--set KEY=VALUE` on the command line. Remotes stay in rclone.conf.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -17,9 +17,31 @@ pub const ENV_PREFIX: &str = "RSE_";
 /// added from the key map.
 const DEFAULTS: &str = include_str!("defaults.toml");
 
-/// The defaults with every action's default keys as `[keys]`.
-fn defaults() -> String {
+/// The table of commands that answer servers' login questions, one for each host, whose
+/// names are the user's.
+pub(crate) const LOGIN_SCRIPTS: &str = "login_scripts";
+
+/// The hosts the user's settings file `text` and the command line name in
+/// `[login_scripts]`. A mistake in either is left for the layers to report.
+fn login_hosts(text: &str, overrides: &[String]) -> BTreeSet<String> {
+    let file = toml::from_str::<toml::Table>(text).unwrap_or_default();
+    let table = file.get(LOGIN_SCRIPTS).and_then(toml::Value::as_table);
+    let in_file = table.into_iter().flat_map(|t| t.keys().cloned());
+    let given = overrides.iter().filter_map(|o| {
+        let key = o.split_once('=')?.0.trim();
+        Some(key.strip_prefix(LOGIN_SCRIPTS)?.strip_prefix('.')?.to_owned())
+    });
+    in_file.chain(given).collect()
+}
+
+/// The defaults with no script for each of `hosts` as `[login_scripts]`, and every
+/// action's default keys as `[keys]`.
+fn defaults(hosts: &BTreeSet<String>) -> String {
     let mut text = DEFAULTS.to_owned();
+    let _ = writeln!(text, "\n[{LOGIN_SCRIPTS}]");
+    for host in hosts {
+        let _ = writeln!(text, "{} = \"\"", toml::Value::String(host.clone()));
+    }
     text.push_str("\n[keys]\n");
     for (name, keys) in crate::keymap::default_keys() {
         let keys: Vec<String> =
@@ -61,6 +83,8 @@ pub struct Config {
     pub rclone: RcloneConfig,
     pub ui: UiConfig,
     pub jobs: JobsConfig,
+    /// The command that answers what a server asks when logging in, by its host.
+    pub login_scripts: BTreeMap<String, String>,
     /// Action name to key list, e.g. `copy = ["F5", "c"]`. Missing actions keep defaults.
     pub keys: BTreeMap<String, Vec<String>>,
 }
@@ -290,7 +314,10 @@ impl Config {
             environment,
             ..Options::default()
         };
-        let mut layers = layeredcfg::Config::parse(&defaults(), options, "defaults")?;
+        // A file that cannot be read is an error of the layers'.
+        let text = file.and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+        let defaults = defaults(&login_hosts(&text, overrides));
+        let mut layers = layeredcfg::Config::parse(&defaults, options, "defaults")?;
         for given in overrides {
             let (key, value) = given.split_once('=').ok_or_else(|| {
                 anyhow!("{}", tr!("config-set-needs-equals", arg = given.as_str()))
@@ -308,7 +335,8 @@ impl Config {
     pub fn parse(text: &str) -> Result<Self> {
         let options =
             Options { disabled: [Source::File, Source::Env].into(), ..Options::default() };
-        let mut layers = layeredcfg::Config::parse(&defaults(), options, "defaults")?;
+        let defaults = defaults(&login_hosts(text, &[]));
+        let mut layers = layeredcfg::Config::parse(&defaults, options, "defaults")?;
         let file = Path::new("config.toml");
         layers.set_user_text(text, file)?;
         Self::from_layers(&layers, file)
@@ -444,6 +472,27 @@ move = ["F6", "m"]
         assert_eq!((retry.chunked, retry.chunk_size), (true, 16 << 20));
         assert_eq!(c.keys["move"], ["F6", "m"]);
         assert_eq!(c.keys["quit"], ["F10", "q"]); // not written: the default
+    }
+
+    /// Each host of `[login_scripts]` is a setting of its own, whatever its name holds.
+    #[test]
+    fn login_scripts_are_set_for_any_host() {
+        let text = "[login_scripts]\nbox = \"a --b\"\n\"login.example.org\" = \"c\"\n";
+        let pairs = |c: &Config| c.login_scripts.clone().into_iter().collect::<Vec<_>>();
+        let own = |host: &str, command: &str| (host.to_owned(), command.to_owned());
+        let both = [own("box", "a --b"), own("login.example.org", "c")];
+        assert_eq!(pairs(&Config::parse(text).unwrap()), both);
+        assert!(Config::parse("").unwrap().login_scripts.is_empty());
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        fs::write(&file, text).unwrap();
+        let given = layered(Some(&file), &[], &["login_scripts.box=x", "login_scripts.new.one=y"]);
+        let all = [own("box", "x"), own("login.example.org", "c"), own("new.one", "y")];
+        assert_eq!(pairs(&given.unwrap()), all);
+
+        let error = Config::parse("[login_scripts]\nbox = [1]\n").unwrap_err();
+        assert!(message(&error).contains("login_scripts.box"), "{error:#}");
     }
 
     #[test]

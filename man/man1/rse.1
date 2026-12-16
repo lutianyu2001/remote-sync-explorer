@@ -952,6 +952,44 @@ The connection forwards no agent, X11 or ports.
 A password, key passphrase or one-time code ssh asks for is asked in a dialog, which
 can remember a password (see
 .BR FILES ).
+A server that signs you in on a web page shows its whole message there, link included,
+with buttons to open the link (where rse's machine has a display) and to copy it through
+the terminal; sign in on the page, then press Enter.
+.PP
+A login script can answer instead:
+.PP
+.EX
+[login_scripts]
+"<HOST>" = "<COMMAND>"
+.EE
+.PP
+.I HOST
+is the server as the remote or address names it, or its
+.B HostName
+in
+.IR ~/.ssh/config .
+For each of ssh's questions but host keys, rse runs
+.I COMMAND
+with sh, the question as its last argument and
+.B RSE_LOGIN_HOST
+set to
+.IR HOST ,
+as ssh runs an
+.B SSH_ASKPASS
+program.
+The first line it prints is the answer (an empty line is Enter) when it exits 0 within
+2 minutes; otherwise, or when the server asks the same again, the dialog asks you and
+shows the script's last line on stderr.
+.PP
+A master set up by your own
+.BR ControlMaster ,
+.B ControlPath
+and
+.B ControlPersist
+lasts as
+.B ControlPersist
+says, also after rse quits.
+.PP
 rclone's built-in ssh is used instead when there is no ssh,
 .B rclone.system_ssh
 is false, the remote needs something only it can do, or logging in through ssh fails;

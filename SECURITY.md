@@ -196,6 +196,13 @@ names.
   they typed, as with `host=` in a connection string; the password of a server opened by
   address does not, and is asked for. rse adds no host key accepted for that host to the
   remote's `host_keys`.
+- **Login scripts and sign-in links.** A server's question reaches the user's login
+  script only as an argument (`sh -c '<command> "$@"'`), never as shell text, with no
+  input; the script is never asked about host keys, runs at most two minutes and is
+  stopped with its process group when the login ends. A link in a question is opened or
+  copied only when the user presses its button, and only an `http` or `https` link of
+  visible ASCII, which can neither be read as an option nor pass for another; it is
+  opened without a shell.
 - **Falling back to rclone's built-in ssh** after the system ssh fails, or for a remote
   with options only the built-in ssh honours, keeps checking the host key against ssh's
   `known_hosts` file. The built-in ssh checks none by itself, so otherwise blocking ssh

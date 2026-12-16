@@ -609,7 +609,7 @@ rse 支持英文和简体中文：`[ui]` 里的 `language` 选择其一，`auto`
 
 ## 通过 OpenSSH 使用 SFTP
 
-rse 默认通过系统的 `ssh` 连接 sftp 服务器，所以 `~/.ssh/config` 里的一切都会生效（主机别名、ProxyJump、密钥……）。第一次使用某台服务器前，它会登录一次并保持这个 OpenSSH 主连接，rclone 建立的所有连接都经由它。因此服务器在一次会话里只看到一次登录，而不是 rclone 的每个并行连接各登录一次，这样 fail2ban 之类的工具就不会封禁你。同一服务器上同一账户的所有远程和地址共用这个连接，rse 退出时关闭，否则在最后一次使用 15 分钟后结束。同一账户但设置不同的远程（例如各自有 `known_hosts_file`）各用各的连接。不管 `~/.ssh/config` 怎么设置，这些连接都不转发 agent、X11 和端口，也不执行本地或远程命令，和 OpenSSH 自己的 sftp 一样；只有[终端](#终端)会在服务器上执行命令，即你的登录 shell，它同样什么都不转发。
+rse 默认通过系统的 `ssh` 连接 sftp 服务器，所以 `~/.ssh/config` 里的一切都会生效（主机别名、ProxyJump、密钥……）。第一次使用某台服务器前，它会登录一次并保持这个 OpenSSH 主连接，rclone 建立的所有连接都经由它。因此服务器在一次会话里只看到一次登录，而不是 rclone 的每个并行连接各登录一次，这样 fail2ban 之类的工具就不会封禁你。同一服务器上同一账户的所有远程和地址共用这个连接，rse 退出时关闭，否则在最后一次使用 15 分钟后结束；如果主连接是你自己的 `ControlMaster`、`ControlPath` 和 `ControlPersist` 设置的，它按 `ControlPersist` 保持，rse 退出后也不关闭。同一账户但设置不同的远程（例如各自有 `known_hosts_file`）各用各的连接。不管 `~/.ssh/config` 怎么设置，这些连接都不转发 agent、X11 和端口，也不执行本地或远程命令，和 OpenSSH 自己的 sftp 一样；只有[终端](#终端)会在服务器上执行命令，即你的登录 shell，它同样什么都不转发。
 
 这适用于 `sftp://` 和 `me@box:` 地址、`:sftp,…` 连接字符串，以及 `rclone.conf` 里的 sftp 远程。经由其他远程访问的 sftp 远程（例如套在它上面的 `crypt`、`alias` 或 `union`）照 rclone 一贯的做法由它自己用内置的 ssh 打开；想让这一层也用 OpenSSH，就给那个 sftp 远程配上它自己的 `ssh = …`。远程的 `host`、`user`、`port`、`key_file`、`pubkey_file` 和 `known_hosts_file` 会转成 ssh 选项，它指定的算法（`ciphers`、`key_exchange`、`macs`、`host_key_algorithms`）也一样。自带 `ssh = …` 设置的远程保持原样。以 `-` 开头的 `host` 或 `user` 改用 rclone 内置的 ssh，因为系统 `ssh` 会把它当成选项。设置了只有内置 ssh 才支持的选项（例如 `use_insecure_cipher` 或代理）的远程也改用内置 ssh，仍像 ssh 一样按 `known_hosts` 校验主机密钥。直接写在 `rclone.conf` 里的密钥（`key_pem`）从内存交给 rse 自己起的 `ssh-agent`，从不写进文件；只有这个远程的 ssh 用它，rse 结束时它也结束；它的口令和密钥文件的口令一样询问。直接写在那里的证书（`pubkey`）写成本次会话的一个文件交给 ssh。固定的主机密钥（`host_keys`）由 ssh 只拿这些密钥来校验，不询问，服务器出示别的密钥就拒绝；设置了 `pin_host_key` 时，服务器出示的密钥若所属算法还没有固定的密钥，就像新服务器一样询问，接受后加进这个远程在 `rclone.conf` 里的 `host_keys`，和 rclone 一样（连接字符串只在本次会话内有效）。和 rclone 一样，设置了 `known_hosts_file` 的远程忽略这些固定的密钥。远程自己的 `known_hosts_file` 就是 ssh 校验用的文件；服务器不在其中时会像下文那样询问你，而 rclone 自己会直接拒绝。
 
@@ -633,6 +633,29 @@ rse --forget-password <user>@<host>
 ```
 
 这些问题也会写入 rclone 日志。
+
+### 在网页上登录
+
+要求在网页上登录的服务器，会在对话框里显示它的完整提示，包括链接。在网页上登录后按 Enter（**继续**）；服务器要你输入验证码时，先输入再按。
+
+**打开链接**只在 rse 所在的机器有图形界面时出现；**复制链接**通过终端复制（OSC 52）。
+
+也可以让登录脚本替你回答。在配置文件里给每台服务器写一个：
+
+```toml
+[login_scripts]
+"<HOST>" = "<COMMAND>"
+```
+
+`<HOST>` 是远程或地址里写的服务器名，或者它在 `~/.ssh/config` 里的 `HostName`。ssh 每次提问（主机密钥的确认除外），rse 都用 `sh` 运行一次 `<COMMAND>`：
+
+| 脚本得到 | 脚本给出 |
+|----------|----------|
+| 最后一个参数是 ssh 的提问 | 输出的第一行是回答，空行相当于按 Enter |
+| `RSE_LOGIN_HOST` 是配置里对应的 `<HOST>` | 退出状态 0；其他退出状态，或 2 分钟内没有结束，都算没有回答 |
+| 标准输入为空 | 失败时 stderr 的最后一行，会显示在对话框里 |
+
+这和 ssh 运行 `SSH_ASKPASS` 程序的方式相同，所以现成的这类程序可以直接用。脚本失败，或者服务器在它回答后又问同一个问题时，这次登录剩下的提问都改在对话框里问你。
 
 ### 退回 rclone 内置的 SSH
 

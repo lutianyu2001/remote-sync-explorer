@@ -337,3 +337,40 @@ fn a_server_not_reached_in_chinese() {
     h.type_text("0");
     insta::assert_snapshot!("host_edited_in_chinese", h.render());
 }
+
+/// A server's sign-in link, with no browser on this machine; then the same with one, in
+/// Chinese.
+#[test]
+fn a_sign_in_link() {
+    let prompt = "(me@login.example.org) \n\
+        ==================================================\n\
+        \x20 Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH\n\
+        \x20 Code: ABCD-EFGH\n\
+        \x20 Authenticate with your credentials\n\
+        ==================================================\n\
+        \n\
+        Press ENTER after approving in the browser: ";
+    let ask = |h: &mut Harness| {
+        let (reply, _answer) = crossbeam_channel::bounded(1);
+        let question = crate::rclone::system_ssh::SshQuestion {
+            prompt: prompt.to_owned(),
+            can_remember: false,
+            notice: None,
+            confirm: false,
+        };
+        h.app.handle(crate::event::Event::SshPrompt { question, reply }, std::time::Instant::now());
+        h.render().to_owned()
+    };
+    let mut h = harness(80, 24, "/home/sky/projects", projects());
+    h.app.opener = None;
+    insta::assert_snapshot!("sign_in_link", ask(&mut h));
+    crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
+    let mut h = harness(80, 24, "/home/sky/projects", projects());
+    h.app.opener = Some("xdg-open");
+    insta::assert_snapshot!("sign_in_link_in_chinese", ask(&mut h));
+    // A screen too low for it all keeps the link and the last line.
+    let mut h = harness(80, 12, "/home/sky/projects", projects());
+    h.app.opener = Some("xdg-open");
+    let screen = ask(&mut h);
+    assert!(screen.contains("user_code=ABCD-EFGH") && screen.contains("Press ENTER"), "{screen}");
+}
