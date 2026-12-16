@@ -141,8 +141,17 @@ pub(crate) const TRANSFER_ONLY: [&str; 12] = [
 /// Asks the user ssh's question; `None` when they cancel.
 pub type Prompter = dyn Fn(&SshQuestion) -> Option<SshAnswer> + Send + Sync;
 
-/// Told the host whose login script starts.
-pub type Announcer = dyn Fn(&str) + Send + Sync;
+/// Told how logins go.
+pub type Announcer = dyn Fn(&LoginNews) + Send + Sync;
+
+/// News of a login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginNews {
+    /// The login script of this host starts.
+    Script(String),
+    /// The login with this number ended, logged in or not: nothing more is asked for it.
+    Ended(u64),
+}
 
 /// A question from ssh for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,8 +164,13 @@ pub struct SshQuestion {
     /// what ssh said about the last answer. One line each.
     pub notice: Option<String>,
     /// A yes-or-no question of ssh's own, such as whether to trust a server's host key
-    /// never seen before, with its fingerprint: answered `yes`, or cancelled.
+    /// never seen before, with its fingerprint: the answer is typed for all to see.
     pub confirm: bool,
+    /// Which login asks, by number; [`LoginNews::Ended`] tells when it is over.
+    pub login: u64,
+    /// Asked as a terminal would, with the server's words whole, rather than as a
+    /// password: anything but a password or a key's passphrase.
+    pub in_terminal: bool,
 }
 
 /// What the user answered to one of ssh's questions.
@@ -305,6 +319,8 @@ struct Unusable {
 #[derive(Debug, Default)]
 #[allow(clippy::struct_excessive_bools, reason = "separate facts of one login")]
 struct Asked {
+    /// The login's number, for the user's interface.
+    id: u64,
     unused: Secrets,
     /// The remembered password was given; asked again, ssh refused it.
     gave_remembered: bool,
@@ -1003,7 +1019,8 @@ impl SystemSsh {
 
     /// How to start answering ssh's questions for `login`.
     fn asking(&self, login: &Login) -> Asked {
-        let mut asked = Asked { unused: login.secrets.clone(), ..Asked::default() };
+        let id = self.next_log.fetch_add(1, Ordering::SeqCst);
+        let mut asked = Asked { id, unused: login.secrets.clone(), ..Asked::default() };
         match self.remembered(login) {
             Ok(pass) => asked.unused.remembered = pass,
             Err(e) => asked.notice = Some(e),
@@ -1060,6 +1077,26 @@ impl SystemSsh {
     /// Runs ssh with `program` as its `SSH_ASKPASS`, answering its questions until it
     /// exits, and records how in `asked`. Returns its exit status.
     fn run_with_askpass(
+        &self,
+        cmd: &mut Command,
+        program: &Path,
+        socket: &Path,
+        login: &Login,
+        asked: &mut Asked,
+        input: Option<&[u8]>,
+    ) -> std::io::Result<std::process::ExitStatus> {
+        let status = self.ask_through(cmd, program, socket, login, asked, input);
+        self.announce(&LoginNews::Ended(asked.id));
+        status
+    }
+
+    fn announce(&self, news: &LoginNews) {
+        if let Some(announce) = self.announcer.lock().ok().and_then(|a| a.clone()) {
+            announce(news);
+        }
+    }
+
+    fn ask_through(
         &self,
         cmd: &mut Command,
         program: &Path,
@@ -1151,9 +1188,7 @@ impl SystemSsh {
             asked.script_done = true;
             return Scripted::No(Some(tr!("login-script-refused", host = host)));
         }
-        if let Some(announce) = self.announcer.lock().ok().and_then(|a| a.clone()) {
-            announce(host);
-        }
+        self.announce(&LoginNews::Script(host.to_owned()));
         match script.answer(prompt, SCRIPT_TIME, gone) {
             Ok(text) => {
                 asked.scripted.push(asks.to_owned());
@@ -1244,7 +1279,9 @@ impl SystemSsh {
             let notice = (!notes.is_empty()).then(|| notes.join("\n"));
             let question = SshQuestion {
                 confirm: !password && is_confirmation(prompt),
-                prompt: prompt.trim().to_owned(),
+                login: asked.id,
+                in_terminal: !password && passphrase_key(prompt).is_none(),
+                prompt: prompt.trim_end().to_owned(),
                 can_remember: password
                     && owned
                     && self.passwords.is_some()
@@ -2688,6 +2725,8 @@ mod tests {
             prompt: "me@box's password:".to_owned(),
             can_remember: true,
             notice: None,
+            login: asked.id,
+            in_terminal: false,
         };
         assert_eq!(asked_last(), expected);
         ssh.keep_password(&login, &asked);

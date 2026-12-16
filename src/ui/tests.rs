@@ -338,10 +338,10 @@ fn a_server_not_reached_in_chinese() {
     insta::assert_snapshot!("host_edited_in_chinese", h.render());
 }
 
-/// A server's sign-in link, with no browser on this machine; then the same with one, in
-/// Chinese.
+/// A server's sign-in words in a login's terminal, the code typed so far hidden; then in
+/// Chinese, and on a screen too low for them all.
 #[test]
-fn a_sign_in_link() {
+fn a_login_terminal() {
     let prompt = "(me@login.example.org) \n\
         ==================================================\n\
         \x20 Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH\n\
@@ -355,22 +355,21 @@ fn a_sign_in_link() {
         let question = crate::rclone::system_ssh::SshQuestion {
             prompt: prompt.to_owned(),
             can_remember: false,
-            notice: None,
+            notice: Some("ssh: Permission denied, please try again.".to_owned()),
             confirm: false,
+            login: 1,
+            in_terminal: true,
         };
         h.app.handle(crate::event::Event::SshPrompt { question, reply }, std::time::Instant::now());
+        h.type_text("abc");
         h.render().to_owned()
     };
     let mut h = harness(80, 24, "/home/sky/projects", projects());
-    h.app.opener = None;
-    insta::assert_snapshot!("sign_in_link", ask(&mut h));
+    insta::assert_snapshot!("login_terminal", ask(&mut h));
     crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
     let mut h = harness(80, 24, "/home/sky/projects", projects());
-    h.app.opener = Some("xdg-open");
-    insta::assert_snapshot!("sign_in_link_in_chinese", ask(&mut h));
-    // A screen too low for it all keeps the link and the last line.
-    let mut h = harness(80, 12, "/home/sky/projects", projects());
-    h.app.opener = Some("xdg-open");
+    insta::assert_snapshot!("login_terminal_in_chinese", ask(&mut h));
+    let mut h = harness(80, 8, "/home/sky/projects", projects());
     let screen = ask(&mut h);
-    assert!(screen.contains("user_code=ABCD-EFGH") && screen.contains("Press ENTER"), "{screen}");
+    assert!(screen.contains("Press ENTER") && !screen.contains("abc"), "{screen}");
 }

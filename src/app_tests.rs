@@ -10,6 +10,7 @@ use super::*;
 use crate::config::{DropAction, UiConfig};
 use crate::endpoint::Scheme;
 use crate::jobs::Engine;
+use crate::rclone::system_ssh::LoginNews;
 use crate::rclone::{Backend as _, FakeBackend};
 use crate::testutil::{Harness, Tree, dir, fake_fs, file};
 
@@ -752,48 +753,59 @@ fn ssh_asks_remember(
         can_remember,
         notice: notice.map(str::to_owned),
         confirm: false,
+        login: 1,
+        in_terminal: false,
     };
     h.app.handle(Event::SshPrompt { question, reply }, Instant::now());
     h.render();
     answer
 }
 
+/// Login `login` asks `prompt` in its terminal.
+fn ssh_asks_in_terminal(
+    h: &mut Harness,
+    login: u64,
+    prompt: &str,
+    confirm: bool,
+) -> crossbeam_channel::Receiver<Option<SshAnswer>> {
+    let (reply, answer) = crossbeam_channel::bounded(1);
+    let question = SshQuestion {
+        prompt: prompt.to_owned(),
+        can_remember: false,
+        notice: None,
+        confirm,
+        login,
+        in_terminal: true,
+    };
+    h.app.handle(Event::SshPrompt { question, reply }, Instant::now());
+    h.render();
+    answer
+}
+
+fn login_ends(h: &mut Harness, login: u64) {
+    h.app.handle(Event::Login(LoginNews::Ended(login)), Instant::now());
+    h.render();
+}
+
 fn typed(text: &str, remember: bool) -> SshAnswer {
     SshAnswer { text: text.to_owned(), remember }
 }
 
-/// A server never seen before: its whole question, fingerprint included, is shown, and No
-/// is the default.
+/// A server never seen before is asked about in the login's terminal, fingerprint
+/// included; the answer shows as it is typed.
 #[test]
 fn a_new_host_key_is_trusted_only_by_choice() {
     let mut h = standard();
     let prompt = "The authenticity of host 'box (10.0.0.2)' can't be established.\n\
                   ED25519 key fingerprint is SHA256:7J9rpvDFH53wfi5g1MXVyZTrTaofAmCfqmhkhgwAans.\n\
                   Are you sure you want to continue connecting (yes/no/[fingerprint])?";
-    let ask = |h: &mut Harness| {
-        let (reply, answer) = crossbeam_channel::bounded(1);
-        let question = SshQuestion {
-            prompt: prompt.to_owned(),
-            can_remember: false,
-            notice: None,
-            confirm: true,
-        };
-        h.app.handle(Event::SshPrompt { question, reply }, Instant::now());
-        h.render();
-        answer
-    };
-    let answer = ask(&mut h);
-    assert!(
-        h.screen.contains("SHA256:7J9rpvDFH53wfi5g1MXVyZTrTaofAmCfqmhkhgwAans"),
-        "{}",
-        h.screen
-    );
-    h.press(KeyCode::Enter);
-    assert_eq!(answer.try_recv(), Ok(None), "Enter alone does not trust it");
-    let answer = ask(&mut h);
-    h.press(KeyCode::Left);
+    let answer = ssh_asks_in_terminal(&mut h, 1, prompt, true);
+    assert!(h.screen.contains("key fingerprint is SHA256:7J9rpvDFH53wfi5g1"), "{}", h.screen);
+    h.type_text("yes");
+    assert!(h.screen.contains("(yes/no/[fingerprint])? yes"), "{}", h.screen);
     h.press(KeyCode::Enter);
     assert_eq!(answer.try_recv(), Ok(Some(typed("yes", false))));
+    login_ends(&mut h, 1);
     assert_eq!(h.app.dialog, None);
 }
 
@@ -834,92 +846,106 @@ const SIGN_IN: &str = "(me@login.example.org) \n\
     ==================================================\n\
     \x20 Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH\n\
     \x20 Code: ABCD-EFGH\n\
-    \x20 Authenticate with your credentials\n\
     ==================================================\n\
     \n\
     Press ENTER after approving in the browser: ";
 
-/// A server that sends a link to sign in at: its words are shown whole, the link can be
-/// copied, and Enter goes on with an empty answer, as in a terminal.
+/// A server's words are shown whole, as a terminal shows them, and answered there; the
+/// terminal stays until the login ends, and closes by itself then.
 #[test]
-fn a_sign_in_link_is_shown_whole_and_enter_goes_on() {
+fn a_login_is_answered_in_its_terminal_until_it_ends() {
     let mut h = standard();
-    h.app.opener = None;
-    let answer = ssh_asks(&mut h, SIGN_IN);
+    let answer = ssh_asks_in_terminal(&mut h, 7, SIGN_IN, false);
     let url = "https://sso.example.org/realms/x/device?user_code=ABCD-EFGH";
     for words in [url, "Code: ABCD-EFGH", "Press ENTER after approving in the browser:"] {
         assert!(h.screen.contains(words), "{words}\n{}", h.screen);
     }
-    assert!(h.screen.contains("Copy link") && h.screen.contains("Continue"), "{}", h.screen);
-    assert!(!h.screen.contains("Open link"), "no browser\n{}", h.screen);
-    assert!(!h.screen.contains('•'), "no field for Enter alone\n{}", h.screen);
-
-    // Copying keeps the dialog, on Continue.
-    let (x, y) = h.find("Copy link");
-    h.click(x + 1, y);
-    assert_eq!(h.app.copied.as_deref(), Some(url));
-    assert!(h.screen.contains("Link copied"), "{}", h.screen);
-    assert!(matches!(h.app.dialog, Some(Dialog::SshLink { .. })));
-    assert!(answer.try_recv().is_err(), "not answered yet");
+    assert_eq!(h.app.dialog, Some(Dialog::SshTerminal));
     h.press(KeyCode::Enter);
     assert_eq!(answer.try_recv(), Ok(Some(typed("", false))));
-    assert_eq!(h.app.dialog, None);
+    assert_eq!(h.app.dialog, Some(Dialog::SshTerminal), "until the login ends");
 
-    // Esc cancels the login.
-    let answer = ssh_asks(&mut h, SIGN_IN);
-    h.press(KeyCode::Esc);
-    assert_eq!(answer.try_recv(), Ok(None));
-    assert_eq!(h.app.dialog, None);
-}
-
-/// With a browser the link can be opened; a server that asks for text takes what is typed.
-#[test]
-fn a_sign_in_link_opens_and_a_code_can_be_typed() {
-    let mut h = standard();
-    h.app.opener = Some("true");
-    let answer = ssh_asks(&mut h, "Sign in at https://sso.example.org/d and type the code:");
-    let (x, y) = h.find("Open link");
-    h.click(x + 1, y);
-    assert!(!h.screen.contains("Could not open"), "{}", h.screen);
-    assert!(matches!(h.app.dialog, Some(Dialog::SshLink { .. })));
-    h.type_text("12x");
+    // The next question of the login follows in the same terminal; a code typed shows
+    // nothing, as a password does in a terminal.
+    let answer =
+        ssh_asks_in_terminal(&mut h, 7, "(me@login.example.org) Verification code:", false);
+    assert!(h.screen.contains(url) && h.screen.contains("Verification code:"), "{}", h.screen);
+    h.type_text("1234x");
     h.press(KeyCode::Backspace);
-    assert!(h.screen.contains("••") && !h.screen.contains("12"), "{}", h.screen);
+    assert!(!h.screen.contains("1234"), "{}", h.screen);
     h.press(KeyCode::Enter);
-    assert_eq!(answer.try_recv(), Ok(Some(typed("12", false))));
+    assert_eq!(answer.try_recv(), Ok(Some(typed("1234", false))));
 
-    // An opener that cannot start says so, and the dialog stays.
-    h.app.opener = Some("/no/such/opener");
-    let answer = ssh_asks(&mut h, "Sign in at https://sso.example.org/d and press Enter");
-    let (x, y) = h.find("Open link");
-    h.click(x + 1, y);
-    assert!(h.screen.contains("Could not open the link"), "{}", h.screen);
-    let (x, y) = h.find("Cancel");
-    h.click(x + 1, y);
-    assert_eq!(answer.try_recv(), Ok(None));
+    // Another login's question waits for this one to end.
+    let other = ssh_asks_in_terminal(&mut h, 8, "(me@other) Token:", false);
+    assert!(!h.screen.contains("Token:"), "{}", h.screen);
+    login_ends(&mut h, 7);
+    assert!(h.screen.contains("Token:") && !h.screen.contains(url), "{}", h.screen);
+
+    // Esc gives the login up.
+    h.press(KeyCode::Esc);
+    assert_eq!(other.try_recv(), Ok(None));
+    assert!(h.screen.contains("Token: ^C"), "{}", h.screen);
+    login_ends(&mut h, 8);
+    assert_eq!(h.app.dialog, None);
 }
 
-/// A question of several lines without a link is shown whole above the field.
+/// A password of the same login is asked in the password dialog, which can remember it;
+/// the terminal comes back after it.
 #[test]
-fn a_question_of_several_lines_is_shown_whole() {
+fn a_password_is_asked_in_its_dialog_between() {
     let mut h = standard();
-    let answer = ssh_asks(
-        &mut h,
-        "Duo two-factor login\n\n 1. Push\n 2. Phone call\n\nPasscode or option (1-2):",
-    );
-    for words in ["Duo two-factor login", "1. Push", "2. Phone call", "Passcode or option (1-2):"] {
-        assert!(h.screen.contains(words), "{words}\n{}", h.screen);
-    }
-    h.type_text("1");
+    let first = ssh_asks_in_terminal(&mut h, 1, SIGN_IN, false);
     h.press(KeyCode::Enter);
-    assert_eq!(answer.try_recv(), Ok(Some(typed("1", false))));
+    assert_eq!(first.try_recv(), Ok(Some(typed("", false))));
+    let password = ssh_asks_remember(&mut h, "me@box's password:", true, None);
+    assert!(h.screen.contains("Remember password"), "{}", h.screen);
+    h.type_text("pw");
+    h.press(KeyCode::Enter);
+    assert_eq!(password.try_recv(), Ok(Some(typed("pw", false))));
+    h.render();
+    assert_eq!(h.app.dialog, Some(Dialog::SshTerminal));
+    login_ends(&mut h, 1);
+    assert_eq!(h.app.dialog, None);
+}
+
+/// Text dragged over in a login's terminal is copied when the button is let go.
+#[test]
+fn text_dragged_over_in_a_login_is_copied() {
+    let mut h = standard();
+    let _answer = ssh_asks_in_terminal(&mut h, 1, SIGN_IN, false);
+    let url = "https://sso.example.org/realms/x/device?user_code=ABCD-EFGH";
+    let (x, y) = h.find(url);
+    let end = x + u16::try_from(url.len()).unwrap() - 1;
+    let now = Instant::now();
+    h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, now);
+    h.mouse_at(MouseEventKind::Drag(MouseButton::Left), end, y, KeyModifiers::NONE, now);
+    h.render();
+    assert!(h.cell_modifiers(x + 3, y).contains(ratatui::style::Modifier::REVERSED));
+    h.mouse_at(MouseEventKind::Up(MouseButton::Left), end, y, KeyModifiers::NONE, now);
+    h.render();
+    assert_eq!(h.app.copied.as_deref(), Some(url));
+    assert!(h.screen.contains("Copied"), "{}", h.screen);
+    assert_eq!(h.app.dialog, Some(Dialog::SshTerminal), "selecting answers nothing");
+
+    // Over two lines, they are copied as two.
+    let (x, y) = h.find("Code: ABCD-EFGH");
+    h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y - 1, KeyModifiers::NONE, now);
+    h.mouse_at(MouseEventKind::Drag(MouseButton::Left), x + 14, y, KeyModifiers::NONE, now);
+    h.mouse_at(MouseEventKind::Up(MouseButton::Left), x + 14, y, KeyModifiers::NONE, now);
+    let copied = h.app.copied.clone().unwrap_or_default();
+    assert!(
+        copied.starts_with("Open: https://") && copied.ends_with("\n  Code: ABCD-EFGH"),
+        "{copied:?}"
+    );
 }
 
 /// A login script at work is said in the status line.
 #[test]
 fn a_login_script_at_work_is_said() {
     let mut h = standard();
-    h.app.handle(Event::LoginScript("login.example.org".to_owned()), Instant::now());
+    let news = LoginNews::Script("login.example.org".to_owned());
+    h.app.handle(Event::Login(news), Instant::now());
     h.render();
     assert!(
         h.screen.contains("Logging in to login.example.org with its login script"),
@@ -4347,4 +4373,43 @@ fn vi_mode_has_vifms_bookmark_commands() {
     h.press(KeyCode::Esc);
     vi_line(&mut h, ":delbmarks");
     assert!(!h.app.bookmarks.contains(&home(), 0));
+}
+
+/// Text dragged over in a pane's terminal is copied when the button is let go, a wrapped
+/// line whole.
+#[test]
+fn text_dragged_over_in_the_terminal_is_copied() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_string_lossy().into_owned();
+    let (backend, _) = fake_fs(&[("srv:", vec![]), ("/home/sky", vec![])], &[]);
+    let shell = crate::terminal::ShellTarget {
+        open: ["/bin/sh", "-c"].map(str::to_owned).to_vec(),
+        run: ["/bin/sh", "-c"].map(str::to_owned).to_vec(),
+        root: root.clone(),
+        env: [("SHELL", "/bin/sh"), ("HOME", root.as_str()), ("PS1", "$ ")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .to_vec(),
+    };
+    let mut h = Harness::with_shell(backend, Location::new("srv:", ""), home(), shell);
+    h.press_mod(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    h.press_mod(KeyCode::Char('o'), KeyModifiers::CONTROL);
+    tick_until(&mut h, "shell shown", |a| running(a).is_some_and(crate::terminal::Session::shown));
+    type_in(&mut h, "printf 'ab%scd\\n' XY\r");
+    tick_until(&mut h, "printed", |a| {
+        running(a).is_some_and(|s| ends_a_line(&s.screen().contents(), "abXYcd"))
+    });
+    h.render();
+    let lines: Vec<&str> = h.screen.lines().collect();
+    let y = lines.iter().rposition(|l| l.contains("abXYcd")).unwrap();
+    let x = crate::ui::text::width(&lines[y][..lines[y].find("abXYcd").unwrap()]);
+    let (x, y) = (u16::try_from(x).unwrap(), u16::try_from(y).unwrap());
+    let now = Instant::now();
+    h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, now);
+    assert_eq!(h.app.focus, Focus::Terminal);
+    h.mouse_at(MouseEventKind::Drag(MouseButton::Left), x + 5, y, KeyModifiers::NONE, now);
+    h.mouse_at(MouseEventKind::Up(MouseButton::Left), x + 5, y, KeyModifiers::NONE, now);
+    assert_eq!(h.app.copied.as_deref(), Some("abXYcd"));
+    // A key goes to the shell, and the selection goes.
+    type_in(&mut h, "x");
+    assert_eq!(h.app.selection, None);
 }

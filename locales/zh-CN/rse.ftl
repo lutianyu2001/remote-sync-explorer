@@ -157,12 +157,7 @@ job-failed-unknown = 任务失败
 ## 对话框
 
 button-ok = 确定
-button-open-link = 打开链接
-button-copy-link = 复制链接
-button-continue = 继续
 button-cancel = 取消
-button-yes = 是
-button-no = 否
 button-back = 返回
 button-overwrite = 覆盖
 button-skip = 跳过
@@ -243,8 +238,7 @@ ssh-title = SSH 登录
 ssh-remember = 记住密码
 ssh-remember-key = （Tab 切换）
 ssh-notice-title = 为什么要输入
-link-copied = 已复制链接
-link-not-opened = 打不开链接：{ $error }
+text-copied = 已复制
 login-script-running = 正在用登录脚本登录 { $host }…
 login-script-failed = { $host } 的登录脚本没有完成：{ $error }
 login-script-refused = { $host } 没有接受登录脚本的回答。

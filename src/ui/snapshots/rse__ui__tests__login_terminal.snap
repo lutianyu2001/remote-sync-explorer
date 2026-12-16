@@ -8,17 +8,17 @@ expression: ask(&mut h)
 ╭─[2] Local────────────────────────────╮╭─[4] Remote───────────────────────────╮
 │ Name ▲                           Size││ Name ▲                           Size│
 │ ╭ SSH login ───────────────────────────────────────────────────────────────╮ │
-│ │ (me@login.example.org)                                                   │>│
+│ │ ssh: Permission denied, please try again.                                │>│
+│ │ (me@login.example.org)                                                   │B│
 │ │ ==================================================                       │B│
-│ │   Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH      │B│
+│ │   Open: https://sso.example.org/realms/x/device?user_code=ABCD-EFGH      │ │
 │ │   Code: ABCD-EFGH                                                        │ │
 │ │   Authenticate with your credentials                                     │ │
 │ │ ==================================================                       │ │
 │ │                                                                          │ │
 │ │ Press ENTER after approving in the browser:                              │ │
-│ │                                                                          │ │
-│ │                 [ Copy link ]  [ Continue ]  [ Cancel ]                  │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                      ││                                      │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
 ╭─[5] Transfers────────────────────────────────────────────────────────────────╮

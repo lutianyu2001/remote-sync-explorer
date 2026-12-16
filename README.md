@@ -683,6 +683,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click a queue row / its ✕ | Select the job / cancel it |
 | Click a key hint at the bottom | Run it |
 | Click the terminal / wheel over it | Give it the keys / scroll back through its output |
+| Drag over a terminal's text | Copy it, through the terminal rse runs in (OSC 52) |
 
 A pane whose entries do not all fit has a scrollbar, in the column inside its right border.
 
@@ -1043,8 +1044,8 @@ asked about as below, where rclone itself would refuse it.
 
 Logging in can need a password, a key passphrase or a one-time code. A password
 (`pass`) or key passphrase (`key_file_pass`) kept in `rclone.conf` is given to ssh
-without asking; anything else is asked in a dialog, such as `me@box's password:` or a
-verification code. A `pass` or `key_file_pass` not made by `rclone obscure` (written in
+without asking; a password or passphrase it lacks is asked in a dialog, such as
+`me@box's password:`, and anything else in the login's terminal (below). A `pass` or `key_file_pass` not made by `rclone obscure` (written in
 plain text, say) is not used: rse asks for it instead, and a window under the dialog
 says why, as it does when the server refuses the `pass` or the `key_file_pass` does not
 unlock the key. This needs OpenSSH 8.4 or newer (`ssh -V`); with an older one,
@@ -1088,14 +1089,12 @@ rse --forget-password <user>@<host>
 
 These problems also go to the rclone log.
 
-### Signing In on a Web Page
+### The Login's Terminal
 
-A server that signs you in on a web page shows its whole message, link included, in a
-dialog. Sign in on the page, then press Enter (**Continue**), typing the code first if the
-server asks for one.
+Other questions, such as a one-time code, a link to sign in at or a new host key, open a
+terminal for the login. Answer there as in any terminal; it closes once the login is over.
 
-**Open link** needs a display on rse's machine; **Copy link** copies through the terminal
-(OSC 52).
+Esc or Ctrl+C gives the login up.
 
 A login script can answer instead of you. Give one per server in your config:
 
@@ -1111,11 +1110,11 @@ A login script can answer instead of you. Give one per server in your config:
 |-----------------|------------------|
 | the question as its last argument | the answer as the first line of its output; an empty line is Enter |
 | `RSE_LOGIN_HOST`: the `<HOST>` it was given for | exit status 0; anything else, or no end within 2 minutes, means no answer |
-| no input | on failure, a last line on stderr, which the dialog shows |
+| no input | on failure, a last line on stderr, which the terminal shows |
 
 This is how ssh runs an `SSH_ASKPASS` program, so such a program works as it is. When a
 script fails, or the server asks the same question again after its answer, the rest of
-that login is asked in the dialog.
+that login is asked of you.
 
 ### Fallback to rclone's Built-in SSH
 
@@ -1143,7 +1142,7 @@ The reason is written to the rclone log. Two failures are errors instead of reas
 fall back: a host key that differs from the known one (the built-in ssh does not check
 host keys), and a cancelled question (the built-in ssh would only fail again). A server
 not seen before is shown with its key's fingerprint and added to `known_hosts` only if
-you answer Yes (No is the default); a `StrictHostKeyChecking` in your ssh config applies
+you type `yes`; a `StrictHostKeyChecking` in your ssh config applies
 as set. If your ssh config already sets up `ControlMaster` and
 `ControlPath`, rse uses those; otherwise its sockets go in `$XDG_RUNTIME_DIR/rse`,
 where no other user can create anything, or in `/tmp/rse-<uid>` on systems without

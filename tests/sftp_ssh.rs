@@ -22,7 +22,7 @@ use rse::exec::Exec;
 use rse::jobs::{Checked, Effect, JobState, OpKind, Queue, Transfer};
 use rse::location::Location;
 use rse::rclone::ssh_passwords::PasswordFile;
-use rse::rclone::system_ssh::{SshAnswer, SshQuestion, SystemSsh};
+use rse::rclone::system_ssh::{LoginNews, SshAnswer, SshQuestion, SystemSsh};
 use rse::rclone::{Backend, Embedded, api};
 
 /// The tests set rclone's global config path, so they take turns.
@@ -549,7 +549,12 @@ fn a_login_script_answers_for_the_user() {
             Some(SshAnswer { text: "open sesame".to_owned(), remember: false })
         }));
         let told = announced.clone();
-        ssh.set_announcer(Box::new(move |host| told.lock().unwrap().push(host.to_owned())));
+        ssh.set_announcer(Box::new(move |news| {
+            told.lock().unwrap().push(match news {
+                LoginNews::Script(host) => host.clone(),
+                LoginNews::Ended(_) => "ended".to_owned(),
+            });
+        }));
         let listed = api::list(ssh.as_ref(), &format!("box:{root}"), "").map(|l| l.len());
         ssh.close_masters();
         listed.map_err(|e| e.message)
@@ -560,7 +565,8 @@ fn a_login_script_answers_for_the_user() {
     assert!(asked.lock().unwrap().is_empty(), "{:?}", asked.lock().unwrap());
     let said = fs::read_to_string(&seen).unwrap();
     assert!(said.starts_with("127.0.0.1|--quiet|Enter passphrase for key"), "{said}");
-    assert_eq!(*announced.lock().unwrap(), ["127.0.0.1"]);
+    // The interface is told when the script starts, and when the login is over.
+    assert_eq!(*announced.lock().unwrap(), ["127.0.0.1", "ended"]);
     assert_eq!(logins(work.path()), 1);
 
     // It fails: the user is asked, and told what it said last.

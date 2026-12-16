@@ -451,9 +451,9 @@ fn run(cli: &Cli) -> Result<()> {
 
 /// Questions from ssh (passwords, codes) are asked in the interface, through `tx`.
 fn ask_in_interface(ssh: &SystemSsh, tx: Sender<Event>) {
-    let scripts = tx.clone();
-    ssh.set_announcer(Box::new(move |host| {
-        let _ = scripts.send(Event::LoginScript(host.to_owned()));
+    let news = tx.clone();
+    ssh.set_announcer(Box::new(move |n| {
+        let _ = news.send(Event::Login(n.clone()));
     }));
     let beats = tx.clone();
     ssh.set_heartbeat(Box::new(move |names, beat| {

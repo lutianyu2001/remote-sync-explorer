@@ -8,7 +8,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
 use super::panes::wrap;
 use super::text::{ellipsize_middle, ellipsize_name, fit, format_time, human_size, shown, width};
-use crate::app::{App, Dialog, InputPurpose, Plan, SignIn, job_label};
+use crate::app::{App, Dialog, InputPurpose, Plan, TextArea, job_label};
 use crate::event::{Entry, JobId, Mark};
 use crate::jobs::{JobState, OpKind, same_name};
 use crate::keymap::Action;
@@ -23,6 +23,8 @@ pub struct Drawn {
     pub cursor: Option<(u16, u16)>,
     pub spots: Vec<(Rect, crate::hitmap::Spot)>,
     pub scroll_max: usize,
+    /// Text the mouse selects.
+    pub text: Option<Rect>,
 }
 
 const MAX_LISTED: usize = 5;
@@ -84,13 +86,7 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
             };
             scrolled(buf, screen, &tr!("errors-title"), &lines, *scroll)
         }
-        Dialog::SshConfirm { question, focus } => {
-            let lines: Vec<_> = question.lines().map(|l| plain(l.to_owned())).collect();
-            boxed(buf, screen, &tr!("ssh-title"), &lines, &dialog.buttons(), Some(*focus))
-        }
-        Dialog::SshLink { link, text, cursor, focus } => {
-            sign_in(buf, screen, link, (text, *cursor), &dialog.buttons(), *focus)
-        }
+        Dialog::SshTerminal => login_terminal(buf, screen, app),
         Dialog::Settings(page) => super::settings::draw(buf, screen, app, page),
         Dialog::Filter | Dialog::Line { .. } | Dialog::Bookmarks { .. } => Drawn::default(),
     }
@@ -485,44 +481,24 @@ fn server_words(question: &str, w: usize, room: usize) -> Vec<String> {
     lines.split_off(lines.len().saturating_sub(room))
 }
 
-/// A server's question with a link to sign in at, a field when it takes text, and the
-/// buttons.
-fn sign_in(
-    buf: &mut Buffer,
-    screen: Rect,
-    link: &SignIn,
-    (text, cursor): (&str, usize),
-    buttons: &[String],
-    focus: usize,
-) -> Drawn {
-    let w = screen.width.saturating_sub(4).clamp(20, 76).min(screen.width);
-    // The border, a blank line and the buttons, and the field.
-    let around = if link.wants_text { 5 } else { 4 };
-    let room = usize::from(screen.height.saturating_sub(around));
-    let lines = server_words(&link.question, usize::from(w.saturating_sub(4)), room);
-    let h = u16::try_from(lines.len()).unwrap_or(u16::MAX).saturating_add(around);
-    let rect = centered(screen, w, h);
+/// A login's terminal: ssh's questions and the answers, as a terminal shows them, in a
+/// window as high as they need.
+fn login_terminal(buf: &mut Buffer, screen: Rect, app: &App) -> Drawn {
+    let Some(term) = &app.login_term else { return Drawn::default() };
+    let w = screen.width.saturating_sub(4).clamp(20, 100).min(screen.width);
+    let cols = w.saturating_sub(4);
+    let room = screen.height.saturating_sub(2).max(1);
+    let used = term.screen(room, cols).screen().cursor_position().0 + 1;
+    let rect = centered(screen, w, used.saturating_add(2));
     let inner = frame(buf, rect, &tr!("ssh-title"));
-    let inner_w = usize::from(inner.width.saturating_sub(2));
-    let bottom = inner.y + inner.height;
-    let mut y = inner.y;
-    for line in lines.iter().take(usize::from(inner.height)) {
-        buf.set_stringn(inner.x + 1, y, line, inner_w, Style::new());
-        y += 1;
-    }
-    let mut at = None;
-    if link.wants_text && y < bottom {
-        let field = Rect::new(inner.x + 1, y, u16::try_from(inner_w).unwrap_or(0), 1);
-        let underline = Style::new().add_modifier(Modifier::UNDERLINED);
-        let masked = "•".repeat(text.chars().count());
-        let p = Field::new(&masked, cursor).style(underline).render(field, buf);
-        at = Some((p.x, p.y));
-    }
-    let buttons = button_row(buf, inner, buttons, Some(focus));
-    if let Some(notice) = &link.notice {
-        notice_window(buf, screen, rect, notice);
-    }
-    Drawn { rect: Some(rect), buttons, cursor: at, ..Drawn::default() }
+    let area = Rect { x: inner.x + 1, width: inner.width.saturating_sub(2), ..inner };
+    let parser = term.screen(area.height, area.width);
+    let screen = parser.screen();
+    let selected = app.selection.filter(|s| s.area == TextArea::Login);
+    super::term::paint(buf, area, screen, 0, selected.as_ref());
+    let (row, col) = screen.cursor_position();
+    let cursor = term.asking.then_some((area.x + col, area.y + row));
+    Drawn { rect: Some(rect), cursor, text: Some(area), ..Drawn::default() }
 }
 
 fn input(

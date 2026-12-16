@@ -778,6 +778,7 @@ and
 .B drop_action = """copy"""
 copies without it.
 .PP
+Dragging over the text of a terminal, or of a login's, copies it (OSC 52).
 While mouse support is on, hold Shift to select text in most terminals.
 In
 .BR tmux (1),
@@ -949,12 +950,12 @@ applies.
 It logs in once per server and keeps that master connection; every connection rclone
 makes goes through it, so the server sees one login per session.
 The connection forwards no agent, X11 or ports.
-A password, key passphrase or one-time code ssh asks for is asked in a dialog, which
-can remember a password (see
+A password or key passphrase ssh asks for is asked in a dialog, which can remember a
+password (see
 .BR FILES ).
-A server that signs you in on a web page shows its whole message there, link included,
-with buttons to open the link (where rse's machine has a display) and to copy it through
-the terminal; sign in on the page, then press Enter.
+Other questions, such as a one-time code, a link to sign in at or a new host key, open a
+terminal for the login, answered as in any terminal; it closes once the login is over,
+and Esc or Ctrl+C gives the login up.
 .PP
 A login script can answer instead:
 .PP
