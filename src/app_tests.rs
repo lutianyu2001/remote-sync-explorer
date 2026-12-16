@@ -194,6 +194,48 @@ fn back_from_a_subdirectory() -> Harness {
     h
 }
 
+/// A server that stops answering after a pane has listed its directory: going back up,
+/// the earlier listing stays when its refresh fails, and the footer says why; a refresh
+/// the user asks for shows the error.
+#[test]
+fn a_failed_refresh_keeps_the_earlier_listing_until_the_user_refreshes() {
+    let lists = Arc::new(AtomicUsize::new(0));
+    let n = lists.clone();
+    let backend = FakeBackend::new(move |method, input| match method {
+        "operations/list" => match (input["fs"].as_str(), input["remote"].as_str()) {
+            (Some("nas:backup"), Some("")) if n.fetch_add(1, Ordering::SeqCst) > 0 => {
+                Err(RpcError::new(500, "dial tcp 10.0.0.2:445: i/o timeout"))
+            }
+            (Some("nas:backup"), Some("")) => {
+                Ok(json!({"list": [dir("photos"), file("a.pdf", 1)]}))
+            }
+            _ => Ok(json!({"list": []})),
+        },
+        "config/listremotes" => Ok(json!({"remotes": ["nas"]})),
+        "config/dump" => Ok(json!({"nas": {"type": "smb"}})),
+        _ => Ok(json!({})),
+    });
+    let mut h = Harness::new(Arc::new(backend), home(), nas());
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    h.app.active = 1;
+    select(&mut h, "photos");
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    h.press(KeyCode::Backspace);
+    h.wait_until(|a| a.panes[1].status != PaneStatus::Loading);
+    let p = &h.app.panes[1];
+    assert_eq!(p.shown, Shown::Failed { unreachable: true });
+    assert_eq!(p.status, PaneStatus::Ready);
+    assert!(h.render().contains("no connection"), "{}", h.screen);
+    assert!(h.screen.contains("photos/"), "{}", h.screen);
+    assert_eq!(h.app.errors.len(), 1, "the error is logged");
+
+    h.press_mod(KeyCode::Char('r'), KeyModifiers::CONTROL);
+    h.wait_until(|a| a.panes[1].status != PaneStatus::Loading);
+    assert!(matches!(h.app.panes[1].status, PaneStatus::Error(_)), "{:?}", h.app.panes[1].status);
+    assert!(h.render().contains("error: dial tcp"), "{}", h.screen);
+}
+
 /// Marking an entry gives up the refresh of the earlier listing shown: the listing is
 /// stopped and the entries stay as they are; unmarked, the refresh is made.
 #[test]
@@ -263,6 +305,23 @@ fn a_long_listing_says_how_long_it_has_waited() {
     assert!(!h.render().contains("waiting"), "{}", h.screen);
     h.app.handle(Event::Tick, Instant::now() + Duration::from_secs(7));
     assert!(h.render().contains("loading… waiting 7 s"), "{}", h.screen);
+}
+
+/// While a keepalive of a server's master connection goes unanswered, the pane showing
+/// that server says how many have been tried and how long the current one has left.
+#[test]
+fn a_silent_server_is_told_with_its_keepalives() {
+    let mut h = standard();
+    let now = Instant::now();
+    let beat =
+        crate::rclone::heartbeat::Beat { unanswered: 2, of: 3, ends: now + Duration::from_secs(9) };
+    h.app.handle(Event::Heartbeat { names: vec!["nas".into()], beat: Some(beat) }, now);
+    h.app.handle(Event::Tick, now);
+    let screen = h.render().to_owned();
+    assert!(screen.contains("no answer, retry 2/3, 9 s left"), "{screen}");
+    assert_eq!(screen.matches("no answer, retry").count(), 1, "the local pane says nothing");
+    h.app.handle(Event::Heartbeat { names: vec!["nas".into()], beat: None }, now);
+    assert!(!h.render().contains("no answer, retry"), "{}", h.screen);
 }
 
 #[test]

@@ -829,6 +829,18 @@ servers, for when no shell should be opened from rse.
 - Jobs that fail while the dialog is open join it. With `chunked_retry = true`, the
   automatic retries of a job whose target takes chunks go in chunks too.
 
+### Slow and Silent Servers
+
+- While a directory loads, `..` stays at the top: go back up without waiting.
+- A directory listed earlier in the session shows that listing at once, with its time
+  under it, and is refreshed in the background; the rows stay put while entries are
+  marked, dragged, or in a dialog, and refresh once you are done. If the refresh fails,
+  the earlier listing stays; Ctrl+R shows the error.
+- A listing gives up after 15 s without a connection or 60 s without data; past 5 s the
+  pane says how long it has waited.
+- When an sftp server stops answering, the panes on it say so: `no answer, retry 2/3,
+  9 s left` counts ssh's keepalives until it gives up.
+
 ## Which Program Does What
 
 sftp, and rclone working through it, have two slow habits that this routing is there to
@@ -996,7 +1008,8 @@ rse reaches sftp servers through the system `ssh` by default, so everything in
 server it logs in once and keeps that OpenSSH master connection open; all the
 connections rclone makes go through it. A server therefore sees one login per session,
 not one for each of rclone's parallel connections, which keeps tools such as fail2ban
-from banning you. The connection is shared by every remote or address for the same
+from banning you. rse's connections send a keepalive after 15 s of silence and give up
+after 3 unanswered, unless `~/.ssh/config` sets `ServerAliveInterval`. The connection is shared by every remote or address for the same
 account on the same server, closes when rse quits, and otherwise ends 15 minutes after
 its last use; a master set up by your own `ControlMaster`, `ControlPath` and
 `ControlPersist` lasts as `ControlPersist` says, also after rse quits. Remotes reaching one account with different settings, such as their own
@@ -1152,6 +1165,7 @@ cargo fmt --check
   with [insta](https://insta.rs) (`cargo insta review` after an intended change).
 - Screen snapshots are taken in English; a few are repeated in Chinese to check that
   wide characters line up.
+- How parts of rse work, for changing them: [docs/design/](docs/design/).
 - Integration tests run the embedded rclone on the local and memory backends, cancel
   transfers midway, and browse an sftp remote through a private `sshd` (skipped when
   `sshd` is not installed).

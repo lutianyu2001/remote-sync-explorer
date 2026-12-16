@@ -609,8 +609,14 @@ fn draw_footer(buf: &mut Buffer, area: Rect, app: &App, id: PaneId) {
     if room == 0 {
         return;
     }
-    if let Some(refresh) = refresh_note(app, pane) {
+    if let Some(refresh) = refresh_note(app, id) {
         let style = match pane.refresh {
+            _ if app.beat(id).is_some() => Style::new().fg(Color::Yellow),
+            _ if matches!(pane.shown, Shown::Failed { .. })
+                && pane.status != PaneStatus::Loading =>
+            {
+                Style::new().fg(Color::Yellow)
+            }
             Some(Refresh::Done { .. }) => Style::new().fg(Color::Green),
             _ => Style::new(),
         };
@@ -644,14 +650,23 @@ fn listing_time(at: &jiff::ZonedDateTime) -> String {
 /// That the entries shown are an earlier listing, and whether it is listed anew; or how
 /// the refresh the user asked for goes: under way, or what it found, until the cursor
 /// moves.
-fn refresh_note(app: &App, pane: &Pane) -> Option<String> {
+fn refresh_note(app: &App, id: PaneId) -> Option<String> {
+    let pane = &app.panes[id];
+    if let Some(beat) = app.beat(id) {
+        // Rounded up: the last second shows 1, not 0.
+        let left = beat.ends.saturating_duration_since(app.clock).as_millis().div_ceil(1000);
+        return Some(tr!("server-silent", tried = beat.unanswered, of = beat.of, seconds = left));
+    }
     if let (true, Some(at)) = (pane.shown != Shown::Latest, pane.listed_at.as_ref()) {
         let time = listing_time(at);
-        return Some(if pane.status == PaneStatus::Loading {
-            let spinner = SPINNER[app.spinner % SPINNER.len()];
-            with_wait(tr!("earlier-listing-refreshing", spinner = spinner, time = time), pane)
-        } else {
-            tr!("earlier-listing", time = time)
+        return Some(match pane.shown {
+            _ if pane.status == PaneStatus::Loading => {
+                let spinner = SPINNER[app.spinner % SPINNER.len()];
+                with_wait(tr!("earlier-listing-refreshing", spinner = spinner, time = time), pane)
+            }
+            Shown::Failed { unreachable: true } => tr!("earlier-listing-unreachable", time = time),
+            Shown::Failed { unreachable: false } => tr!("earlier-listing-failed", time = time),
+            _ => tr!("earlier-listing", time = time),
         });
     }
     match pane.refresh.as_ref()? {

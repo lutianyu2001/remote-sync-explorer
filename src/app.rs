@@ -15,8 +15,9 @@ use crate::hitmap::{HitMap, ScrollbarArea, Target};
 use crate::jobs::{Checked, Effect, Engine, JobState, OpKind, Queue, Transfer, same_name};
 use crate::keymap::{Action, KeyMode, Keymap};
 use crate::listings::Listings;
-use crate::location::{Destination, Location, endpoint_key, safe_name};
+use crate::location::{Destination, Location, endpoint_key, remote_colon, safe_name};
 use crate::rclone::RpcError;
+use crate::rclone::heartbeat::Beat;
 use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
 use crate::server::{self, RemoteServer};
 use crate::ui::text::shown;
@@ -133,6 +134,9 @@ pub enum Shown {
     /// An earlier listing whose refresh was given up while the user worked on the
     /// entries: it is made once they are done.
     Held,
+    /// An earlier listing whose refresh failed, because the server could not be reached
+    /// (`unreachable`) or otherwise. A refresh the user asks for shows the error instead.
+    Failed { unreachable: bool },
 }
 
 /// One visible row of a pane.
@@ -871,6 +875,10 @@ pub struct App {
     next_gen: u64,
     /// Directories listed this session, shown at once when a pane opens one again.
     listings: Listings,
+    /// The servers whose master connection has a keepalive unanswered, by fs name.
+    beats: HashMap<String, Beat>,
+    /// The time of the last tick, for what counts down.
+    pub clock: Instant,
     next_req: ReqId,
     pending: HashMap<ReqId, Pending>,
     /// Obscured passwords of servers opened by address this session, by login.
@@ -960,6 +968,8 @@ impl App {
             cwd: init.cwd,
             next_gen: 1,
             listings: Listings::default(),
+            beats: HashMap::new(),
+            clock: Instant::now(),
             next_req: 1,
             pending: HashMap::new(),
             passwords,
@@ -1074,6 +1084,14 @@ impl App {
             Event::Obscured { req, result } => self.on_obscured(req, result),
             Event::LoginScript(host) => {
                 self.show(tr!("login-script-running", host = host), Life::Long);
+            }
+            Event::Heartbeat { names, beat } => {
+                for name in names {
+                    match beat {
+                        Some(beat) => self.beats.insert(name, beat),
+                        None => self.beats.remove(&name),
+                    };
+                }
             }
             Event::SshPrompt { question, reply } => self.ssh_prompts.push_back((question, reply)),
             Event::Jobs(snaps) => self.on_jobs(snaps, now),
@@ -1331,6 +1349,24 @@ impl App {
                     self.fail(tr!("names-unsafe", count = left_out, dir = dir));
                 }
             }
+            Err(e)
+                if p.listed_at.is_some()
+                    && p.shown != Shown::Latest
+                    && p.refresh != Some(Refresh::Running)
+                    && !is_about_directory(&e) =>
+            {
+                // The earlier listing stays: the user keeps what they see, and is told.
+                let unreachable = !p.loc.is_local();
+                p.shown = Shown::Failed { unreachable };
+                p.status = PaneStatus::Ready;
+                p.refresh = None;
+                let loc = p.loc.clone();
+                if unreachable {
+                    self.lost.insert(endpoint_key(&loc));
+                }
+                let msg = with_hint(&e.message);
+                self.log_error(tr!("listing-failed", dir = loc.to_string(), error = msg.as_str()));
+            }
             Err(e) => {
                 p.refresh = None;
                 p.entries.clear();
@@ -1437,6 +1473,13 @@ impl App {
             let show_hidden = self.shows_hidden(pane);
             self.panes[pane].rebuild(show_hidden);
         }
+    }
+
+    /// How the keepalives of the server `pane` shows stand, while one is unanswered.
+    pub fn beat(&self, pane: PaneId) -> Option<&Beat> {
+        let fs = &self.panes[pane].loc.fs;
+        let name = &fs[..remote_colon(fs)?];
+        self.beats.get(name)
     }
 
     /// Whether `pane` shows dot files.
@@ -2878,6 +2921,7 @@ impl App {
     }
 
     fn on_tick(&mut self, now: Instant) {
+        self.clock = now;
         self.spinner = self.spinner.wrapping_add(1);
         self.engine_flash = self.engine_flash.saturating_sub(1);
         if self.quit == QuitState::Running {

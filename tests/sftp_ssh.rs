@@ -7,9 +7,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::unbounded;
@@ -722,4 +725,92 @@ fn a_terminal_runs_the_login_shell_through_the_master() {
             break;
         }
     }
+}
+
+/// A TCP proxy to `port` on localhost that passes nothing either way once `silent` is
+/// set, keeping its connections open: a server gone silent, as behind a dead network.
+fn proxy(port: u16, silent: Arc<AtomicBool>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let server = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let ways =
+                [(client.try_clone().unwrap(), server.try_clone().unwrap()), (server, client)];
+            for (mut from, mut to) in ways {
+                let silent = silent.clone();
+                std::thread::spawn(move || {
+                    let mut buf = [0u8; 16384];
+                    while let Ok(n) = from.read(&mut buf) {
+                        while silent.load(Ordering::SeqCst) {
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        if n == 0 || to.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        }
+    });
+    local
+}
+
+/// When the server goes silent, the master connection's keepalives go unanswered: each
+/// is told, with the server's fs name, until ssh gives up.
+#[test]
+fn the_keepalives_of_a_silent_server_are_told_until_ssh_gives_up() {
+    let _turn = RCLONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !have("ssh") || !have("ssh-keygen") {
+        eprintln!("skipped: ssh or ssh-keygen not installed");
+        return;
+    }
+    let work = socket_work_dir();
+    let served = work.path().join("served");
+    fs::create_dir_all(&served).unwrap();
+    fs::write(served.join("f.txt"), "f").unwrap();
+    let key = keygen(work.path());
+    let Some((_sshd, port)) = start_sshd(work.path(), &key) else {
+        eprintln!("skipped: no sshd or sftp-server");
+        return;
+    };
+    let silent = Arc::new(AtomicBool::new(false));
+    let port = proxy(port, silent.clone());
+    let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
+    let conf = work.path().join("rclone.conf");
+    fs::write(
+        &conf,
+        format!(
+            "[box]\ntype = sftp\nhost = 127.0.0.1\nport = {port}\nuser = {user}\n\
+             key_file = {}\nknown_hosts_file = {}\n",
+            key.display(),
+            work.path().join("known_hosts").display()
+        ),
+    )
+    .unwrap();
+    let embedded: Arc<dyn Backend> = Arc::new(Embedded::new());
+    api::set_config_path(embedded.as_ref(), conf.to_str().unwrap()).unwrap();
+    let mut ssh = SystemSsh::new(embedded, &work.path().join("sockets"), Some(askpass()));
+    ssh.set_keepalive(Duration::from_secs(2), 2);
+    let ssh = Arc::new(ssh);
+    let _close = CloseMasters(ssh.clone());
+    ssh.set_prompter(Box::new(|_| Some(SshAnswer { text: "yes".to_owned(), remember: false })));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    ssh.set_heartbeat(Box::new(move |names, beat| {
+        let _ = tx.lock().unwrap().send((names.to_vec(), beat.map(|b| (b.unanswered, b.of))));
+    }));
+    let root = served.to_str().unwrap().to_owned();
+    assert_eq!(sorted_names(ssh.as_ref(), &Location::new("box:", root)), ["f.txt"]);
+    silent.store(true, Ordering::SeqCst);
+    let mut told = Vec::new();
+    loop {
+        let (names, beat) = rx.recv_timeout(Duration::from_secs(15)).expect("keepalives told");
+        assert_eq!(names, ["box"]);
+        told.push(beat);
+        if beat.is_none() {
+            break;
+        }
+    }
+    assert_eq!(told, [Some((1, 2)), Some((2, 2)), None]);
 }

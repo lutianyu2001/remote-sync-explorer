@@ -53,6 +53,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::backend::{Backend, RpcError};
+use super::heartbeat::{self, Sink, Watcher};
 use super::login_script::{LoginScript, NoAnswer};
 use super::obscure::reveal;
 use super::pinned_keys::{self, Pins};
@@ -68,6 +69,10 @@ const FS_KEYS: [&str; 3] = ["fs", "srcFs", "dstFs"];
 const PERSIST: &str = "15m";
 /// How often a master connection in use is checked to be alive.
 const RECHECK: Duration = Duration::from_secs(10);
+/// How often a master connection rse opened sends a keepalive while the server is
+/// silent, and how many unanswered it takes to give up: 45 seconds in all, unless the
+/// user's ssh config sets keepalives of its own.
+const KEEPALIVE: (Duration, u32) = (Duration::from_secs(15), 3);
 /// How long a login may take, not counting the time the user takes to answer: enough for
 /// a slow server or a push to a phone, not for a server that stalls after its banner.
 const LOGIN_TIME: Duration = Duration::from_secs(120);
@@ -201,7 +206,16 @@ pub struct SystemSsh {
     /// The files of the remotes' pinned host keys and certificates, removed with rse.
     pin_files: Mutex<Vec<PathBuf>>,
     next_log: AtomicU64,
+    /// Whom to tell how the keepalives of the master connections rse opened stand.
+    heartbeat: Mutex<Option<Arc<Sink>>>,
+    /// Keepalives of the masters rse opens (`KEEPALIVE` until set).
+    keepalive: (Duration, u32),
+    /// The watchers of those masters' keepalives, by the arguments that reach a master.
+    watchers: Mutex<HashMap<Vec<String>, Watcher>>,
 }
+
+/// A master connection's log, and its keepalives: how often, and how many.
+type Watched = (PathBuf, (Duration, u32));
 
 /// A private agent for an inline key, with the key's text, still to be put in.
 type KeyAgent = (Agent, String);
@@ -320,7 +334,7 @@ impl Asked {
         };
         let new = String::from_utf8_lossy(bytes.get(self.log_read..).unwrap_or_default());
         self.log_read = bytes.len();
-        new.lines()
+        heartbeat::told_lines(&new)
             .map(str::trim)
             .filter(|l| !l.is_empty() && !l.starts_with("Warning: Permanently added"))
             .map(|l| format!("ssh: {l}"))
@@ -388,6 +402,9 @@ impl SystemSsh {
             agents: Mutex::new(Vec::new()),
             pin_files: Mutex::new(Vec::new()),
             next_log: AtomicU64::new(0),
+            heartbeat: Mutex::new(None),
+            keepalive: KEEPALIVE,
+            watchers: Mutex::new(HashMap::new()),
         }
     }
 
@@ -403,6 +420,20 @@ impl SystemSsh {
     /// address or a remote names it, or as ssh resolves it. Until then there are none.
     pub fn set_login_scripts(&mut self, scripts: BTreeMap<String, String>) {
         self.scripts = scripts;
+    }
+
+    /// Sets whom to tell how the keepalives of the master connections rse opens stand.
+    /// Until then they are not watched.
+    pub fn set_heartbeat(&self, sink: Box<Sink>) {
+        if let Ok(mut h) = self.heartbeat.lock() {
+            *h = Some(Arc::from(sink));
+        }
+    }
+
+    /// How often masters rse opens send keepalives, and how many go unanswered before
+    /// ssh gives up (`KEEPALIVE` until set). ssh takes whole seconds.
+    pub fn set_keepalive(&mut self, interval: Duration, count: u32) {
+        self.keepalive = (interval, count);
     }
 
     /// Sets whom to tell that a login script starts.
@@ -808,9 +839,14 @@ impl SystemSsh {
     /// Makes sure the master connection is up. `Ok(false)`: it cannot be, so use the
     /// built-in ssh.
     fn connect(&self, name: &str, login: &mut Login) -> Result<bool, RpcError> {
-        if !alive(login) {
+        if alive(login) {
+            self.watch_also(login, name);
+        } else {
             match self.open(login) {
-                Ok(()) => {
+                Ok(watched) => {
+                    if let Some((log, every)) = watched {
+                        self.watch(login, name, log, every);
+                    }
                     login.opened = true;
                     if let Some(pins) = login.pins.as_mut().filter(|p| p.on_first_use) {
                         self.keep_accepted_keys(pins);
@@ -856,8 +892,10 @@ impl SystemSsh {
         Some(params)
     }
 
-    /// Logs in once and leaves a master connection in the background.
-    fn open(&self, login: &Login) -> Result<(), OpenError> {
+    /// Logs in once and leaves a master connection in the background. A master rse closes
+    /// itself logs at `-vvv` with keepalives on, so that they can be watched: returned are
+    /// its log and its keepalives then.
+    fn open(&self, login: &Login) -> Result<Option<Watched>, OpenError> {
         let dir = self.socket_dir.as_deref().ok_or(OpenError::Other("no ssh".to_owned()))?;
         // ssh goes to the background with our pipes open after logging in, so its
         // messages go to a file instead.
@@ -871,6 +909,13 @@ impl SystemSsh {
                 .collect();
         if !login.users_persist {
             args.extend(["-o".to_owned(), format!("ControlPersist={PERSIST}")]);
+        }
+        // A master the user's config keeps after rse is left as it is: its log would grow
+        // with nobody reading it.
+        let watched = !login.users_persist && self.heartbeat.lock().is_ok_and(|h| h.is_some());
+        let every = watched.then(|| self.keepalive_of(login, &mut args));
+        if watched {
+            args.push("-vvv".to_owned());
         }
         args.extend(login.control.iter().cloned());
         args.extend(["-N".to_owned(), "-f".to_owned()]);
@@ -891,16 +936,68 @@ impl SystemSsh {
             None => self.run_until(cmd.arg("-o").arg("BatchMode=yes"), None),
         };
         let message = fs::read_to_string(&log).unwrap_or_default();
-        let _ = fs::remove_file(&log);
+        let message = heartbeat::told_lines(&message).collect::<Vec<_>>().join("\n");
+        let up = status.as_ref().is_ok_and(std::process::ExitStatus::success);
+        if !up || every.is_none() {
+            let _ = fs::remove_file(&log);
+        }
         match status {
             Ok(s) if s.success() => {
                 self.keep_password(login, &asked);
-                Ok(())
+                Ok(every.map(|every| (log, every)))
             }
             Ok(_) if asked.cancelled => Err(OpenError::Cancelled),
             Ok(_) => Err(classify(&message)),
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(OpenError::TimedOut),
             Err(e) => Err(OpenError::Other(format!("cannot run ssh: {e}"))),
+        }
+    }
+
+    /// The keepalives of a master for `login`: the user's ssh config's when it sets them,
+    /// else rse's, which are added to `args`.
+    fn keepalive_of(&self, login: &Login, args: &mut Vec<String>) -> (Duration, u32) {
+        let config = ssh_config(&login.dest);
+        let number = |key: &str| config.get(key).and_then(|v| v.parse::<u32>().ok());
+        if let Some(seconds) = number("serveraliveinterval").filter(|&s| s > 0) {
+            return (
+                Duration::from_secs(seconds.into()),
+                number("serveralivecountmax").unwrap_or(3),
+            );
+        }
+        let (interval, count) = self.keepalive;
+        args.extend([
+            "-o".to_owned(),
+            format!("ServerAliveInterval={}", interval.as_secs().max(1)),
+            "-o".to_owned(),
+            format!("ServerAliveCountMax={count}"),
+        ]);
+        (interval, count)
+    }
+
+    /// Starts watching the keepalives of the master just opened for `login`, in place of
+    /// a watch of the master before it.
+    fn watch(&self, login: &Login, name: &str, log: PathBuf, every: (Duration, u32)) {
+        let sink = self.heartbeat.lock().ok().and_then(|h| h.clone());
+        let Some(sink) = sink else {
+            let _ = fs::remove_file(&log);
+            return;
+        };
+        let watcher = Watcher::start(log, name, every, sink);
+        if let Ok(mut watchers) = self.watchers.lock()
+            && let Some(old) = watchers.insert(master_key(login), watcher)
+        {
+            old.stop();
+        }
+    }
+
+    /// Has the watch of `login`'s master tell `name` too, which uses it as well.
+    fn watch_also(&self, login: &Login, name: &str) {
+        let Ok(watchers) = self.watchers.lock() else { return };
+        if let Some(w) = watchers.get(&master_key(login))
+            && let Ok(mut names) = w.names.lock()
+            && !names.iter().any(|n| n == name)
+        {
+            names.push(name.to_owned());
         }
     }
 
@@ -1258,6 +1355,11 @@ impl SystemSsh {
     /// Closes the master connections rse opened, but those the user's ssh config keeps for a
     /// time of its own. Finalizing does this too.
     pub fn close_masters(&self) {
+        if let Ok(mut watchers) = self.watchers.lock() {
+            for (_, w) in watchers.drain() {
+                w.stop();
+            }
+        }
         let routes: Vec<_> =
             self.routes.lock().map(|r| r.values().cloned().collect()).unwrap_or_default();
         for route in routes {
@@ -1440,6 +1542,11 @@ fn redacted(name: &str) -> String {
 
 fn note(message: &str) {
     eprintln!("rse: sftp {message}");
+}
+
+/// What tells `login`'s master apart: the arguments that reach it.
+fn master_key(login: &Login) -> Vec<String> {
+    login.control.iter().chain(&login.dest).cloned().collect()
 }
 
 /// Whether the master connection for `login` is up.
@@ -2523,6 +2630,9 @@ mod tests {
             agents: Mutex::new(Vec::new()),
             pin_files: Mutex::new(Vec::new()),
             next_log: AtomicU64::new(0),
+            heartbeat: Mutex::new(None),
+            keepalive: KEEPALIVE,
+            watchers: Mutex::new(HashMap::new()),
         };
         let questions = Questions::default();
         let answers = Answers::default();
@@ -2768,6 +2878,9 @@ mod tests {
             agents: Mutex::new(Vec::new()),
             pin_files: Mutex::new(Vec::new()),
             next_log: AtomicU64::new(0),
+            heartbeat: Mutex::new(None),
+            keepalive: KEEPALIVE,
+            watchers: Mutex::new(HashMap::new()),
         };
         for fs in ["/home", "nas:x", "nas:y", ":sftp,host=box:z", ":s3,env_auth=true:b"] {
             ssh.rpc("operations/list", json!({ "fs": fs })).unwrap();
