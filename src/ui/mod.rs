@@ -15,7 +15,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 
-use crate::app::{App, Dialog, Drag, Focus, InputPurpose};
+use crate::app::{App, Dialog, Drag, Focus, InputPurpose, TextArea};
 use crate::hitmap::HitMap;
 use crate::keymap::Action;
 use text::width;
@@ -129,7 +129,11 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
             map.terminal[pane] = Rect::new(x, area.y + above, w, term_h);
             let full = Rect::new(x, area.y + panes_h - full_h, w, full_h);
             map.terminal_screen[pane] = Window::new().inner(full);
-            cursor = cursor.or(term::draw(buf, map.terminal[pane], app, pane));
+            let drawn = term::draw(buf, map.terminal[pane], app, pane);
+            cursor = cursor.or(drawn.cursor);
+            if let Some((rect, first)) = drawn.text {
+                map.text.push((TextArea::Terminal(pane), rect, first));
+            }
         }
     }
 
@@ -189,6 +193,9 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
             map.dialog_list = drawn.list;
             map.dialog_spots = drawn.spots;
             map.scroll_max = drawn.scroll_max;
+            if let Some(rect) = drawn.text {
+                map.text.push((TextArea::Login, rect, 0));
+            }
             cursor = drawn.cursor;
         }
     }

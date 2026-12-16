@@ -443,7 +443,7 @@ Enter 按下高亮的按钮，Esc 取消，Tab、方向键或点击选择别的�
 .PP
 拖动可以复制或移动：在条目上按下并移动；选中的条目一起拖动。放在目录上则放进该目录，放在窗格的其他地方则放进该窗格的目录。随后的菜单提供\fI复制到这里\fR、\fI移动到这里\fR和\fI取消\fR；设置 \fBdrop_action = "copy"\fR 则不经菜单直接复制。
 .PP
-鼠标开启时，大多数终端里按住 Shift 拖动才能选择文字。在 \fBtmux\fR(1) 里，用 \fBset \-g mouse on\fR 开启鼠标。
+在终端或登录终端里拖动选中文字，松开就复制（OSC 52）。鼠标开启时，大多数终端里按住 Shift 拖动才能选择文字。在 \fBtmux\fR(1) 里，用 \fBset \-g mouse on\fR 开启鼠标。
 .SH 终端
 Ctrl+O 在窗格下方打开一个终端，位于窗格显示的目录：本地磁盘上是你的登录 shell，经由系统 ssh 访问的服务器上则通过 rse 已有的连接打开。其他远程没有终端。终端拿着按键时（边框为绿色），所有按键都交给 shell，包括 Ctrl+C 和 Esc；Ctrl+O 把按键交还给窗格。\fBexit\fR 或 Ctrl+D 关闭终端。
 .PP
@@ -495,7 +495,7 @@ copy = ["F5", "c"]       # 任何操作，按下面的名称
 .PP
 设置页面（\fBF4\fR）列出所有设置和配置文件给它们的值，可以直接在上面修改：开关类和只有几个取值的设置，值的两侧各有一个箭头，按左右方向键或单击箭头换到前一个或后一个值（空格也换到后一个），按 Enter 或单击该设置则展开它的取值列表供选择；其余设置按 Enter 或单击进入编辑，按键写成用空格隔开的按键名。Del 把设置从文件里删掉，即恢复默认值。每次修改都立即写入配置文件，文件的其余部分（包括注释）保持原样；不符合设置的值不会写入。\fBui.show_hidden\fR、\fBui.hidden_scope\fR、\fBui.mouse\fR、\fBui.multi_select_modifier\fR、\fBui.drop_action\fR、\fBui.language\fR、\fBui.key_mode\fR、\fBjobs.max_concurrent\fR、重试的各项设置（\fBjobs.retries\fR、\fBjobs.retry_delay\fR、\fBjobs.retry_backoff\fR、\fBjobs.chunked_retry\fR、\fBjobs.chunk_size\fR）和按键立即生效，其余设置下次启动时生效。环境变量或 \fB\-\-set\fR 为本次运行设了某项设置时，页面会在文件的值旁边显示那个值。
 .SH 经由 OpenSSH 的 SFTP
-rse 经由系统 ssh 访问 sftp 服务器，所以 \fI\(ti/.ssh/config\fR 里的设置都适用。每台服务器只登录一次，并保持这条主连接；rclone 的所有连接都经由它，所以服务器每次会话只看到一次登录。这条连接不转发 agent、X11 或端口。ssh 要的密码、密钥口令或一次性验证码在对话框里询问，对话框可以记住密码（见\fB文件\fR一节）。要求在网页上登录的服务器，会在对话框里显示它的完整提示，包括链接，并有打开链接（rse 所在的机器有图形界面时）和通过终端复制链接的按钮；在网页上登录后按 Enter。没有 ssh、\fBrclone.system_ssh\fR 为 false、远程需要只有 rclone 内置 ssh 才能做的事，或经由 ssh 登录失败时，改用 rclone 内置的 ssh；这时它按 ssh 的 \fIknown_hosts\fR 检查主机密钥。
+rse 经由系统 ssh 访问 sftp 服务器，所以 \fI\(ti/.ssh/config\fR 里的设置都适用。每台服务器只登录一次，并保持这条主连接；rclone 的所有连接都经由它，所以服务器每次会话只看到一次登录。这条连接不转发 agent、X11 或端口。ssh 要的密码或密钥口令在对话框里询问，对话框可以记住密码（见\fB文件\fR一节）。其他提问（一次性验证码、要你去网页上登录的链接、新的主机密钥）会为这次登录打开一个终端，像在任何终端里一样回答；登录结束后它自己关闭，按 Esc 或 Ctrl+C 放弃这次登录。没有 ssh、\fBrclone.system_ssh\fR 为 false、远程需要只有 rclone 内置 ssh 才能做的事，或经由 ssh 登录失败时，改用 rclone 内置的 ssh；这时它按 ssh 的 \fIknown_hosts\fR 检查主机密钥。
 .PP
 也可以让登录脚本替你回答：
 .PP

@@ -169,12 +169,7 @@ job-failed-unknown = job failed
 ## Dialogs
 
 button-ok = OK
-button-open-link = Open link
-button-copy-link = Copy link
-button-continue = Continue
 button-cancel = Cancel
-button-yes = Yes
-button-no = No
 button-back = Back
 button-overwrite = Overwrite
 button-skip = Skip
@@ -267,8 +262,7 @@ ssh-title = SSH login
 ssh-remember = Remember password
 ssh-remember-key = (Tab)
 ssh-notice-title = Why you are asked
-link-copied = Link copied
-link-not-opened = Could not open the link: { $error }
+text-copied = Copied
 login-script-running = Logging in to { $host } with its login script…
 login-script-failed = The login script for { $host } gave no answer: { $error }
 login-script-refused = { $host } did not accept the login script's answer.

@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use crate::location::Location;
 use crate::rclone::RpcError;
 use crate::rclone::api::{ListItem, Stats};
-use crate::rclone::system_ssh::{SshAnswer, SshQuestion};
+use crate::rclone::system_ssh::{LoginNews, SshAnswer, SshQuestion};
 
 /// 0 is the left pane, 1 the right.
 pub type PaneId = usize;
@@ -103,8 +103,8 @@ pub enum Event {
         question: SshQuestion,
         reply: crossbeam_channel::Sender<Option<SshAnswer>>,
     },
-    /// The login script set for this host starts, to answer what its server asks.
-    LoginScript(String),
+    /// A login's login script starts, or the login ended.
+    Login(LoginNews),
     /// How the keepalives of the master connection serving these fs names (`nas`,
     /// `:sftp,host=box`) stand: `None` once answered or once the connection is gone.
     Heartbeat {

@@ -3,7 +3,7 @@
 
 use ratatui::layout::{Position, Rect};
 
-use crate::app::SortKey;
+use crate::app::{SortKey, TextArea};
 use crate::event::PaneId;
 use crate::keymap::Action;
 
@@ -106,6 +106,8 @@ pub struct HitMap {
     pub scroll_max: usize,
     /// The column after the message on the bottom row, where the hidden cursor waits.
     pub message_end: u16,
+    /// Text the mouse selects: where it is, and the row of its screen at the top.
+    pub text: Vec<(TextArea, Rect, u16)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -160,6 +162,14 @@ pub enum Target {
 }
 
 impl HitMap {
+    /// The text at `col`, `row` that the mouse can select: a dialog's alone while one is
+    /// open.
+    pub fn text_at(&self, col: u16, row: u16) -> Option<(TextArea, Rect, u16)> {
+        let p = Position::new(col, row);
+        let ours = |area: &TextArea| (*area == TextArea::Login) == self.dialog.is_some();
+        self.text.iter().find(|(area, rect, _)| ours(area) && rect.contains(p)).copied()
+    }
+
     pub fn hit(&self, col: u16, row: u16) -> Target {
         let p = Position::new(col, row);
         if let Some(dialog) = self.dialog {
