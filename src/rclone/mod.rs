@@ -4,6 +4,7 @@ pub mod api;
 mod backend;
 #[cfg(feature = "embedded")]
 pub(crate) mod ffi;
+pub mod heartbeat;
 pub(crate) mod login_script;
 pub(crate) mod obscure;
 pub(crate) mod pinned_keys;

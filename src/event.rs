@@ -105,6 +105,12 @@ pub enum Event {
     },
     /// The login script set for this host starts, to answer what its server asks.
     LoginScript(String),
+    /// How the keepalives of the master connection serving these fs names (`nas`,
+    /// `:sftp,host=box`) stand: `None` once answered or once the connection is gone.
+    Heartbeat {
+        names: Vec<String>,
+        beat: Option<crate::rclone::heartbeat::Beat>,
+    },
     /// A password obscured for a connection string.
     Obscured {
         req: ReqId,

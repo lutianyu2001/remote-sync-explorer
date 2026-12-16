@@ -455,6 +455,10 @@ fn ask_in_interface(ssh: &SystemSsh, tx: Sender<Event>) {
     ssh.set_announcer(Box::new(move |host| {
         let _ = scripts.send(Event::LoginScript(host.to_owned()));
     }));
+    let beats = tx.clone();
+    ssh.set_heartbeat(Box::new(move |names, beat| {
+        let _ = beats.send(Event::Heartbeat { names: names.to_vec(), beat });
+    }));
     ssh.set_prompter(Box::new(move |question| {
         let (reply, answer) = crossbeam_channel::bounded(1);
         tx.send(Event::SshPrompt { question: question.clone(), reply }).ok()?;
