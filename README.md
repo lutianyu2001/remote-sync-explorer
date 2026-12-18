@@ -1171,7 +1171,7 @@ cargo fmt --check
   with [insta](https://insta.rs) (`cargo insta review` after an intended change).
 - Screen snapshots are taken in English; a few are repeated in Chinese to check that
   wide characters line up.
-- How parts of rse work, for changing them: [docs/design/](docs/design/).
+- How parts of rse work, and why: [docs/design/](docs/design/).
 - Integration tests run the embedded rclone on the local and memory backends, cancel
   transfers midway, and browse an sftp remote through a private `sshd` (skipped when
   `sshd` is not installed).
