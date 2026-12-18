@@ -156,6 +156,7 @@ func rcCopy(ctx context.Context, in rc.Params) (rc.Params, error) {
 		"move":               &j.move,
 		"checksum":           &checksum,
 		"createEmptySrcDirs": &j.createEmptySrcDirs,
+		"keepPermissions":    &j.perms.keep,
 	} {
 		if *p, err = optionalBool(in, name); err != nil {
 			return nil, err
@@ -169,6 +170,12 @@ func rcCopy(ctx context.Context, in rc.Params) (rc.Params, error) {
 	}
 	if j.target != nil {
 		defer j.target.close()
+		if j.perms.source, err = targetFor(j.fsrc); err != nil {
+			return nil, err
+		}
+		if j.perms.source != nil {
+			defer j.perms.source.close()
+		}
 	}
 	if checksum {
 		var ci *fs.ConfigInfo
@@ -242,6 +249,10 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 		bytes += max(f.Size(), 0)
 	}
 	accounting.Stats(ctx).SetTransferQueue(len(files), bytes)
+	modes, err := j.dirModes(ctx, srcDir, dstDir, dirs, target)
+	if err != nil {
+		return err
+	}
 	if err := j.fdst.Mkdir(ctx, dstDir); err != nil {
 		return err
 	}
@@ -253,14 +264,19 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 	}
 
 	errs := j.files(ctx, files, target)
-	if err := ctx.Err(); err != nil {
-		return err
+	stopped := ctx.Err()
+	err = j.giveDirModes(context.WithoutCancel(ctx), modes, stopped != nil || len(errs) > 0)
+	if stopped != nil {
+		return stopped
 	}
 	if len(errs) > 0 {
 		if len(errs) == 1 {
 			return errs[0]
 		}
 		return fmt.Errorf("%d files failed, the first: %w", len(errs), errs[0])
+	}
+	if err != nil {
+		return err
 	}
 	if j.move {
 		// Deepest first; any that is not empty stays.

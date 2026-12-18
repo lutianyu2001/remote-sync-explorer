@@ -53,8 +53,9 @@ pub enum Op {
     /// Rename the entry `from` to `to`, which must not exist.
     Move { from: ShellDir, to: ShellDir },
     /// Copy the entry `from`, with all it holds, to `to`, which must not exist. Links are
-    /// copied as links; times and permissions are kept.
-    Copy { from: ShellDir, to: ShellDir },
+    /// copied as links and times are kept; permissions are the source's, less the umask
+    /// unless `keep_permissions`.
+    Copy { from: ShellDir, to: ShellDir, keep_permissions: bool },
 }
 
 /// Sets the shell variable `name` to the path of `dir`, spelt in octal. The `x` keeps a
@@ -163,7 +164,7 @@ pub fn command(op: &Op) -> Option<String> {
                 r#"if test -e "$d" || test -L "$d"; then echo "mv: the target exists" >&2; exit 1; fi; exec mv -- "$s" "$d""#,
             );
         }
-        Op::Copy { from, to } => {
+        Op::Copy { from, to, keep_permissions } => {
             if !named(from) || !named(to) {
                 return None;
             }
@@ -182,18 +183,30 @@ pub fn command(op: &Op) -> Option<String> {
                     r#"t="${{d%/*}}/{temp}$$"; "#,
                     r#"stop() {{ trap "" TERM HUP INT; rm -rf -- "$t"; exit 143; }}; trap stop TERM HUP INT; "#,
                     r"( read x <&3; kill -s TERM -- -$$ || kill $$ ) >/dev/null 2>&1 & ",
-                    r#"cp -RPp -- "$s" "$t"; r=$?; "#,
+                    r#"cp -RPp -- "$s" "$t"; r=$?; {umask}"#,
                     // Again, as `mv` would put the copy inside a directory that came since.
                     r#"if test $r -eq 0; then if test -e "$d" || test -L "$d"; then echo "cp: the target exists" >&2; r=1; "#,
                     r#"else mv -- "$t" "$d"; r=$?; fi; fi; "#,
                     r#"test $r -eq 0 || rm -rf -- "$t"; exit $r"#,
                 ),
-                temp = COPY_TEMP
+                temp = COPY_TEMP,
+                umask = if *keep_permissions { "" } else { LESS_UMASK },
             );
         }
     }
     Some(format!("exec /bin/sh -c '{script}'"))
 }
+
+/// What takes the umask away from the permissions of the copy `$t`, as a `cp` without
+/// `-p` would have made them, for a copy that succeeded (`$r`): the bits `umask -S`
+/// leaves out, taken from every entry but links, the deepest first.
+const LESS_UMASK: &str = concat!(
+    r#"if test $r -eq 0; then p=; for c in u g o; do "#,
+    r#"a=$(umask -S | tr , "\n" | sed -n "s/^$c=//p"); x=; "#,
+    r#"for b in r w x; do case $a in *$b*) ;; *) x=$x$b;; esac; done; "#,
+    r#"test -z "$x" || p=$p${p:+,}$c-$x; done; "#,
+    r#"test -z "$p" || find "$t" -depth ! -type l -exec chmod "$p" {} +; r=$?; fi; "#,
+);
 
 /// What a machine's rsync, by the command that reaches the machine and rsync's arguments,
 /// would hand its remote shell.
@@ -510,7 +523,7 @@ mod tests {
         for op in [
             Op::Delete(dir.clone()),
             Op::Move { from: dir.clone(), to: dir.clone() },
-            Op::Copy { from: dir.clone(), to: dir.clone() },
+            Op::Copy { from: dir.clone(), to: dir.clone(), keep_permissions: true },
         ] {
             let command = command(&op).unwrap();
             keeps_to_the_rules(&command);
@@ -524,7 +537,7 @@ mod tests {
             "it's a \\ ! name",
             "$HOME `id`\n",
             "-rf",
-            false,
+            crate::librse::rsync::Options::default(),
         );
         for command in [relay_command(&relay), relayed_command(&args), show_handed_command(&relay)]
         {
@@ -551,8 +564,11 @@ mod tests {
         let home = ShellDir::Home(String::new());
         assert_eq!(command(&Op::Move { from: named.clone(), to: home.clone() }), None);
         assert_eq!(command(&Op::Move { from: home.clone(), to: named.clone() }), None);
-        assert_eq!(command(&Op::Copy { from: named.clone(), to: home.clone() }), None);
-        assert_eq!(command(&Op::Copy { from: home, to: named }), None);
+        assert_eq!(
+            command(&Op::Copy { from: named.clone(), to: home.clone(), keep_permissions: true }),
+            None
+        );
+        assert_eq!(command(&Op::Copy { from: home, to: named, keep_permissions: true }), None);
     }
 
     #[test]
@@ -604,6 +620,44 @@ mod tests {
         assert!(a.join("dangling").exists());
     }
 
+    /// Without keeping permissions, a copy has its source's less the umask, as `cp`
+    /// without `-p` gives them; with it, the source's own. Times are kept either way.
+    #[test]
+    fn a_copy_keeps_permissions_or_takes_the_umask_away() {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        let tmp = tempfile::tempdir().unwrap();
+        // The umask sh runs with, which this process passes on.
+        let probe = tmp.path().join("probe");
+        fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(&probe).unwrap();
+        let umask = 0o666 & !fs::metadata(&probe).unwrap().mode() & 0o777;
+        let umask = umask | (umask & 0o444) >> 2;
+        let from = tmp.path().join("a");
+        fs::create_dir_all(from.join("tools")).unwrap();
+        let mode = |path: &Path| fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+        let set = |path: &Path, m: u32| {
+            fs::set_permissions(path, fs::Permissions::from_mode(m)).unwrap();
+        };
+        fs::write(from.join("tools/run"), "x").unwrap();
+        fs::write(from.join("shared"), "x").unwrap();
+        std::os::unix::fs::symlink("shared", from.join("link")).unwrap();
+        set(&from.join("tools/run"), 0o775);
+        set(&from.join("shared"), 0o666);
+        set(&from.join("tools"), 0o777);
+        let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        fs::File::open(from.join("shared")).unwrap().set_modified(old).unwrap();
+        for keep_permissions in [false, true] {
+            let to = tmp.path().join(format!("kept-{keep_permissions}"));
+            run(&Op::Copy { from: absolute(&from), to: absolute(&to), keep_permissions }).unwrap();
+            let want = |m: u32| if keep_permissions { m } else { m & !umask };
+            assert_eq!(mode(&to.join("tools/run")), want(0o775));
+            assert_eq!(mode(&to.join("shared")), want(0o666));
+            assert_eq!(mode(&to.join("tools")), want(0o777));
+            assert_eq!(fs::read_link(to.join("link")).unwrap(), Path::new("shared"));
+            let mtime = |p: &Path| fs::metadata(p).unwrap().mtime();
+            assert_eq!(mtime(&to.join("shared")), mtime(&from.join("shared")));
+        }
+    }
+
     /// What a directory holds under a name that starts as an unfinished copy's does.
     fn unfinished(dir: &Path) -> Vec<String> {
         let names = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name());
@@ -631,7 +685,11 @@ mod tests {
             std::os::unix::fs::symlink("nowhere", from.join("dangling")).unwrap();
             let old = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
             fs::File::open(from.join("in/deep/file")).unwrap().set_modified(old).unwrap();
-            let op = Op::Copy { from: absolute(&from), to: absolute(&b.join(name)) };
+            let op = Op::Copy {
+                from: absolute(&from),
+                to: absolute(&b.join(name)),
+                keep_permissions: true,
+            };
             run(&op).unwrap();
             let to = b.join(name);
             assert_eq!(fs::read_to_string(to.join("in/deep/file")).unwrap(), "content", "{name:?}");
@@ -653,14 +711,23 @@ mod tests {
         fs::write(a.join("file"), "x").unwrap();
         std::os::unix::fs::symlink("file", a.join("to file")).unwrap();
         for name in ["file", "to file"] {
-            run(&Op::Copy { from: absolute(&a.join(name)), to: absolute(&b.join(name)) }).unwrap();
+            run(&Op::Copy {
+                from: absolute(&a.join(name)),
+                to: absolute(&b.join(name)),
+                keep_permissions: true,
+            })
+            .unwrap();
         }
         assert_eq!(fs::read_to_string(b.join("file")).unwrap(), "x");
         assert_eq!(fs::read_link(b.join("to file")).unwrap(), Path::new("file"));
         // A link that leads nowhere is a target all the same.
         std::os::unix::fs::symlink("nowhere", b.join("taken")).unwrap();
         fs::write(a.join("taken"), "x").unwrap();
-        let op = Op::Copy { from: absolute(&a.join("taken")), to: absolute(&b.join("taken")) };
+        let op = Op::Copy {
+            from: absolute(&a.join("taken")),
+            to: absolute(&b.join("taken")),
+            keep_permissions: true,
+        };
         assert!(run(&op).is_err());
         assert_eq!(fs::read_link(b.join("taken")).unwrap(), Path::new("nowhere"));
     }
@@ -673,9 +740,12 @@ mod tests {
         fs::create_dir_all(a.join("in")).unwrap();
         fs::create_dir_all(&b).unwrap();
         fs::write(a.join("in/readable"), "x").unwrap();
-        let error =
-            run(&Op::Copy { from: absolute(&a.join("missing")), to: absolute(&b.join("missing")) })
-                .unwrap_err();
+        let error = run(&Op::Copy {
+            from: absolute(&a.join("missing")),
+            to: absolute(&b.join("missing")),
+            keep_permissions: true,
+        })
+        .unwrap_err();
         assert!(error.contains("missing"), "{error}");
         assert_eq!(fs::read_dir(&b).unwrap().count(), 0);
     }
@@ -685,7 +755,11 @@ mod tests {
     fn slow_copy(tmp: &Path) -> String {
         fs::create_dir_all(tmp.join("a/dir")).unwrap();
         fs::create_dir_all(tmp.join("b")).unwrap();
-        let op = Op::Copy { from: absolute(&tmp.join("a/dir")), to: absolute(&tmp.join("b/dir")) };
+        let op = Op::Copy {
+            from: absolute(&tmp.join("a/dir")),
+            to: absolute(&tmp.join("b/dir")),
+            keep_permissions: true,
+        };
         let command = command(&op).unwrap();
         let cp = r#"cp -RPp -- "$s" "$t""#;
         assert!(command.contains(cp));
@@ -821,7 +895,7 @@ mod tests {
                 &crate::librse::rsync::Side::Local(a.clone()),
                 &crate::librse::rsync::Side::Local(b.clone()),
                 name,
-                false,
+                crate::librse::rsync::Options::default(),
             );
             finish(Running::spawn(&sh(), &rsync_command(&args)).unwrap()).unwrap();
             assert_eq!(fs::read_to_string(b.join(name).join("file")).unwrap(), *name);

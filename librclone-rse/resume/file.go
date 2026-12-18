@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"time"
 
@@ -36,6 +37,8 @@ type job struct {
 	chunks             *chunking
 	move               bool
 	createEmptySrcDirs bool
+	// perms says what permissions the copies get (perms.go).
+	perms perms
 }
 
 // file copies or moves src to remote on fdst, unless the file there is the same.
@@ -70,10 +73,17 @@ func (j *job) file(ctx context.Context, remote string, src fs.Object) error {
 	}
 	// An empty file has nothing to resume, and writing it would leave no partial file.
 	if j.target == nil || src.Size() <= 0 || len(path.Base(remote))+len(PartialSuffix) > maxName {
+		mode, give, err := j.fileMode(ctx, remote, src, dst != nil)
+		if err != nil {
+			return err
+		}
 		if j.move {
 			_, err = operations.Move(ctx, j.fdst, dst, remote, src)
 		} else {
 			_, err = operations.Copy(ctx, j.fdst, dst, remote, src)
+		}
+		if err == nil && give {
+			err = j.target.chmod(ctx, remote, mode)
 		}
 		return err
 	}
@@ -83,7 +93,7 @@ func (j *job) file(ctx context.Context, remote string, src fs.Object) error {
 			return err
 		}
 	}
-	if err := j.resumableCopy(ctx, remote, src, sameConfig); err != nil {
+	if err := j.resumableCopy(ctx, remote, src, sameConfig, dst != nil); err != nil {
 		return err
 	}
 	if j.move {
@@ -116,9 +126,17 @@ func (j *job) serverSideMove(ctx context.Context, remote string, src fs.Object) 
 
 // resumableCopy copies src to remote on fdst through remote+PartialSuffix, which it
 // resumes when it is a prefix of src and leaves in place when stopped or failing.
-func (j *job) resumableCopy(ctx context.Context, remote string, src fs.Object, sameConfig bool) (err error) {
+// replaced says whether fdst has a file at remote.
+func (j *job) resumableCopy(ctx context.Context, remote string, src fs.Object, sameConfig, replaced bool) (err error) {
 	part := remote + PartialSuffix
 	size := src.Size()
+	mode, give, err := j.fileMode(ctx, remote, src, replaced)
+	if err != nil {
+		return err
+	}
+	// Whether the partial file has its permissions from when it was opened, which
+	// leaves only those an owner needs to write it to give once it is renamed.
+	given := !give
 	partial, err := j.fdst.NewObject(ctx, part)
 	switch {
 	case errors.Is(err, fs.ErrorObjectNotFound):
@@ -171,9 +189,11 @@ func (j *job) resumableCopy(ctx context.Context, remote string, src fs.Object, s
 	for retried := false; ; retried = true {
 		if !written {
 			wrote = true
-			if err = j.write(ctx, tr, part, src, off); err != nil {
+			var opened bool
+			if opened, err = j.write(ctx, tr, part, src, off, mode, give); err != nil {
 				return err
 			}
+			given = given || opened && mode&ownerRW == ownerRW
 		}
 		written = false
 		if partial, err = j.fdst.NewObject(ctx, part); err != nil {
@@ -213,6 +233,11 @@ func (j *job) resumableCopy(ctx context.Context, remote string, src fs.Object, s
 	}
 	if _, err = doMove(ctx, partial, remote); err != nil {
 		return fmt.Errorf("renaming %q: %w", part, err)
+	}
+	if !given {
+		if err = j.target.chmod(ctx, remote, mode); err != nil {
+			return err
+		}
 	}
 	fs.Infof(src, "Copied to: %s", remote)
 	return nil
@@ -292,34 +317,37 @@ func readRange(ctx context.Context, o fs.Object, off, n int64) ([]byte, error) {
 }
 
 // write copies src from off to the partial file part, from off, with low-level
-// retries that resume where the last try got to.
-func (j *job) write(ctx context.Context, tr *accounting.Transfer, part string, src fs.Object, off int64) (err error) {
+// retries that resume where the last try got to. With give, the partial file gets the
+// permissions mode as it is opened; opened says whether it was.
+func (j *job) write(ctx context.Context, tr *accounting.Transfer, part string, src fs.Object, off int64, mode os.FileMode, give bool) (opened bool, err error) {
 	ci := fs.GetConfig(ctx)
 	if dir := path.Dir(part); dir != "." {
 		if err := j.fdst.Mkdir(ctx, dir); err != nil {
-			return err
+			return false, err
 		}
 	}
 	for tries := 1; ; tries++ {
-		err = j.writeOnce(ctx, tr, part, src, off)
+		var once bool
+		once, err = j.writeOnce(ctx, tr, part, src, off, mode, give)
+		opened = opened || once
 		if fserrors.ContextError(ctx, &err) || err == nil || tries >= ci.LowLevelRetries || !fserrors.ShouldRetry(err) {
-			return err
+			return opened, err
 		}
 		fs.Debugf(src, "Resuming after error, low level retry %d/%d: %v", tries, ci.LowLevelRetries, err)
 		partial, perr := j.fdst.NewObject(ctx, part)
 		if perr != nil {
-			return err
+			return opened, err
 		}
 		if off, perr = j.resumeAt(ctx, partial, src, true); perr != nil {
-			return err
+			return opened, err
 		}
 	}
 }
 
-func (j *job) writeOnce(ctx context.Context, tr *accounting.Transfer, part string, src fs.Object, off int64) error {
+func (j *job) writeOnce(ctx context.Context, tr *accounting.Transfer, part string, src fs.Object, off int64, mode os.FileMode, give bool) (opened bool, err error) {
 	want := src.Size() - off
 	if want == 0 {
-		return nil
+		return false, nil
 	}
 	var options []fs.OpenOption
 	if off > 0 {
@@ -327,13 +355,19 @@ func (j *job) writeOnce(ctx context.Context, tr *accounting.Transfer, part strin
 	}
 	in, err := operations.Open(ctx, src, options...)
 	if err != nil {
-		return fmt.Errorf("failed to open source object: %w", err)
+		return false, fmt.Errorf("failed to open source object: %w", err)
 	}
 	acc := tr.Account(ctx, in)
 	defer func() { _ = acc.Close() }()
 	out, err := j.target.open(ctx, part, off)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if give {
+		if err := chmodOpen(out, mode); err != nil {
+			_ = out.Close()
+			return false, fmt.Errorf("setting the permissions of %q: %w", part, err)
+		}
 	}
 	n, err := io.Copy(out, io.LimitReader(ctxReader{ctx, acc}, want))
 	if cerr := out.Close(); err == nil {
@@ -342,7 +376,7 @@ func (j *job) writeOnce(ctx context.Context, tr *accounting.Transfer, part strin
 	if err == nil && n < want {
 		err = fmt.Errorf("source ended after %d of %d bytes", off+n, src.Size())
 	}
-	return err
+	return give, err
 }
 
 // serverSideCopy copies src to remote within one fs, or returns fs.ErrorCantCopy.

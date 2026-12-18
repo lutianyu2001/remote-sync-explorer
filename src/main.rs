@@ -335,6 +335,17 @@ fn make_backend(cli: &Cli) -> Result<Arc<dyn Backend>> {
     bail!("{}", tr!("startup-no-embedded"));
 }
 
+/// What `--version` prints: rse's version, and the rclone's it runs and was built with.
+fn print_version(backend: &dyn Backend) {
+    print_out(&format!("rse {} (remote-sync-explorer)\n", env!("CARGO_PKG_VERSION")));
+    let running =
+        api::version(backend).unwrap_or_else(|e| tr!("version-unknown", error = e.to_string()));
+    let built = env!("RSE_RCLONE_VERSION");
+    let line =
+        tr!("version-rclone", running = running, backend = backend.describe(), built = built);
+    print_out(&format!("{}\n", shown(&line)));
+}
+
 fn run(cli: &Cli) -> Result<()> {
     let config_path = cli.config.clone().or_else(Config::default_path);
     let config = Config::load(config_path.as_deref(), &cli.set)?;
@@ -351,13 +362,7 @@ fn run(cli: &Cli) -> Result<()> {
 
     let mut backend = make_backend(cli)?;
     if cli.version {
-        print_out(&format!("rse {} (remote-sync-explorer)\n", env!("CARGO_PKG_VERSION")));
-        let running = api::version(backend.as_ref())
-            .unwrap_or_else(|e| tr!("version-unknown", error = e.to_string()));
-        let built = env!("RSE_RCLONE_VERSION");
-        let line =
-            tr!("version-rclone", running = running, backend = backend.describe(), built = built);
-        print_out(&format!("{}\n", shown(&line)));
+        print_version(backend.as_ref());
         backend.finalize();
         return Ok(());
     }
@@ -408,6 +413,7 @@ fn run(cli: &Cli) -> Result<()> {
         keymap,
         max_concurrent: config.jobs.max_concurrent,
         retry: config.jobs.retry_policy(),
+        keep_permissions: config.jobs.keep_permissions,
         left,
         right,
         remotes,

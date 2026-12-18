@@ -225,6 +225,7 @@ fn browse_and_copy_over_openssh() {
         size: None,
         // As if the user chose to overwrite: no check of the target first.
         overwrite: true,
+        keep_permissions: false,
     };
     let here = Location::local(local.path());
     let effects = q.push(vec![

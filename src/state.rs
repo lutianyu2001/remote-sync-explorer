@@ -37,6 +37,8 @@ struct SavedTransfer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     size: Option<i64>,
     overwrite: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    keep_permissions: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -99,6 +101,7 @@ impl From<&Transfer> for SavedTransfer {
             dst: t.dst_dir.as_ref().map(Into::into),
             size: t.size,
             overwrite: t.overwrite,
+            keep_permissions: t.keep_permissions,
         }
     }
 }
@@ -117,6 +120,7 @@ impl SavedTransfer {
             dst_dir,
             size: self.size,
             overwrite: self.overwrite,
+            keep_permissions: self.keep_permissions,
         })
     }
 }
@@ -218,6 +222,7 @@ mod tests {
             dst_dir: Some(dst),
             size: Some(5),
             overwrite: true,
+            keep_permissions: false,
         }
     }
 
