@@ -186,6 +186,7 @@ pub enum Language {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
+#[allow(clippy::struct_excessive_bools, reason = "the config file's own switches")]
 pub struct JobsConfig {
     pub max_concurrent: usize,
     pub poll_ms: u64,
@@ -193,6 +194,9 @@ pub struct JobsConfig {
     pub engine: EngineChoice,
     /// Tell files apart by checksum instead of size and modification time.
     pub checksum: bool,
+    /// Whether a copy or move keeps the source's permissions unless the user says
+    /// otherwise in its dialog.
+    pub keep_permissions: bool,
     /// How many more times a failed job is tried by itself.
     pub retries: u32,
     /// Seconds the first retry waits.
@@ -212,6 +216,7 @@ impl Default for JobsConfig {
             poll_ms: 500,
             engine: EngineChoice::Auto,
             checksum: false,
+            keep_permissions: false,
             retries: 3,
             retry_delay: 5,
             retry_backoff: true,

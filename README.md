@@ -782,6 +782,12 @@ servers, for when no shell should be opened from rse.
   modification time, or by checksum with `checksum = true`), a file a stopped transfer
   left half done is resumed, and different files are replaced. Copying a directory
   merges it into an existing one this way.
+- Between the local disk and sftp servers, a copy or move gives what it writes the
+  source's permissions less the target's umask, as `cp` does, and a file it replaces
+  keeps its own. Tick *Keep permissions* (Space, or a click) in the confirmation or
+  conflict dialog to give them the source's own instead, as `cp -p` does;
+  `keep_permissions = true` ticks it from the start. Other remotes, and sftp through
+  rclone's built-in ssh, keep the target's defaults, and the dialog has no box.
 - A move across remotes is a copy followed by deleting the source. If it is cancelled
   midway, the files copied so far are already gone from the source. After a directory
   move rse removes the emptied source directory.
@@ -795,7 +801,7 @@ servers, for when no shell should be opened from rse.
   progress and is made under the name `.rse-copy.<number>`
   beside its target and renamed once it is whole, so the target never holds half a copy.
   Cancelled, paused or failed, it is removed, and a retry starts over. It copies links as
-  links and keeps times and permissions.
+  links, keeps times, and gives permissions as above.
 - On macOS, rclone clones files that are copied within one APFS volume instead of
   copying their bytes, so such copies finish at once.
 
@@ -961,6 +967,7 @@ max_concurrent = 2              # jobs running at once; the rest wait
 poll_ms = 500                   # progress refresh
 engine = "auto"                 # or "rclone": never rsync, nor the machine's rm, mv and cp
 checksum = false                # tell files apart by checksum, not size and time
+keep_permissions = false        # copies keep the source's permissions (the dialogs' first choice)
 retries = 3                     # a failed job is tried again by itself this many times
 retry_delay = 5                 # seconds before the first retry
 retry_backoff = true            # each further retry waits twice as long, up to 5 minutes

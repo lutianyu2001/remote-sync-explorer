@@ -1090,6 +1090,36 @@ fn swap_and_switch_panes() {
 
 // ----- operations ----------------------------------------------------------------
 
+/// Between the local disk and itself (or an sftp server) the copy dialog offers to keep
+/// permissions, unticked unless the settings say otherwise; Space and a click tick it,
+/// and the job asks rclone for it. Toward another remote there is no box.
+#[test]
+fn a_copy_keeps_permissions_when_ticked() {
+    let (backend, _) = fake_fs(&[("/home/sky", vec![file("b.txt", 2048)]), ("/srv", vec![])], &[]);
+    let mut h = Harness::new(backend, home(), Location::new("/", "srv"));
+    h.wait_until(|a| a.panes[1].status == PaneStatus::Ready);
+    select(&mut h, "b.txt");
+    h.press(KeyCode::F(5));
+    let ticked = |h: &Harness| match &h.app.dialog {
+        Some(Dialog::Confirm { plan, .. }) => plan.keep_permissions,
+        _ => None,
+    };
+    assert_eq!(ticked(&h), Some(false));
+    assert!(h.screen.contains("[ ] Keep permissions"), "{}", h.screen);
+    h.press(KeyCode::Char(' '));
+    assert_eq!(ticked(&h), Some(true));
+    assert!(h.screen.contains("[x] Keep permissions"), "{}", h.screen);
+    let (col, row) = h.find("Keep permissions");
+    h.click(col, row);
+    assert_eq!(ticked(&h), Some(false), "a click unticks it");
+    h.click(col, row);
+    assert_eq!(ticked(&h), Some(true));
+    h.press(KeyCode::Enter);
+    h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
+    assert!(h.app.queue.jobs[0].transfer.keep_permissions);
+    assert_eq!(last_call(&h, "rse/copy")["keepPermissions"], true);
+}
+
 #[test]
 fn copy_file_asks_then_submits_copyfile() {
     let mut h = standard();
@@ -1098,9 +1128,12 @@ fn copy_file_asks_then_submits_copyfile() {
     assert!(matches!(&h.app.dialog, Some(Dialog::Confirm { focus: 0, .. })));
     assert!(h.screen.contains("Copy 1 item (2.0 KB in 1 file)"), "{}", h.screen);
     assert!(h.screen.contains("to    nas:backup"), "{}", h.screen);
+    // smb keeps no permissions of its own to give.
+    assert!(!h.screen.contains("Keep permissions"), "{}", h.screen);
     h.press(KeyCode::Enter);
     h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
     let call = last_call(&h, "rse/copy");
+    assert_eq!(call.get("keepPermissions"), None);
     assert_eq!(call["srcFs"], "/home/sky");
     assert_eq!(call["srcRemote"], "b.txt");
     assert_eq!(call["dstFs"], "nas:backup");
@@ -1458,6 +1491,7 @@ fn quit_gives_up_waiting_after_the_grace_period() {
         dst_dir: Some(nas()),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     }]);
     h.app.queue.pass_source_checks(started);
     let now = Instant::now();
@@ -1600,14 +1634,36 @@ fn cancel_leaves_every_job_not_yet_decided_failed() {
     assert!(h.app.queue.jobs.iter().all(|j| matches!(j.state, JobState::Failed(_))));
 }
 
+/// The dialog about a queued job whose target is taken offers the box too, where the
+/// job's sides keep permissions, and Space ticks it.
+#[test]
+fn a_job_conflict_offers_to_keep_permissions() {
+    let mut h = standard();
+    h.app.dialog = Some(Dialog::JobConflict {
+        conflicts: vec![(1, Entry::file("a.pdf", 1))],
+        index: 0,
+        focus: SKIP,
+        keep: Some(true),
+    });
+    h.render();
+    assert!(h.screen.contains("[x] Keep permissions"), "{}", h.screen);
+    h.press(KeyCode::Char(' '));
+    assert!(matches!(h.app.dialog, Some(Dialog::JobConflict { keep: Some(false), .. })));
+    assert!(h.screen.contains("[ ] Keep permissions"), "{}", h.screen);
+}
+
 /// A conflict that joins the open dialog makes "all" mean more than the user saw: a click
 /// right after is ignored, as on a new dialog. The buttons stay where they were.
 #[test]
 fn a_click_right_after_a_conflict_joins_is_ignored() {
     let mut h = standard();
     let entry = Entry::file("a.pdf", 1);
-    h.app.dialog =
-        Some(Dialog::JobConflict { conflicts: vec![(1, entry.clone())], index: 0, focus: SKIP });
+    h.app.dialog = Some(Dialog::JobConflict {
+        conflicts: vec![(1, entry.clone())],
+        index: 0,
+        focus: SKIP,
+        keep: None,
+    });
     h.render();
     let buttons = h.app.hitmap.buttons.clone();
     let t = Instant::now() + Duration::from_secs(5);
@@ -1922,6 +1978,7 @@ fn a_drop_checks_its_source_too() {
         src_dir: home(),
         items: vec![Entry::file("a.txt", 1)],
         dst_dir: Some(nas()),
+        keep_permissions: None,
     };
     h.app.press_button(Dialog::Drop { plan, focus: 0, at: (0, 0) }, 0, Instant::now());
     h.wait_until(|a| matches!(a.dialog, Some(Dialog::SourceMissing { rest: None, .. })));
@@ -1942,6 +1999,7 @@ fn a_job_whose_source_went_while_it_waited_asks_what_to_do() {
         dst_dir: Some(nas()),
         size: Some(1),
         overwrite: false,
+        keep_permissions: false,
     };
     let effects = h.app.queue.push(vec![t("b.txt"), t("a.txt")]);
     h.app.run_effects(effects);
@@ -1981,6 +2039,7 @@ fn a_job_kept_failed_checks_its_source_again_when_retried() {
         dst_dir: None,
         size: Some(1),
         overwrite: false,
+        keep_permissions: false,
     }]);
     h.app.run_effects(effects);
     h.wait_until(|a| matches!(a.dialog, Some(Dialog::JobSourceMissing { .. })));
@@ -3989,6 +4048,7 @@ fn more_jobs_at_once_start_those_waiting() {
         dst_dir: None,
         size: None,
         overwrite: false,
+        keep_permissions: false,
     };
     assert_eq!(q.push(vec![t("a"), t("b"), t("c")]).len(), 1);
     assert_eq!(q.set_max_concurrent(3).len(), 2);

@@ -138,6 +138,7 @@ fn cancelled_transfers_leave_only_partial_files() {
         dst_dir: Some(target(dst.path())),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     };
     let (state, seen) = cancel_midway(&exec, &rx, t);
     eprintln!("file copy: {state:?} after {seen} bytes; target: {:?}", listing(dst.path()));
@@ -156,6 +157,7 @@ fn cancelled_transfers_leave_only_partial_files() {
         dst_dir: Some(target(dst.path())),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     };
     let (state, _) = cancel_midway(&exec, &rx, t);
     let left = listing(dst.path());
@@ -174,6 +176,7 @@ fn cancelled_transfers_leave_only_partial_files() {
         dst_dir: Some(mem.clone()),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     };
     let (state, _) = cancel_midway(&exec, &rx, t);
     assert_eq!(state, JobState::Cancelled);
@@ -200,6 +203,7 @@ fn shutdown_stops_running_jobs() {
         dst_dir: Some(target(dst.path())),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     }]);
     run(&exec, &mut q, effects);
     // Wait until it is running, then drop the workers as rse does at exit.

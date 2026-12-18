@@ -51,6 +51,7 @@ fn with_jobs(h: &mut Harness) {
         dst_dir: Some(dst.clone()),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     };
     h.app.queue.jobs.clear();
     // Build the queue state directly; the fake backend would finish jobs at once.

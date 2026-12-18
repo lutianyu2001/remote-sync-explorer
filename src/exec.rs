@@ -545,6 +545,7 @@ mod tests {
             dst_dir: Some(Location::new("nas:", "")),
             size: None,
             overwrite: false,
+            keep_permissions: false,
         }
     }
 
@@ -648,6 +649,7 @@ mod tests {
             dst_dir: dst.map(|d| Location::new("/", format!("{root}/{d}"))),
             size: None,
             overwrite: false,
+            keep_permissions: false,
         };
         let finished = |id| loop {
             match rx.recv_timeout(Duration::from_secs(20)).expect("event") {

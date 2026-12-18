@@ -35,6 +35,14 @@ type target interface {
 	slack() int64
 	// close releases what the target keeps open between files.
 	close()
+	// stat says what remote is, following no link; an error that is os.ErrNotExist
+	// when nothing is there.
+	stat(ctx context.Context, remote string) (os.FileInfo, error)
+	// chmod gives remote the permissions mode, unless it is a link.
+	chmod(ctx context.Context, remote string, mode os.FileMode) error
+	// probe makes the file remote, which must not be there yet, and removes it again:
+	// it returns the permissions the file got.
+	probe(ctx context.Context, remote string) (os.FileMode, error)
 }
 
 // configOf reads the backend and the config of an fs string, from rclone.conf and the
@@ -84,10 +92,15 @@ type localTarget struct {
 	enc  encoder.MultiEncoder
 }
 
+// path is the name of remote on this machine.
+func (t *localTarget) path(remote string) string {
+	return filepath.Join(t.root, filepath.FromSlash(t.enc.FromStandardPath(remote)))
+}
+
 // open refuses a partial file that is not a regular file, such as a link to another
 // file, which writing would change instead.
 func (t *localTarget) open(_ context.Context, remote string, off int64) (io.WriteCloser, error) {
-	name := filepath.Join(t.root, filepath.FromSlash(t.enc.FromStandardPath(remote)))
+	name := t.path(remote)
 	if info, err := os.Lstat(name); err == nil && !info.Mode().IsRegular() {
 		return nil, notRegular(name, info.Mode())
 	}
@@ -117,6 +130,37 @@ func (t *localTarget) open(_ context.Context, remote string, off int64) (io.Writ
 func (t *localTarget) slack() int64 { return 0 }
 
 func (t *localTarget) close() {}
+
+func (t *localTarget) stat(_ context.Context, remote string) (os.FileInfo, error) {
+	return os.Lstat(t.path(remote))
+}
+
+func (t *localTarget) chmod(_ context.Context, remote string, mode os.FileMode) error {
+	name := t.path(remote)
+	info, err := os.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil
+	}
+	return os.Chmod(name, mode)
+}
+
+func (t *localTarget) probe(_ context.Context, remote string) (os.FileMode, error) {
+	name := t.path(remote)
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o666)
+	if err != nil {
+		return 0, err
+	}
+	info, err := f.Stat()
+	_ = f.Close()
+	_ = os.Remove(name)
+	if err != nil {
+		return 0, err
+	}
+	return info.Mode() & permBits, nil
+}
 
 // sftpTarget writes over sftp sessions of its own, which run the remote's ssh command
 // as rclone's sftp backend does (backend/sftp/ssh_external.go), so a master connection
@@ -160,6 +204,73 @@ func (t *sftpTarget) open(_ context.Context, remote string, off int64) (io.Write
 		return nil, fmt.Errorf("sftp truncate %q: %w", name, err)
 	}
 	return &sftpFile{File: f, conn: c, target: t}, nil
+}
+
+func (t *sftpTarget) stat(_ context.Context, remote string) (os.FileInfo, error) {
+	c, err := t.get()
+	if err != nil {
+		return nil, err
+	}
+	name, err := t.serverPath(c.client, remote)
+	var info os.FileInfo
+	if err == nil {
+		info, err = c.client.Lstat(name)
+	}
+	t.put(c, sessionError(err))
+	return info, err
+}
+
+func (t *sftpTarget) chmod(_ context.Context, remote string, mode os.FileMode) error {
+	c, err := t.get()
+	if err != nil {
+		return err
+	}
+	name, err := t.serverPath(c.client, remote)
+	var info os.FileInfo
+	if err == nil {
+		info, err = c.client.Lstat(name)
+	}
+	if err == nil && info.Mode()&os.ModeSymlink == 0 {
+		err = c.client.Chmod(name, mode)
+	}
+	t.put(c, sessionError(err))
+	if err != nil {
+		return fmt.Errorf("sftp chmod %q: %w", name, err)
+	}
+	return nil
+}
+
+func (t *sftpTarget) probe(_ context.Context, remote string) (os.FileMode, error) {
+	c, err := t.get()
+	if err != nil {
+		return 0, err
+	}
+	name, err := t.serverPath(c.client, remote)
+	var f *sftp.File
+	if err == nil {
+		f, err = c.client.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+	}
+	var info os.FileInfo
+	if err == nil {
+		info, err = f.Stat()
+		_ = f.Close()
+		_ = c.client.Remove(name)
+	}
+	t.put(c, sessionError(err))
+	if err != nil {
+		return 0, fmt.Errorf("sftp: making %q to learn the umask: %w", name, err)
+	}
+	return info.Mode() & permBits, nil
+}
+
+// sessionError is err when the session it came from may be gone: an answer of the
+// server's, such as that a file is missing, leaves the session as it was.
+func sessionError(err error) error {
+	var status *sftp.StatusError
+	if err == nil || errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) || errors.As(err, &status) {
+		return nil
+	}
+	return err
 }
 
 // notRegular is the error for a partial file that is not a regular file.

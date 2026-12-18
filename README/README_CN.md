@@ -498,9 +498,10 @@ Ctrl+O 会在窗格下方横跨整个宽度打开一个终端：本地磁盘上�
 - 重命名时会向服务器核对新名字，而不只是看窗格里的列表；已有别的条目用了这个名字（不区分大小写）时会拒绝。
 - 覆写模式（`O`）跳过以上检查：复制、移动和重命名直接覆盖目标中已有的内容，不再询问，但任务之间仍像上面那样互相等待。每次启动时它都是关闭的；开启期间，屏幕顶部有一行红色提示，复制和移动的确认对话框里也会再提醒一次。
 - 覆盖时能接着传就接着传：相同的文件跳过（按大小和修改时间判断，设置 `checksum = true` 后按校验和），停下的传输留下的半个文件会续传，不同的文件被替换。复制目录也是这样合并到已有的目录里。
+- 在本地磁盘和 sftp 服务器之间复制或移动时，写入的文件得到源文件的权限减去目标的 umask，和 `cp` 一样；被替换的文件保留自己的权限。在确认或冲突对话框里勾选“保留权限”（空格或单击），就改为照搬源文件的权限，和 `cp -p` 一样；设置 `keep_permissions = true` 后默认勾选。其他远程，以及通过 rclone 内置 ssh 连接的 sftp，按目标自己的默认权限，对话框里也没有这个选项。
 - 跨远程移动是先复制再删除源文件。中途取消时，已经复制过去的文件在源端已被删除。移动目录后，rse 会删除清空了的源目录。
 - 取消或暂停传输会保留正在传的文件已传的部分，重试时从那里接着传：rclone 把它存成目标旁边的 `<名称>.rse-partial`，rsync 存在那里的 `.rse-partial/` 目录里。rse 从不复制它们，也不复制你自己起了这种名字的文件和目录；放弃这次传输的话请自己删掉。不能续传的目标（S3 等云存储，或通过 rclone 内置 ssh 连接的 sftp）不会留下部分文件。
-- 服务器没有可用的 rsync、用自己的 `cp` 在内部复制时，没有进度显示，先复制成目标旁边的 `.rse-copy.<数字>`，完整之后才改成目标的名字，所以目标的名字下不会有复制到一半的东西。取消、暂停或失败时它会被删掉，重试从头开始。链接按链接复制，时间和权限保留。
+- 服务器没有可用的 rsync、用自己的 `cp` 在内部复制时，没有进度显示，先复制成目标旁边的 `.rse-copy.<数字>`，完整之后才改成目标的名字，所以目标的名字下不会有复制到一半的东西。取消、暂停或失败时它会被删掉，重试从头开始。链接按链接复制，保留时间，权限按上一条处理。
 - 在 macOS 上，同一 APFS 卷内复制的文件会被 rclone 克隆，而不是逐字节复制，所以这类复制会立即完成。
 
 ### 失败与重试
@@ -580,6 +581,7 @@ max_concurrent = 2              # jobs running at once; the rest wait
 poll_ms = 500                   # progress refresh
 engine = "auto"                 # or "rclone": never rsync, nor the machine's rm, mv and cp
 checksum = false                # tell files apart by checksum, not size and time
+keep_permissions = false        # copies keep the source's permissions (the dialogs' first choice)
 retries = 3                     # a failed job is tried again by itself this many times
 retry_delay = 5                 # seconds before the first retry
 retry_backoff = true            # each further retry waits twice as long, up to 5 minutes

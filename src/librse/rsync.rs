@@ -201,17 +201,27 @@ pub fn supported(version: &[u8]) -> bool {
     }
 }
 
+/// How a transfer compares and copies files, beyond what every transfer does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Files are compared by checksum instead of size and time.
+    pub checksum: bool,
+    /// Permissions are kept (`-p`): otherwise a new file gets the source's less the
+    /// receiving side's umask, and a file that is there keeps its own.
+    pub perms: bool,
+}
+
 /// rsync's arguments for copying or moving `name`, one path component, from `src_dir` into
 /// `dst_dir`, making `dst_dir/name`: a directory with everything in it. At most one side
 /// may be remote, as rsync copies between no two servers.
 ///
-/// Times and symbolic links are kept; owners, groups and permissions are left as the
-/// receiving side makes them. Files are compared by size and time, or by checksum with
-/// `checksum`. A move removes each source file once it is copied, or found already there,
+/// Times and symbolic links are kept, and permissions as `opts` says; owners and groups
+/// are left as the receiving side makes them. Files are compared by size and time, or by
+/// checksum. A move removes each source file once it is copied, or found already there,
 /// and leaves the source directories, emptied, for the caller to remove (rclone's
 /// `operations/rmdirs`, with `leaveRoot` off for a directory moved).
-pub fn args(op: Op, src_dir: &Side, dst_dir: &Side, name: &str, checksum: bool) -> Vec<OsString> {
-    build(op, src_dir, dst_dir, name, checksum, true)
+pub fn args(op: Op, src_dir: &Side, dst_dir: &Side, name: &str, opts: Options) -> Vec<OsString> {
+    build(op, src_dir, dst_dir, name, opts, true)
 }
 
 /// [`args`], with `-s` for a remote shell that is ssh, or without it for [`BRIDGE`].
@@ -220,11 +230,11 @@ fn build(
     src_dir: &Side,
     dst_dir: &Side,
     name: &str,
-    checksum: bool,
+    opts: Options,
     secluded: bool,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
-        "-rlt",
+        if opts.perms { "-rltp" } else { "-rlt" },
         // The whole file list first, so that the percentage is of the whole job.
         "--no-inc-recursive",
         &format!("--partial-dir={PARTIAL_DIR}"),
@@ -245,7 +255,7 @@ fn build(
         // The remote shell is `cat`, which gives up on a pipe that would have it wait.
         args.insert(2, "--blocking-io".into());
     }
-    if checksum {
+    if opts.checksum {
         args.push("--checksum".into());
     }
     if op == Op::Move {
@@ -316,20 +326,20 @@ pub fn relay_args(
     src_dir: &str,
     dst_dir: &str,
     name: &str,
-    checksum: bool,
+    opts: Options,
 ) -> Vec<OsString> {
     let (src, dst) = match relay {
         Relay::Push => (Side::Local(src_dir.into()), relayed(dst_dir)),
         Relay::Pull => (relayed(src_dir), Side::Local(dst_dir.into())),
     };
-    build(op, &src, &dst, name, checksum, false)
+    build(op, &src, &dst, name, opts, false)
 }
 
 /// The arguments that make the rsync of the server starting a transfer say, and do no
 /// more, what command line it would have the other server run ([`handed`] reads it): those
 /// of [`relay_args`], between places that are never looked at.
-pub fn show_handed_args(op: Op, relay: Relay, checksum: bool) -> Vec<OsString> {
-    let mut args = relay_args(op, relay, ".", ".", "", checksum);
+pub fn show_handed_args(op: Op, relay: Relay, opts: Options) -> Vec<OsString> {
+    let mut args = relay_args(op, relay, ".", ".", "", opts);
     for arg in &mut args {
         if arg.to_str().is_some_and(|a| a.starts_with("--rsh=")) {
             *arg = format!("--rsh={SHOW_HANDED}").into();
@@ -345,7 +355,7 @@ pub fn handed(output: &str) -> Vec<String> {
 }
 
 /// The arguments of the rsync the other server runs, for a transfer whose first rsync
-/// (`op`, `relay`, `checksum`, as given to [`relay_args`]) handed its remote shell
+/// (`op`, `relay`, `opts`, as given to [`relay_args`]) handed its remote shell
 /// `handed`: those options, once each is seen to be one such a transfer asks for, and
 /// (but `--info`, which only an rsync of the rsync project knows) and
 /// `path`, the entry sent ([`Relay::Pull`]) or the directory received into
@@ -357,7 +367,7 @@ pub fn server_args(
     handed: &[String],
     op: Op,
     relay: Relay,
-    checksum: bool,
+    opts: Options,
     path: &str,
 ) -> Option<Vec<OsString>> {
     let [host, rsync, server, options @ .., dot, _path] = handed else { return None };
@@ -396,7 +406,7 @@ pub fn server_args(
                     true
                 } else {
                     flags += 1;
-                    short_options(option, checksum)
+                    short_options(option, opts)
                 }
             }
         };
@@ -419,15 +429,18 @@ pub fn server_args(
 }
 
 /// Whether `option` is the short options rsync passes on for [`relay_args`]: of `-rlt`,
-/// and `-c` with `checksum`, then `e.` and the letters by which rsync tells the other one
-/// what it can do.
-fn short_options(option: &str, checksum: bool) -> bool {
+/// `-c` with `opts.checksum` and `-p` with `opts.perms`, then `e.` and the letters by
+/// which rsync tells the other one what it can do.
+fn short_options(option: &str, opts: Options) -> bool {
     let Some(letters) = option.strip_prefix('-') else { return false };
     let Some((options, can)) = letters.split_once("e.") else { return false };
-    let allowed = if checksum { "rltc" } else { "rlt" };
+    let wanted = |c, on| if on { Some(c) } else { None };
+    let allowed: String =
+        "rlt".chars().chain(wanted('c', opts.checksum)).chain(wanted('p', opts.perms)).collect();
     !options.is_empty()
         && options.chars().all(|c| allowed.contains(c))
-        && options.contains('c') == checksum
+        && options.contains('c') == opts.checksum
+        && options.contains('p') == opts.perms
         && can.chars().all(|c| c.is_ascii_alphabetic())
 }
 
@@ -1179,7 +1192,13 @@ mod tests {
     /// and a path of rse's own that is never an option.
     #[test]
     fn the_other_servers_rsync_runs_what_the_transfer_asks_for() {
-        let push = server_args(&handed_by(Relay::Push, false), Op::Copy, Relay::Push, false, "up/");
+        let push = server_args(
+            &handed_by(Relay::Push, false),
+            Op::Copy,
+            Relay::Push,
+            Options::default(),
+            "up/",
+        );
         assert_eq!(
             strings(&push.unwrap()),
             [
@@ -1192,19 +1211,35 @@ mod tests {
                 "./up/"
             ]
         );
-        let pull =
-            server_args(&handed_by(Relay::Pull, false), Op::Copy, Relay::Pull, false, "/srv/-x");
+        let pull = server_args(
+            &handed_by(Relay::Pull, false),
+            Op::Copy,
+            Relay::Pull,
+            Options::default(),
+            "/srv/-x",
+        );
         assert_eq!(
             strings(&pull.unwrap()),
             ["--server", "--sender", "-ltre.LsfxCIvu", ".", "/srv/-x"]
         );
-        let moved = server_args(&handed_by(Relay::Pull, true), Op::Move, Relay::Pull, false, "");
+        let moved = server_args(
+            &handed_by(Relay::Pull, true),
+            Op::Move,
+            Relay::Pull,
+            Options::default(),
+            "",
+        );
         assert_eq!(
             strings(&moved.unwrap()),
             ["--server", "--sender", "-ltre.LsfxCIvu", "--remove-source-files", ".", "."]
         );
-        let dashed =
-            server_args(&handed_by(Relay::Push, false), Op::Copy, Relay::Push, false, "-rf");
+        let dashed = server_args(
+            &handed_by(Relay::Push, false),
+            Op::Copy,
+            Relay::Push,
+            Options::default(),
+            "-rf",
+        );
         assert_eq!(strings(&dashed.unwrap()).last(), Some(&"./-rf"));
     }
 
@@ -1240,35 +1275,69 @@ mod tests {
             ok[..6].to_vec(),
             Vec::new(),
         ] {
-            assert_eq!(server_args(&handed, Op::Copy, Relay::Pull, false, "x"), None, "{handed:?}");
+            assert_eq!(
+                server_args(&handed, Op::Copy, Relay::Pull, Options::default(), "x"),
+                None,
+                "{handed:?}"
+            );
         }
         // A move may remove what it sent, when the server that has it is the one asked;
         // the checksum option comes only with the setting.
         assert_eq!(
-            server_args(&handed_by(Relay::Pull, true), Op::Copy, Relay::Pull, false, "x"),
+            server_args(
+                &handed_by(Relay::Pull, true),
+                Op::Copy,
+                Relay::Pull,
+                Options::default(),
+                "x"
+            ),
             None
         );
         assert!(
-            server_args(&swapped(4, "-ltrce.LsfxCIvu"), Op::Copy, Relay::Pull, true, "x").is_some()
+            server_args(
+                &swapped(4, "-ltrce.LsfxCIvu"),
+                Op::Copy,
+                Relay::Pull,
+                Options { checksum: true, ..Options::default() },
+                "x"
+            )
+            .is_some()
         );
-        assert_eq!(server_args(&ok, Op::Copy, Relay::Pull, true, "x"), None);
-        assert_eq!(server_args(&ok, Op::Copy, Relay::Push, false, "x"), None);
+        assert_eq!(
+            server_args(
+                &ok,
+                Op::Copy,
+                Relay::Pull,
+                Options { checksum: true, ..Options::default() },
+                "x"
+            ),
+            None
+        );
+        assert_eq!(server_args(&ok, Op::Copy, Relay::Push, Options::default(), "x"), None);
     }
 
     /// Between two servers the first rsync names its own directory as a path and the
     /// other's after [`RELAY_HOST`], with the bridge as its remote shell and no `-s`.
     #[test]
     fn args_between_two_servers() {
-        let push = relay_args(Op::Copy, Relay::Push, "src dir", "/srv/up", "a b", false);
+        let push =
+            relay_args(Op::Copy, Relay::Push, "src dir", "/srv/up", "a b", Options::default());
         let push = strings(&push);
         assert!(push.contains(&"--blocking-io") && !push.contains(&"-s"), "{push:?}");
         assert!(push.contains(&format!("--rsh={BRIDGE}").as_str()), "{push:?}");
         assert_eq!(push[push.len() - 3..], ["--", "./src dir/a b", "rse:/srv/up/"]);
-        let pull = relay_args(Op::Move, Relay::Pull, "", "-x", "a", true);
+        let pull = relay_args(
+            Op::Move,
+            Relay::Pull,
+            "",
+            "-x",
+            "a",
+            Options { checksum: true, ..Options::default() },
+        );
         let pull = strings(&pull);
         assert!(pull.contains(&"--remove-source-files") && pull.contains(&"--checksum"));
         assert_eq!(pull[pull.len() - 3..], ["--", "rse:a", "./-x/"]);
-        let show = show_handed_args(Op::Copy, Relay::Pull, false);
+        let show = show_handed_args(Op::Copy, Relay::Pull, Options::default());
         assert!(strings(&show).contains(&format!("--rsh={SHOW_HANDED}").as_str()));
         assert_eq!(
             handed("rse-arg:rse\nrsync: connection unexpectedly closed\nrse-arg:rsync\n"),
@@ -1312,12 +1381,18 @@ mod tests {
         let box_ = remote("");
         let rsh = "--rsh=ssh -o ControlPath=/run/rse/%C-1a2b -p 2222";
         let home = Side::Local("/home/me".into());
-        let up = args(Op::Copy, &home, &box_.side("/srv/in"), "photos", false);
+        let up = args(Op::Copy, &home, &box_.side("/srv/in"), "photos", Options::default());
         let mut want = OPTIONS.to_vec();
         want.extend([rsh, "--", "/home/me/photos", "me@box:/srv/in/"]);
         assert_eq!(strings(&up), want);
 
-        let down = args(Op::Move, &box_.side("notes"), &home, "a b.md", true);
+        let down = args(
+            Op::Move,
+            &box_.side("notes"),
+            &home,
+            "a b.md",
+            Options { checksum: true, ..Options::default() },
+        );
         let mut want = OPTIONS.to_vec();
         want.extend(["--checksum", "--remove-source-files", rsh, "--", "me@box:notes/a b.md"]);
         want.push("/home/me/");
@@ -1327,15 +1402,15 @@ mod tests {
         let root = Side::Local("/".into());
         let last = |a: Vec<OsString>| a[a.len() - 2..].to_vec();
         assert_eq!(
-            strings(&last(args(Op::Copy, &root, &box_.side(""), "etc", false))),
+            strings(&last(args(Op::Copy, &root, &box_.side(""), "etc", Options::default()))),
             ["/etc", "me@box:./"]
         );
         assert_eq!(
-            strings(&last(args(Op::Copy, &box_.side(""), &root, "x", false))),
+            strings(&last(args(Op::Copy, &box_.side(""), &root, "x", Options::default()))),
             ["me@box:x", "/"]
         );
         // Local to local needs no remote shell.
-        let local = args(Op::Copy, &root, &home, "etc", false);
+        let local = args(Op::Copy, &root, &home, "etc", Options::default());
         assert!(!strings(&local).iter().any(|a| a.starts_with("--rsh")));
     }
 
@@ -1353,7 +1428,8 @@ mod tests {
         assert_eq!(local("box:dir"), "./box:dir/x");
         assert_eq!(local("-rf"), "./-rf/x");
         // A directory's trailing `/` would copy what is in it.
-        let up = args(Op::Copy, &Side::Local("/a/".into()), &box_.side("b/"), "", false);
+        let up =
+            args(Op::Copy, &Side::Local("/a/".into()), &box_.side("b/"), "", Options::default());
         assert_eq!(strings(&up[up.len() - 2..]), ["/a", "me@box:b/"]);
     }
 
@@ -1537,6 +1613,49 @@ mod tests {
         !Path::new(&format!("/proc/{pid}")).exists()
     }
 
+    /// With permissions kept, rsync is given `-p`, and the other server's rsync of a
+    /// transfer between two may be asked for it; without, neither. A copy kept so has the
+    /// source's permissions; one that is not, the source's less the umask, as `cp` gives.
+    #[test]
+    fn permissions_are_kept_only_when_asked() {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let perms = Options { perms: true, ..Options::default() };
+        let (a, b) = (Side::Local("/a".into()), Side::Local("/b".into()));
+        assert_eq!(strings(&args(Op::Copy, &a, &b, "x", perms))[0], "-rltp");
+        assert_eq!(strings(&args(Op::Copy, &a, &b, "x", Options::default()))[0], "-rlt");
+        let mut with_p = handed_by(Relay::Pull, false);
+        // As rsync 3.2.8 hands it.
+        with_p[4] = "-ltpre.LsfxCIvu".to_owned();
+        assert!(server_args(&with_p, Op::Copy, Relay::Pull, perms, "x").is_some());
+        assert_eq!(server_args(&with_p, Op::Copy, Relay::Pull, Options::default(), "x"), None);
+        let without = handed_by(Relay::Pull, false);
+        assert_eq!(server_args(&without, Op::Copy, Relay::Pull, perms, "x"), None);
+        assert!(relay_args(Op::Copy, Relay::Push, "a", "b", "x", perms).contains(&"-rltp".into()));
+
+        if !have_rsync() {
+            eprintln!("skipped: no rsync");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let probe = dir.path().join("probe");
+        fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(&probe).unwrap();
+        let umask = 0o666 & !fs::metadata(&probe).unwrap().permissions().mode() & 0o777;
+        let src = dir.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("f"), "x").unwrap();
+        fs::set_permissions(src.join("f"), fs::Permissions::from_mode(0o666)).unwrap();
+        for (opts, want) in [(Options::default(), 0o666 & !umask), (perms, 0o666)] {
+            let dst = dir.path().join(format!("dst-{}", opts.perms));
+            fs::create_dir(&dst).unwrap();
+            let from = Side::Local(src.clone());
+            let mut run =
+                Running::spawn(args(Op::Copy, &from, &Side::Local(dst.clone()), "f", opts));
+            assert_eq!(finish(run.as_mut().unwrap()).1, Ok(()));
+            let mode = fs::metadata(dst.join("f")).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, want, "{opts:?}");
+        }
+    }
+
     #[test]
     fn runs_rsync_to_its_end() {
         if !have_rsync() {
@@ -1550,7 +1669,7 @@ mod tests {
         fs::write(src.join("d/a"), vec![7u8; 100_000]).unwrap();
         fs::write(src.join("d/sub/b"), "b").unwrap();
         let (from, to) = (Side::Local(src.clone()), Side::Local(dst.clone()));
-        let mut run = Running::spawn(args(Op::Move, &from, &to, "d", false)).unwrap();
+        let mut run = Running::spawn(args(Op::Move, &from, &to, "d", Options::default())).unwrap();
         let pid = run.child.id();
         let (stats, result) = finish(&mut run);
         assert_eq!(result, Ok(()));
@@ -1564,7 +1683,8 @@ mod tests {
         assert!(gone(pid));
 
         // What rsync says when it fails.
-        let mut run = Running::spawn(args(Op::Copy, &from, &to, "none", false)).unwrap();
+        let mut run =
+            Running::spawn(args(Op::Copy, &from, &to, "none", Options::default())).unwrap();
         let (_, result) = finish(&mut run);
         let err = result.unwrap_err().to_string();
         assert!(err.contains("No such file or directory"), "{err}");
@@ -1585,7 +1705,7 @@ mod tests {
         let data: Vec<u8> = (0..4_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
         fs::write(src.join("big"), &data).unwrap();
         let (from, to) = (Side::Local(src.clone()), Side::Local(dst.clone()));
-        let mut slow = args(Op::Copy, &from, &to, "big", false);
+        let mut slow = args(Op::Copy, &from, &to, "big", Options::default());
         let at = slow.iter().position(|a| a == "--").unwrap();
         slow.insert(at, "--bwlimit=1000".into());
         let mut run = Running::spawn(slow).unwrap();
@@ -1604,7 +1724,8 @@ mod tests {
         assert!(partial >= 1_000_000, "{partial}");
         assert!(!dst.join("big").exists());
 
-        let mut run = Running::spawn(args(Op::Copy, &from, &to, "big", false)).unwrap();
+        let mut run =
+            Running::spawn(args(Op::Copy, &from, &to, "big", Options::default())).unwrap();
         assert_eq!(finish(&mut run).1, Ok(()));
         assert_eq!(fs::read(dst.join("big")).unwrap(), data);
         assert!(!dst.join(PARTIAL_DIR).exists(), "the partial directory is gone once used");
@@ -1626,7 +1747,7 @@ mod tests {
         let data: Vec<u8> = (0..4_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
         fs::write(src.join("big"), &data).unwrap();
         let (from, to) = (Side::Local(src.clone()), Side::Local(dst.clone()));
-        let mut slow = args(Op::Copy, &from, &to, "big", false);
+        let mut slow = args(Op::Copy, &from, &to, "big", Options::default());
         let at = slow.iter().position(|a| a == "--").unwrap();
         slow.insert(at, "--bwlimit=1000".into());
         let mut run =
@@ -1644,8 +1765,13 @@ mod tests {
         assert!(partial >= 1_000_000, "{partial}");
         assert!(!dst.join("big").exists());
 
-        let command =
-            crate::librse::command::rsync_command(&args(Op::Copy, &from, &to, "big", false));
+        let command = crate::librse::command::rsync_command(&args(
+            Op::Copy,
+            &from,
+            &to,
+            "big",
+            Options::default(),
+        ));
         let mut run = Running::spawn_on(&sh, &command).unwrap();
         let (stats, result) = finish(&mut run);
         assert_eq!(result, Ok(()));
@@ -1663,7 +1789,8 @@ mod tests {
         fs::write(dir.path().join("big"), vec![0u8; 2_000_000]).unwrap();
         fs::create_dir(dir.path().join("dst")).unwrap();
         let from = Side::Local(dir.path().to_owned());
-        let mut slow = args(Op::Copy, &from, &Side::Local(dir.path().join("dst")), "big", false);
+        let mut slow =
+            args(Op::Copy, &from, &Side::Local(dir.path().join("dst")), "big", Options::default());
         slow.insert(0, "--bwlimit=100".into());
         let run = Running::spawn(slow).unwrap();
         let pid = run.child.id();

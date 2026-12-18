@@ -24,7 +24,7 @@ use rse::location::Location;
 use rse::rclone::api::Stats;
 use rse::rclone::system_ssh::{SshAnswer, SystemSsh};
 use rse::rclone::{Backend, Embedded, api};
-use rse::rsync::{Op, PARTIAL_DIR, RsyncRemote, Running, Side, args};
+use rse::rsync::{Op, Options, PARTIAL_DIR, RsyncRemote, Running, Side, args};
 
 fn have(cmd: &str) -> bool {
     Command::new("sh")
@@ -362,16 +362,26 @@ fn there(remote: &RsyncRemote, dir: &Path) -> Side {
 /// Local to the server and back, a file and a directory each.
 fn copies_both_ways(remote: &RsyncRemote, local: &Path, server: &Path) {
     for name in ["one file.txt", "tree"] {
-        let (stats, result, _) =
-            run(args(Op::Copy, &here(local), &there(remote, &server.join("up")), name, false));
+        let (stats, result, _) = run(args(
+            Op::Copy,
+            &here(local),
+            &there(remote, &server.join("up")),
+            name,
+            Options::default(),
+        ));
         assert_eq!(result, Ok(()), "{name}");
         assert!(stats.bytes > 0);
     }
     assert_eq!(fs::read_to_string(server.join("up/one file.txt")).unwrap(), "local file");
     assert_eq!(tree(&server.join("up/tree")), tree(&local.join("tree")));
     for name in ["notes.md", "tree"] {
-        let (_, result, _) =
-            run(args(Op::Copy, &there(remote, server), &here(&local.join("down")), name, true));
+        let (_, result, _) = run(args(
+            Op::Copy,
+            &there(remote, server),
+            &here(&local.join("down")),
+            name,
+            Options { checksum: true, ..Options::default() },
+        ));
         assert_eq!(result, Ok(()), "{name}");
     }
     assert_eq!(fs::read_to_string(local.join("down/notes.md")).unwrap(), "server notes");
@@ -382,9 +392,20 @@ fn copies_both_ways(remote: &RsyncRemote, local: &Path, server: &Path) {
 fn empty_files(remote: &RsyncRemote, local: &Path, server: &Path) {
     fs::write(local.join("empty up"), "").unwrap();
     fs::write(server.join("empty down"), "").unwrap();
-    let up = args(Op::Copy, &here(local), &there(remote, &server.join("up")), "empty up", false);
-    let down =
-        args(Op::Copy, &there(remote, server), &here(&local.join("down")), "empty down", false);
+    let up = args(
+        Op::Copy,
+        &here(local),
+        &there(remote, &server.join("up")),
+        "empty up",
+        Options::default(),
+    );
+    let down = args(
+        Op::Copy,
+        &there(remote, server),
+        &here(&local.join("down")),
+        "empty down",
+        Options::default(),
+    );
     for (args, written, dir) in [
         (up, server.join("up/empty up"), server.join("up")),
         (down, local.join("down/empty down"), local.join("down")),
@@ -403,7 +424,8 @@ fn stopped_transfers_pick_up_again(remote: &RsyncRemote, local: &Path, server: &
     let size = 8_000_000;
     let data = noise(usize::try_from(size).unwrap());
     fs::write(local.join("big"), &data).unwrap();
-    let up = args(Op::Copy, &here(local), &there(remote, &server.join("up")), "big", false);
+    let up =
+        args(Op::Copy, &here(local), &there(remote, &server.join("up")), "big", Options::default());
     stop_after(slowly(up.clone(), 2000), 6_000_000);
     wait_for(&server.join("up").join(PARTIAL_DIR).join("big"), 5_000_000);
     assert!(!server.join("up/big").exists());
@@ -420,7 +442,7 @@ fn stopped_transfers_pick_up_again(remote: &RsyncRemote, local: &Path, server: &
         &there(remote, &server.join("up")),
         &here(&local.join("down")),
         "big",
-        false,
+        Options::default(),
     );
     stop_after(slowly(down.clone(), 2000), 6_000_000);
     wait_for(&local.join("down").join(PARTIAL_DIR).join("big"), 5_000_000);
@@ -435,14 +457,19 @@ fn stopped_transfers_pick_up_again(remote: &RsyncRemote, local: &Path, server: &
 /// A move removes the source files and leaves their directories.
 fn moves(remote: &RsyncRemote, local: &Path, server: &Path) {
     let want = tree(&local.join("tree"));
-    let (_, result, _) =
-        run(args(Op::Move, &here(local), &there(remote, &server.join("moved")), "tree", false));
+    let (_, result, _) = run(args(
+        Op::Move,
+        &here(local),
+        &there(remote, &server.join("moved")),
+        "tree",
+        Options::default(),
+    ));
     assert_eq!(result, Ok(()));
     assert_eq!(tree(&server.join("moved/tree")), want);
     assert!(tree(&local.join("tree")).is_empty(), "files moved");
     assert!(local.join("tree/sub").is_dir(), "directories left");
     let (_, result, _) =
-        run(args(Op::Move, &there(remote, server), &here(local), "notes.md", false));
+        run(args(Op::Move, &there(remote, server), &here(local), "notes.md", Options::default()));
     assert_eq!(result, Ok(()));
     assert!(!server.join("notes.md").exists());
     assert_eq!(fs::read_to_string(local.join("notes.md")).unwrap(), "server notes");
@@ -460,7 +487,8 @@ fn relative_paths(
         && fs::canonicalize(&home).ok() == Some(home.clone())
     {
         let rel = relative(&home, &fs::canonicalize(server).unwrap());
-        let (_, result, _) = run(args(Op::Copy, &remote.side(&rel), &here(local), "tree", false));
+        let (_, result, _) =
+            run(args(Op::Copy, &remote.side(&rel), &here(local), "tree", Options::default()));
         assert_eq!(result, Ok(()));
         assert_eq!(tree(&local.join("tree")), tree(&server.join("tree")));
         if SFTP_SERVERS.iter().any(|s| Path::new(s).exists()) {
@@ -497,6 +525,7 @@ fn the_job_worker_chooses_rsync(ssh: &Arc<SystemSsh>, fs_name: &str, local: &Pat
         dst_dir: Some(there),
         size: None,
         overwrite: true,
+        keep_permissions: false,
     };
     let (method, params) = transfer.rc_call().unwrap();
     exec.submit(1, transfer, method, params);
@@ -552,6 +581,7 @@ fn the_server_deletes_and_moves_what_is_on_it(ssh: &Arc<SystemSsh>, fs_name: &st
         dst_dir: dst.map(at),
         size: None,
         overwrite: false,
+        keep_permissions: false,
     };
     let (old, new) = (server.join("ops/old").join(name), server.join("ops/new").join(name));
     finish(1, entry(OpKind::Move, "ops/old", Some("ops/new")), Engine::Host);
@@ -641,6 +671,7 @@ fn a_tree_on_a_server_without_a_shell_is_removed_over_sftp() {
         dst_dir: None,
         size: None,
         overwrite: false,
+        keep_permissions: false,
     };
     let (method, params) = transfer.rc_call().unwrap();
     exec.submit(1, transfer, method, params);
@@ -906,10 +937,10 @@ fn relay_commands(
         Relay::Pull => (to, from, format!("{src}/{name}")),
     };
     let hosts = rse::hostops::Hosts::default();
-    let handed = hosts.handed(first, &show_handed_args(Op::Copy, relay, false));
-    let mut server = server_args(&handed, Op::Copy, relay, false, &path)
+    let handed = hosts.handed(first, &show_handed_args(Op::Copy, relay, Options::default()));
+    let mut server = server_args(&handed, Op::Copy, relay, Options::default(), &path)
         .unwrap_or_else(|| panic!("rsync handed its remote shell {handed:?}"));
-    let mut args = relay_args(Op::Copy, relay, src, dst, name, false);
+    let mut args = relay_args(Op::Copy, relay, src, dst, name, Options::default());
     if let Some(kbps) = kbps {
         // The side that sends is the one that can go slowly.
         args = slowly(args, kbps);
@@ -1043,6 +1074,7 @@ fn rsync_between_two_servers() {
         dst_dir: Some(dst_dir),
         size: None,
         overwrite: false,
+        keep_permissions: false,
     };
     finish(1, entry(OpKind::Copy, at_a("src"), at_b("dst")));
     let (src, dst) = (a.join("src").join(name), b.join("dst").join(name));
@@ -1063,14 +1095,27 @@ fn rsync_between_two_servers() {
     let sh = ["/bin/sh".to_owned(), "-c".to_owned()];
     fs::create_dir_all(b.join("from here")).unwrap();
     stopped_relays_pick_up_again((&sh, &a.join("src")), (&run_b, &b.join("from here")));
-    // What the first rsync would have the other run is never run as it is.
-    let handed = rse::hostops::Hosts::default()
-        .handed(&run_a, &rse::rsync::show_handed_args(Op::Copy, rse::rsync::Relay::Push, false));
+    handed_never_runs_as_it_is(&run_a);
+    assert_eq!((logins(&a), logins(&b)), (1, 1), "every transfer through the one login each");
+}
+
+/// What the first rsync, on the server `run` reaches, would have the other run is never
+/// run as it is.
+fn handed_never_runs_as_it_is(run: &[String]) {
+    let handed = rse::hostops::Hosts::default().handed(
+        run,
+        &rse::rsync::show_handed_args(Op::Copy, rse::rsync::Relay::Push, Options::default()),
+    );
     let mut more = handed.clone();
     more.insert(3, "--remove-source-files".to_owned());
     for handed in [more, handed[1..].to_vec()] {
-        let args = rse::rsync::server_args(&handed, Op::Copy, rse::rsync::Relay::Push, false, "x");
+        let args = rse::rsync::server_args(
+            &handed,
+            Op::Copy,
+            rse::rsync::Relay::Push,
+            Options::default(),
+            "x",
+        );
         assert_eq!(args, None, "{handed:?}");
     }
-    assert_eq!((logins(&a), logins(&b)), (1, 1), "every transfer through the one login each");
 }

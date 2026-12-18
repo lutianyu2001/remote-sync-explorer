@@ -100,6 +100,7 @@ fn t(kind: OpKind, src: &Location, name: &str, is_dir: bool, dst: Option<&Locati
         size: None,
         // As if the user chose to overwrite: no check of the target first.
         overwrite: true,
+        keep_permissions: false,
     }
 }
 

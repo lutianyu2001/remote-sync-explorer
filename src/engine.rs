@@ -127,7 +127,8 @@ impl Engines {
             (OpKind::Copy, Some(dst))
                 if dst.fs == t.src_dir.fs && !t.overwrite && !t.src_dir.is_local() =>
             {
-                HostOp::Copy { from: entry(&t.src_dir), to: entry(dst) }
+                let keep_permissions = t.keep_permissions;
+                HostOp::Copy { from: entry(&t.src_dir), to: entry(dst), keep_permissions }
             }
             _ => return None,
         };
@@ -181,7 +182,7 @@ impl Engines {
                 ShellDir::Absolute(path) | ShellDir::Home(path) => path.into(),
             })
         };
-        let args = rsync::args(op, &side(&t.src_dir), &side(dst), &t.name, self.checksum);
+        let args = rsync::args(op, &side(&t.src_dir), &side(dst), &t.name, self.options(t));
         Some((target.run, hostops::rsync_command(&args)))
     }
 
@@ -228,9 +229,10 @@ impl Engines {
             Relay::Push => (src_run.run, dst_run.run, format!("{dst_dir}/")),
             Relay::Pull => (dst_run.run, src_run.run, rsync::join(&src_dir, &t.name)),
         };
-        let handed = self.hosts.handed(&first, &rsync::show_handed_args(op, relay, self.checksum));
-        let server = rsync::server_args(&handed, op, relay, self.checksum, &path)?;
-        let args = rsync::relay_args(op, relay, &src_dir, &dst_dir, &t.name, self.checksum);
+        let opts = self.options(t);
+        let handed = self.hosts.handed(&first, &rsync::show_handed_args(op, relay, opts));
+        let server = rsync::server_args(&handed, op, relay, opts, &path)?;
+        let args = rsync::relay_args(op, relay, &src_dir, &dst_dir, &t.name, opts);
         Some([(first, hostops::relay_command(&args)), (other, hostops::relayed_command(&server))])
     }
 
@@ -277,9 +279,9 @@ impl Engines {
         let (src, dst) = (from, to);
         // What the first rsync would have the other run must be what a copy asks for.
         let first = if relay == Relay::Pull { &dst.run } else { &src.run };
-        let handed =
-            self.hosts.handed(first, &rsync::show_handed_args(Op::Copy, relay, self.checksum));
-        rsync::server_args(&handed, Op::Copy, relay, self.checksum, "")?;
+        let opts = rsync::Options { checksum: self.checksum, perms: false };
+        let handed = self.hosts.handed(first, &rsync::show_handed_args(Op::Copy, relay, opts));
+        rsync::server_args(&handed, Op::Copy, relay, opts, "")?;
         Some((relay, src, dst))
     }
 
@@ -304,7 +306,12 @@ impl Engines {
             OpKind::Delete => return None,
         };
         let (src, dst) = self.rsync_sides(&t.src_dir, t.dst_dir.as_ref()?)?;
-        Some(rsync::args(op, &src, &dst, &t.name, self.checksum))
+        Some(rsync::args(op, &src, &dst, &t.name, self.options(t)))
+    }
+
+    /// How rsync compares and copies the files of `t`.
+    fn options(&self, t: &Transfer) -> rsync::Options {
+        rsync::Options { checksum: self.checksum, perms: t.keep_permissions }
     }
 
     /// The sides rsync sees for a transfer from `src` to `dst`: one the local disk, the
@@ -360,6 +367,7 @@ mod tests {
             dst_dir: Some(nas),
             size: None,
             overwrite: false,
+            keep_permissions: false,
         };
         assert_eq!(e.rsync_args(&t), None);
     }
@@ -373,6 +381,7 @@ mod tests {
             dst_dir: dst,
             size: None,
             overwrite,
+            keep_permissions: false,
         }
     }
 

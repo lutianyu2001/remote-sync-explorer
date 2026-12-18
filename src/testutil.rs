@@ -151,6 +151,7 @@ impl Harness {
             keymap: Keymap::default(),
             max_concurrent: 2,
             retry: crate::jobs::RetryPolicy::default(),
+            keep_permissions: false,
             left,
             right,
             remotes: vec![("nas".to_owned(), "smb".to_owned()), ("s3".to_owned(), "s3".to_owned())],

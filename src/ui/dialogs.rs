@@ -33,18 +33,21 @@ pub fn draw(buf: &mut Buffer, screen: Rect, app: &App, dialog: &Dialog) -> Drawn
     match dialog {
         Dialog::Confirm { plan, focus } => {
             let (title, lines) = confirm_text(plan, app.queue.overwrite);
-            boxed(buf, screen, &title, &lines, &dialog.buttons(), Some(*focus))
+            let check = plan.keep_permissions;
+            boxed_with(buf, screen, &title, &lines, &dialog.buttons(), Some(*focus), check)
         }
         Dialog::Conflict { plan, conflicts, index, focus, .. } => {
             let existing = &conflicts[*index];
             let dst = plan.dst_dir.as_ref().map(ToString::to_string).unwrap_or_default();
             let new = plan.items.iter().find(|i| same_name(&i.name, &existing.name));
             let lines = conflict_text(app, existing, new, &dst, (*index, conflicts.len()));
-            boxed(buf, screen, &tr!("conflict-title"), &lines, &dialog.buttons(), Some(*focus))
+            let (title, buttons) = (tr!("conflict-title"), dialog.buttons());
+            boxed_with(buf, screen, &title, &lines, &buttons, Some(*focus), plan.keep_permissions)
         }
-        Dialog::JobConflict { conflicts, index, focus } => {
+        Dialog::JobConflict { conflicts, index, focus, keep } => {
             let lines = job_conflict_text(app, conflicts, *index);
-            boxed(buf, screen, &tr!("conflict-title"), &lines, &dialog.buttons(), Some(*focus))
+            let (title, buttons) = (tr!("conflict-title"), dialog.buttons());
+            boxed_with(buf, screen, &title, &lines, &buttons, Some(*focus), *keep)
         }
         Dialog::SourceMissing { dir, missing, rest, focus } => {
             let lines = missing_text(dir, missing, rest.as_ref());
@@ -400,17 +403,34 @@ fn boxed(
     buttons: &[String],
     focus: Option<usize>,
 ) -> Drawn {
+    boxed_with(buf, screen, title, lines, buttons, focus, None)
+}
+
+/// [`boxed`], with the box for keeping permissions above the buttons when `check` says
+/// whether it is ticked: clicking it is the area after the buttons
+/// ([`Dialog::permissions_box`]).
+fn boxed_with(
+    buf: &mut Buffer,
+    screen: Rect,
+    title: &str,
+    lines: &[(String, Style)],
+    buttons: &[String],
+    focus: Option<usize>,
+    check: Option<bool>,
+) -> Drawn {
     let w = screen.width.saturating_sub(4).clamp(20, 76).min(screen.width);
     let inner_w = usize::from(w.saturating_sub(4));
     let wrapped: Vec<(String, Style)> = lines
         .iter()
         .flat_map(|(l, s)| wrap(l, inner_w).into_iter().map(move |x| (x, *s)))
         .collect();
-    let want = u16::try_from(wrapped.len() + 4).unwrap_or(u16::MAX);
+    // The box takes a line, and a blank one between it and the buttons.
+    let below = if check.is_some() { 4 } else { 2 };
+    let want = u16::try_from(wrapped.len() + below + 2).unwrap_or(u16::MAX);
     let h = want.min(screen.height);
     let rect = centered(screen, w, h);
     let inner = frame(buf, rect, title);
-    let body_h = usize::from(inner.height.saturating_sub(2));
+    let body_h = usize::from(inner.height).saturating_sub(below);
     for (i, (line, style)) in wrapped.iter().take(body_h).enumerate() {
         buf.set_stringn(
             inner.x + 1,
@@ -420,8 +440,31 @@ fn boxed(
             *style,
         );
     }
-    let buttons = button_row(buf, inner, buttons, focus);
+    let mut buttons = button_row(buf, inner, buttons, focus);
+    if let Some(on) = check
+        && inner.height >= 3
+    {
+        buttons.push(check_box(buf, inner, inner.y + inner.height - 3, on));
+    }
     Drawn { rect: Some(rect), buttons, ..Drawn::default() }
+}
+
+/// The box for keeping permissions on the line `y` of `inner`, with the key that ticks
+/// it; the area that a click ticks.
+fn check_box(buf: &mut Buffer, inner: Rect, y: u16, on: bool) -> Rect {
+    let inner_w = usize::from(inner.width.saturating_sub(2));
+    let label = format!("[{}] {}", if on { "x" } else { " " }, tr!("keep-permissions"));
+    let x = inner.x + 1;
+    buf.set_stringn(x, y, &label, inner_w, Style::new());
+    let label_w = width(&label).min(inner_w);
+    buf.set_stringn(
+        x + u16::try_from(label_w).unwrap_or(0),
+        y,
+        format!("  {}", tr!("keep-permissions-key")),
+        inner_w - label_w,
+        Style::new().add_modifier(Modifier::DIM),
+    );
+    Rect::new(x, y, u16::try_from(label_w).unwrap_or(0), 1)
 }
 
 fn button_row(buf: &mut Buffer, inner: Rect, labels: &[String], focus: Option<usize>) -> Vec<Rect> {

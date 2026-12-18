@@ -332,7 +332,16 @@ names.
   first, so that a link left there is replaced and never written through; a partial
   file there is not resumed. What `cp` wrote is checked and renamed as any other copy.
   The command's input is held open, and closing it ends `cp`, which is how a stopped
-  job stops the copy on the server.
+  job stops the copy on the server. The renamed copy then gets the permissions any copy
+  of `rse/copy` gets.
+  Between the local disk and such sftp servers, `rse/copy` gives what it writes the
+  source's permissions (its nine read, write and execute bits, never set-id or sticky
+  bits), less the target's umask unless the job keeps the source's; a file it replaces
+  keeps its own. The umask is learnt by creating a file of a fresh random name with
+  `O_EXCL` under the target's root, reading its mode and removing it. A file gets its
+  permissions on the open partial file, before any byte is written, with read and write
+  for its owner added until it is complete, so a private file is never readable by
+  others on the way; links are never changed.
 - **rsync** carries copies and moves only between the local disk and an sftp remote
   reached through the system ssh, or between two such remotes, and only when the server
   has an `rsync` of its own (`command -v rsync`, asked through the master connection);
@@ -396,7 +405,9 @@ names.
   rsync's command line hold for it too. Stopping closes the command's input, on which the
   watcher ends rsync there, which keeps its partial file as it does here.
   On a server without such an rsync, a copy to a name not taken is the
-  server's own `cp -RPp`, by a script held to the same rules. It copies links as links,
+  server's own `cp -RPp`, by a script held to the same rules. Unless the job keeps the
+  source's permissions, the script then takes away from every entry of the copy but
+  links the bits `umask -S` leaves out, before the copy is renamed. It copies links as links,
   never what they lead to, and writes under the name `.rse-copy.<the script's process
   number>` in the target's directory, which it renames to the target only once `cp` has
   succeeded and the script has seen again that the target does not exist; as with `mv`,

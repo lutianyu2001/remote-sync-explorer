@@ -823,6 +823,12 @@ Each job checks its source and its target again as it starts, and two jobs never
 one file at once.
 Overwriting goes on where it can: identical files are skipped, a half-done file is
 resumed, different ones are replaced.
+Between the local disk and sftp servers, what a copy writes gets the source's permissions
+less the target's umask, and a file it replaces keeps its own; ticking
+.B Keep permissions
+(Space) in the confirmation or conflict dialog gives it the source's own, as
+.B cp \-p
+does.
 A stopped transfer keeps what it has done as
 .I <name>.rse\-partial
 (rclone) or in a
@@ -900,6 +906,7 @@ max_concurrent = 2       # jobs running at once
 poll_ms = 500            # progress refresh
 engine = "auto"          # or "rclone": never rsync, nor rm, mv and cp
 checksum = false         # compare files by checksum
+keep_permissions = false # copies keep the source's permissions
 retries = 3              # a failed job is tried again this many times
 retry_delay = 5          # seconds before the first retry
 retry_backoff = true     # each further retry waits twice as long

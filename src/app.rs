@@ -345,6 +345,9 @@ pub struct Plan {
     pub src_dir: Location,
     pub items: Vec<Entry>,
     pub dst_dir: Option<Location>,
+    /// Whether a copy or move keeps the source's permissions; `None` where its dialog
+    /// does not offer the choice: a delete, or a side that keeps no permissions.
+    pub keep_permissions: Option<bool>,
 }
 
 impl Plan {
@@ -377,6 +380,7 @@ impl Plan {
                 dst_dir: self.dst_dir.clone(),
                 size: (!e.is_dir).then_some(e.size),
                 overwrite: overwrite.contains(&e.name.to_lowercase()),
+                keep_permissions: self.keep_permissions == Some(true),
             })
             .collect()
     }
@@ -444,6 +448,9 @@ pub enum Dialog {
         conflicts: Vec<(JobId, Entry)>,
         index: usize,
         focus: usize,
+        /// Whether the job overwriting keeps the source's permissions, as for
+        /// [`Plan::keep_permissions`].
+        keep: Option<bool>,
     },
     /// Entries an operation was asked for that `dir` no longer has, found as it was
     /// about to be queued. `rest` is the operation on the entries still there, to go on
@@ -618,6 +625,29 @@ impl Dialog {
                     ..
                 }
         )
+    }
+
+    /// The box that says whether a copy keeps the source's permissions: where it is
+    /// among the clickable areas, after the buttons, and whether it is ticked. `None`
+    /// for a dialog without one.
+    pub fn permissions_box(&self) -> Option<(usize, bool)> {
+        let on = match self {
+            Self::Confirm { plan, .. } | Self::Conflict { plan, .. } => plan.keep_permissions?,
+            Self::JobConflict { keep, .. } => (*keep)?,
+            _ => return None,
+        };
+        Some((self.buttons().len(), on))
+    }
+
+    fn toggle_permissions(&mut self) {
+        let keep = match self {
+            Self::Confirm { plan, .. } | Self::Conflict { plan, .. } => &mut plan.keep_permissions,
+            Self::JobConflict { keep, .. } => keep,
+            _ => return,
+        };
+        if let Some(on) = keep {
+            *on = !*on;
+        }
     }
 
     pub fn buttons(&self) -> Vec<String> {
@@ -841,6 +871,8 @@ pub struct AppInit {
     pub terminal: bool,
     /// How failed jobs are tried again.
     pub retry: crate::jobs::RetryPolicy,
+    /// Whether the dialogs of copies and moves start with permissions kept.
+    pub keep_permissions: bool,
     /// Where the settings are from, for the settings page.
     pub settings: crate::settings::Source,
     /// The bookmarks, and the file they are kept in.
@@ -870,6 +902,8 @@ pub struct App {
     /// The servers the key changed it on, by `endpoint_key` (`HiddenScope::Server`).
     hidden_on: HashMap<String, bool>,
     pub ui: UiConfig,
+    /// Whether the dialogs of copies and moves start with permissions kept.
+    keep_permissions: bool,
     pub keymap: Keymap,
     pub spinner: usize,
     pub quit: QuitState,
@@ -1005,6 +1039,7 @@ impl App {
             terminals: [None, None],
             term_sync: [false; 2],
             terminal_allowed: init.terminal,
+            keep_permissions: init.keep_permissions,
             settings: init.settings,
             bookmarks: init.bookmarks,
         };
@@ -1917,6 +1952,7 @@ impl App {
                     *f = (*f + 1) % n;
                 }
             }
+            KeyCode::Char(' ') => dialog.toggle_permissions(),
             _ => {}
         }
         true
@@ -2304,7 +2340,8 @@ impl App {
         match &mut self.dialog {
             None => {
                 let conflicts = std::mem::take(&mut self.job_conflicts);
-                self.dialog = Some(Dialog::JobConflict { conflicts, index: 0, focus: SKIP });
+                let keep = conflicts.first().and_then(|(id, _)| self.job_keeps_permissions(*id));
+                self.dialog = Some(Dialog::JobConflict { conflicts, index: 0, focus: SKIP, keep });
             }
             Some(Dialog::JobConflict { conflicts, .. }) => {
                 conflicts.append(&mut self.job_conflicts);
@@ -2397,6 +2434,7 @@ impl App {
         conflicts: Vec<(JobId, Entry)>,
         index: usize,
         button: usize,
+        keep: Option<bool>,
     ) {
         let (overwrite, decided) = match Choice::ALL.get(button) {
             Some(Choice::Overwrite) => (true, 1),
@@ -2408,6 +2446,11 @@ impl App {
         };
         for (id, _) in &conflicts[index..index + decided] {
             if overwrite {
+                if let Some(on) = keep
+                    && self.job_keeps_permissions(*id).is_some()
+                {
+                    self.queue.keep_permissions(*id, on);
+                }
                 let effects = self.queue.approve(*id);
                 self.run_effects(effects);
             } else {
@@ -2416,8 +2459,42 @@ impl App {
         }
         let index = index + decided;
         if index < conflicts.len() {
-            self.dialog = Some(Dialog::JobConflict { conflicts, index, focus: SKIP });
+            // The choice made stays, for the jobs that offer it.
+            let next = self.job_keeps_permissions(conflicts[index].0);
+            let keep = next.map(|on| keep.unwrap_or(on));
+            self.dialog = Some(Dialog::JobConflict { conflicts, index, focus: SKIP, keep });
         }
+    }
+
+    /// Whether the job `id` keeps the source's permissions, as [`Plan::keep_permissions`]
+    /// has it for its sides.
+    fn job_keeps_permissions(&self, id: JobId) -> Option<bool> {
+        let t = &self.queue.jobs.iter().find(|j| j.id == id)?.transfer;
+        self.permissions_kept(&t.src_dir, t.dst_dir.as_ref()?).then_some(t.keep_permissions)
+    }
+
+    /// Whether a copy from `src` to `dst` can give its files permissions: between the
+    /// local disk and sftp servers.
+    fn permissions_kept(&self, src: &Location, dst: &Location) -> bool {
+        let posix =
+            |loc: &Location| loc.is_local() || self.protocol(loc).as_deref() == Some("sftp");
+        posix(src) && posix(dst)
+    }
+
+    /// The plan to `kind` `items` of `src_dir`, into `dst_dir` for a copy or a move,
+    /// keeping permissions as the settings say where it can.
+    fn plan(
+        &self,
+        kind: OpKind,
+        src_dir: Location,
+        items: Vec<Entry>,
+        dst_dir: Option<Location>,
+    ) -> Plan {
+        let keep_permissions = dst_dir
+            .as_ref()
+            .filter(|dst| kind != OpKind::Delete && self.permissions_kept(&src_dir, dst))
+            .map(|_| self.keep_permissions);
+        Plan { kind, src_dir, items, dst_dir, keep_permissions }
     }
 
     /// The choice `button` of the dialog about the jobs whose source has gone, shown at
@@ -2438,7 +2515,12 @@ impl App {
         }
     }
 
-    fn press_button(&mut self, dialog: Dialog, button: usize, now: Instant) {
+    fn press_button(&mut self, mut dialog: Dialog, button: usize, now: Instant) {
+        if dialog.permissions_box().is_some_and(|(at, _)| at == button) {
+            dialog.toggle_permissions();
+            self.dialog = Some(dialog);
+            return;
+        }
         match dialog {
             Dialog::Confirm { plan, .. } => {
                 if button == 0 {
@@ -2480,8 +2562,8 @@ impl App {
                     self.enqueue(&plan, &skip, &overwrite);
                 }
             }
-            Dialog::JobConflict { conflicts, index, .. } => {
-                self.decide_job_conflicts(conflicts, index, button);
+            Dialog::JobConflict { conflicts, index, keep, .. } => {
+                self.decide_job_conflicts(conflicts, index, button, keep);
             }
             Dialog::SourceMissing { rest, .. } => {
                 if let (Some(plan), 0) = (rest, button) {
@@ -2531,12 +2613,7 @@ impl App {
     fn start_transfer(&mut self, kind: OpKind) {
         let src = &self.panes[self.active];
         let dst = &self.panes[1 - self.active];
-        let plan = Plan {
-            kind,
-            src_dir: src.loc.clone(),
-            items: src.selection(),
-            dst_dir: Some(dst.loc.clone()),
-        };
+        let plan = self.plan(kind, src.loc.clone(), src.selection(), Some(dst.loc.clone()));
         if plan.items.is_empty() {
             self.say(tr!("nothing-selected"));
         } else if let Some(reason) = plan.invalid_reason() {
@@ -2548,12 +2625,7 @@ impl App {
 
     fn start_delete(&mut self) {
         let src = &self.panes[self.active];
-        let plan = Plan {
-            kind: OpKind::Delete,
-            src_dir: src.loc.clone(),
-            items: src.selection(),
-            dst_dir: None,
-        };
+        let plan = self.plan(OpKind::Delete, src.loc.clone(), src.selection(), None);
         if plan.items.is_empty() {
             self.say(tr!("nothing-selected"));
         } else {
@@ -3314,6 +3386,7 @@ impl App {
                 src_dir: src_dir.clone(),
                 items: items.clone(),
                 dst_dir: Some(dst.clone()),
+                keep_permissions: None,
             };
             DropTarget { pane, row, dst, valid: plan.invalid_reason().is_none() }
         });
@@ -3370,7 +3443,7 @@ impl App {
                     self.say(tr!("drop-dialog"));
                     return;
                 }
-                let plan = Plan { kind: OpKind::Copy, src_dir, items, dst_dir: Some(target.dst) };
+                let plan = self.plan(OpKind::Copy, src_dir, items, Some(target.dst));
                 match self.ui.drop_action {
                     DropAction::Copy => self.confirmed(plan),
                     DropAction::Ask => self.dialog = Some(Dialog::Drop { plan, focus: 0, at }),

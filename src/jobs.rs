@@ -66,6 +66,9 @@ pub struct Transfer {
     /// start that no check of the target came before, which may have the name too then:
     /// in overwrite mode, and when a job goes on after a pause.
     pub overwrite: bool,
+    /// A copy or move gives what it writes the permissions of its source, as `cp -p`
+    /// does; otherwise the source's less the target's umask, as `cp` does.
+    pub keep_permissions: bool,
 }
 
 /// The program that carries out a job.
@@ -102,14 +105,15 @@ impl Transfer {
             (OpKind::Copy | OpKind::Move, false, Some(_)) => {
                 let dst_dir = self.dst_dir.as_ref().unwrap_or(&self.src_dir);
                 let (src_fs, dst_fs) = (self.src_dir.fs_string(), dst_dir.fs_string());
-                (
-                    api::COPY,
-                    api::copy_params(&src_fs, &self.name, &dst_fs, &self.name, false, moving),
-                )
+                let p = api::copy_params(&src_fs, &self.name, &dst_fs, &self.name, false, moving);
+                (api::COPY, self.with_permissions(p))
             }
             (OpKind::Copy | OpKind::Move, true, Some(dst)) => {
                 let (src_fs, dst_fs) = (src.fs_string(), dst.fs_string());
-                (api::COPY, api::copy_params(&src_fs, "", &dst_fs, "", true, moving))
+                (
+                    api::COPY,
+                    self.with_permissions(api::copy_params(&src_fs, "", &dst_fs, "", true, moving)),
+                )
             }
             (OpKind::Delete, false, _) => {
                 ("operations/deletefile", in_dir(&self.src_dir, &self.name))
@@ -123,6 +127,15 @@ impl Transfer {
                 ));
             }
         })
+    }
+
+    /// `params` of [`api::COPY`], asking it to keep the source's permissions when the
+    /// transfer does.
+    fn with_permissions(&self, mut params: Value) -> Value {
+        if self.keep_permissions {
+            params["keepPermissions"] = json!(true);
+        }
+        params
     }
 
     /// The endpoints the job needs shown to run, by [`endpoint_key`].
@@ -772,6 +785,15 @@ impl Queue {
         self.retry(id)
     }
 
+    /// Whether the job `id`, failed, keeps the source's permissions when it runs again.
+    pub fn keep_permissions(&mut self, id: JobId, on: bool) {
+        if let Some(job) =
+            self.jobs.iter_mut().find(|j| j.id == id && matches!(j.state, JobState::Failed(_)))
+        {
+            job.transfer.keep_permissions = on;
+        }
+    }
+
     /// The user chose to leave a failed job undone: to keep what its target has, or as
     /// its source has gone.
     pub fn skip(&mut self, id: JobId) {
@@ -896,6 +918,7 @@ mod tests {
             dst_dir: (kind != OpKind::Delete).then(|| Location::new("nas:", "backup")),
             size: None,
             overwrite: true,
+            keep_permissions: false,
         }
     }
 
