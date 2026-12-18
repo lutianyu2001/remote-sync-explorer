@@ -631,10 +631,12 @@ fn total_bounds(bytes: u64, percent: u64) -> Option<(u64, Option<u64>)> {
 }
 
 /// `      1234567  45%    1.23MB/s    0:00:12 (xfr#3, to-chk=10/20)`, the part in
-/// brackets only on the line printed as a file ends.
+/// brackets only on the line printed as a file ends. rsync 3.5 writes the bytes and the
+/// rate with a unit, as bytes: `  1234567B  45%  1289748B/s    0:00:12`.
 fn progress_line(text: &str) -> Option<Line> {
     let mut words = text.split_whitespace();
-    let bytes = number(words.next()?)?;
+    let bytes = words.next()?;
+    let bytes = number(bytes.strip_suffix('B').unwrap_or(bytes))?;
     let percent = words.next()?.strip_suffix('%')?;
     let percent: u64 = percent
         .parse()
@@ -687,9 +689,13 @@ fn number(word: &str) -> Option<u64> {
     digits.try_fold(0u64, |n, d| n.checked_mul(10)?.checked_add(u64::from(d - b'0')))
 }
 
-/// `1.23MB/s` in bytes per second; rsync's units are of 1024.
+/// `1.23MB/s` in bytes per second; rsync's units are of 1024. rsync 3.5 writes a whole
+/// number of bytes, `1289748B/s`.
 fn rate(word: &str) -> Option<f64> {
     let value = word.strip_suffix("B/s")?;
+    if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
+        return value.parse::<f64>().ok().filter(|v| v.is_finite());
+    }
     let (value, power) = match value.as_bytes().last()? {
         b'k' => (&value[..value.len() - 1], 1),
         b'M' => (&value[..value.len() - 1], 2),
@@ -1540,11 +1546,24 @@ mod tests {
             Some(Line { bytes: 0, percent: 0, speed: 0.0, done: None })
         );
         assert_eq!(line("1 100% 2.00GB/s 1:02:03").map(|l| l.speed), Some(2.0 * 1024f64.powi(3)));
+        // As rsync 3.5.2 writes them.
+        assert_eq!(
+            line("         100000B  99% 67232000B/s    0:00:00 (xfr#1, to-chk=2/4)"),
+            Some(Line { bytes: 100_000, percent: 99, speed: 67_232_000.0, done: Some(1) })
+        );
+        assert_eq!(
+            line("          32768B  32%       0B/s    0:00:00  "),
+            Some(Line { bytes: 32_768, percent: 32, speed: 0.0, done: None })
+        );
         for bad in [
             "",
             "1 101% 1.00kB/s 0:00:00",
             "1 +1% 1.00kB/s 0:00:00",
             "1 1% 1.00B/s 0:00:00",
+            "B 1% 0B/s 0:00:00",
+            "1BB 1% 0B/s 0:00:00",
+            "1 1% B/s 0:00:00",
+            "1 1% -1B/s 0:00:00",
             "1 1% infkB/s 0:00:00",
             "1 1% 1e3kB/s 0:00:00",
             "1 1% 1.00kB/s 0:00",
