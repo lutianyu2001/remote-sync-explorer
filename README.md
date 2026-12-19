@@ -1056,7 +1056,7 @@ without asking; a password or passphrase it lacks is asked in a dialog, such as
 plain text, say) is not used: rse asks for it instead, and a window under the dialog
 says why, as it does when the server refuses the `pass` or the `key_file_pass` does not
 unlock the key. This needs OpenSSH 8.4 or newer (`ssh -V`); with an older one,
-remotes that need a password use rclone's built-in ssh as before. The password and
+remotes that need a password use rclone's built-in ssh. The password and
 passphrase from `rclone.conf`, and a remembered password, only answer ssh's own question
 for that account or for the remote's `key_file`: a jump host's question, or a server
 asking for a key passphrase, is put to you, and what you type there is not remembered.
