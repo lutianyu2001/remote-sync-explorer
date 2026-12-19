@@ -1,5 +1,9 @@
 # Listings and Silent Servers
 
+<p align="right">
+    <strong>English</strong> | <a href="./../zh_CN/design/listings-and-silent-servers.md">中文</a>
+</p>
+
 How a pane lists a directory, what it shows while a server is slow or silent, and when
 it shows an earlier listing instead of waiting. How to use rse is in the
 [README](../../README.md).
