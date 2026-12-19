@@ -118,36 +118,36 @@ rse 和与它最接近的几个程序放在一起比较，每个程序都按它�
 [![kani](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Flutianyu2001%2Fremote-sync-explorer%2Fbadges%2Fkani.json)](../audit/kani)
 [![fuzz](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Flutianyu2001%2Fremote-sync-explorer%2Fbadges%2Ffuzz.json)](../audit/fuzz)
 
-rse 经手密码、ssh 登录和远端服务器上的文件，所以它的代码做过安全审计。审计是项目维护者自己做的，不是独立第三方的审计：它让人对代码更有把握，但不是保证。审计不是做一次就完，而是反复跑：最近一次的结果和代码一起提交在 [`audit/`](../audit/)，上面的 badge（标题下的 `audit` 汇总所有项）显示每一项对 main 上现在的代码是否仍然有效。每次发版时，CI 重跑结果已经失效的部分（fuzz 每个 target 四小时，Kani 和 Miri 几分钟）。审计的每一项是什么、怎么跑，见 [SECURITY.md](../SECURITY.md)；依赖见 [SUPPLY_CHAIN.md](../SUPPLY_CHAIN.md)。下面的数字来自 2026-11-02 的运行。
+rse 会处理密码、ssh 登录以及远程服务器上的文件，因此其代码已经过安全审计。审计由项目维护者完成，而非独立第三方。这能增强对代码的信心，但不构成保证。审计并非只做一次，而是会反复进行。最新结果存放在 [`audit/`](../audit) 中，随代码一起提交。上方的徽章（所有徽章的标题下都标有 `audit`）显示各项审计在 main 分支的代码上是否仍然成立。每次发布时，CI 都会重新运行那些结果不再成立的部分（模糊测试每个目标需要四小时，Kani 和 Miri 需要数分钟）。[SECURITY.md](../SECURITY.md) 介绍每个部分及其运行方式，[SUPPLY_CHAIN.md](../SUPPLY_CHAIN.md) 则介绍依赖项。以下数据来自 2026-11-02 的运行结果。
 
-| 方面 | 审计了什么 | 范围 |
+| 领域 | 审计内容 | 范围 |
 |---|---|---|
-| 威胁模型 | 外来输入或机密进入 rse 的每一处都人工审查过，每个决定都写了下来 | SECURITY.md 里的 23 条决定：密码交给谁、主机密钥（包括退回 rclone 内置 ssh 之后）、服务器能让 ssh 做什么、混进 ssh 的选项、固定的主机密钥、私有 ssh-agent 里的内联密钥、`--rcd` 走明文 http、文件权限、服务器给的文件名和文字怎么显示、覆盖文件、rsync 的命令行、机器自己的 `rm`、`mv` 和 `cp`、续传的文件、保存的队列 |
-| `unsafe` 代码 | rse 禁止 `unsafe`，只有点名允许的函数例外；每个有 `unsafe` 的文件都有评审，文件一改就重新评审 | 15 处，每处都是没有安全写法的调用（librclone、`setlocale`、`sigaction`、signal-hook-registry、`pre_exec`），旁边写着为什么是安全的；十位独立评审看过（[`audit/reviews/`](../audit/reviews/)），没有发现未定义行为 |
-| AddressSanitizer | 调用 librclone 的集成测试用 AddressSanitizer 构建，运行时检测非法内存访问和泄漏 | 8 个测试程序，没有错误（2026-11-09） |
-| 依赖 | 来源、许可证、已知漏洞、作者放弃的和被撤回的 crate（cargo-deny）；每个 crate 都有审计记录（cargo-vet）；从校验过的源码离线构建 | 220 个 crate 审计过：从 Mozilla、Google 和 Bytecode Alliance 导入的审计，加上我们自己的 189 条；没有豁免。漏洞每天重新查 |
-| 测试 | 单元测试、界面快照测试和集成测试，包括对私有 `sshd` 的 ssh 登录 | 268 个测试，覆盖 93% 的代码行和 80% 的分支 |
-| Miri | 不用进程、socket 和网络的模块的测试，在能发现未定义行为的 Miri 下运行 | 13 个模块的 74 个测试 |
-| Fuzz | 给每个读取不可信文本的函数喂随机输入，按 SECURITY.md 里的不变式检查 | 6 个 target（地址、ssh 选项、rsync 的命令行和输出、屏幕上显示的文字、配置文件、密码），每个一小时：每个 target 试了 160 万到 6500 万个输入 |
-| Kani 证明 | 在界限以内对所有输入证明的性质 | 鼠标点击定位不会溢出，对所有输入（3 秒，105 MiB）；按键名不会从字符中间切开，最多 7 字节（75 秒，1008 MiB） |
-| 发布构建 | `overflow-checks = true` | 整数溢出时 rse 停下，而不是回绕 |
+| 威胁模型 | 人工审查外部输入或机密进入 rse 的每一处，并记录每项决策 | SECURITY.md 记录了 23 项决策：密码的去向、主机密钥（也包括回退到 rclone 内置 ssh 之后的主机密钥）、服务器能让 ssh 执行哪些操作、混入 ssh 的选项、固定的主机密钥、私有 ssh-agent 中的内联密钥、明文 http 上的 `--rcd`、文件权限、屏幕上显示的来自服务器的名称和文本、覆盖写入、rsync 的命令行、本机自带的 `rm`、`mv` 和 `cp`、续传文件、保存的队列 |
+| `unsafe` 代码 | rse 禁止 `unsafe`，只有按名称允许使用 `unsafe` 的函数除外；每个包含 `unsafe` 的文件都有审查，文件每次改动后都会重新审查 | 15 个代码块，每块都是一个没有安全写法的调用（涉及 librclone、`setlocale`、`sigaction`、signal-hook-registry、`pre_exec`），每块都注明了其健全性依据；由十位独立审查者审查（[`audit/reviews/`](../audit/reviews)），未发现未定义行为 |
+| AddressSanitizer | 调用 librclone 的集成测试使用 AddressSanitizer 构建，后者能在运行时检测无效内存访问和内存泄漏 | 8 个测试程序，未发现错误（2026-11-09） |
+| 依赖项 | 来源、许可证、已知漏洞、已停止维护和被撤回的 crate（cargo-deny）；对每个 crate 的审计（cargo-vet）；使用带校验和的源码离线构建 | 已审计 220 个 crate，所使用的审计包括从 Mozilla、Google 和 Bytecode Alliance 导入的审计，以及我们自己的 189 份；没有豁免项。漏洞每天都会重新查询 |
+| 测试 | 单元测试、屏幕快照测试和集成测试，包括针对私有 `sshd` 的 ssh 登录 | 268 项测试，行覆盖率达到 93%，分支覆盖率达到 80% |
+| Miri | 不需要进程、套接字或网络的模块，其测试在 Miri 下运行，Miri 可检测未定义行为 | 13 个模块中的 74 项测试 |
+| 模糊测试 | 向每个不可信文本读取器输入随机内容，并对照 SECURITY.md 中的不变量进行检查 | 6 个目标（地址、ssh 选项、rsync 的命令行和输出、屏幕上显示的文本、配置文件、密码），每个目标运行一小时，每个目标的输入量为 160 万到 6500 万个 |
+| Kani 证明 | 在界限内对每个输入证明各项性质 | 鼠标命中测试对所有输入都不会溢出（3 秒，105 MiB）；最多 7 字节的按键名称不会在字符中间被截断（75 秒，1008 MiB） |
+| 发布构建 | `overflow-checks = true` | 整数溢出会让 rse 停止运行，而不是回绕 |
 
-这些说明不了的：
+这不能说明以下内容：
 
-- Rust 排除的是 rse 自己代码里的内存错误，不排除逻辑错误；逻辑错误靠审查和测试去找。
-- 默认构建的 128 个 crate 里有 60 个用了 `unsafe` 代码。这些代码靠的是它们的作者和上面的审计，不在 rse 的测试、Miri 和 Kani 的范围内。
-- 编译进 rse 的 rclone 是 Go 代码，上面的审计都不覆盖它，只有 `librclone-rse/` 里 rse 自己的 rc 调用有 `go vet` 和 `go test` 检查；Go 下载模块时会按 `librclone-rse/go.sum` 校验。
-- Kani 只在界限以内证明，fuzz 只是抽样。没有证明的：混淆密码的解码，以及地址、ssh 选项、连接字符串和配置文件的读取；它们由所有短输入的测试和 fuzz 检查。
+- Rust 能排除 rse 自身代码中的内存错误，但不能排除逻辑错误；逻辑错误要靠审查和测试来发现。
+- 默认构建的 128 个 crate 中，有 60 个使用了 `unsafe` 代码。这些代码依靠其作者和上述审计，而不是 rse 的测试、Miri 或 Kani。
+- 编译进 rse 的 rclone 是 Go 代码，上述检查都不覆盖它，只有 rse 自己在 `librclone-rse/` 中的 rc 调用例外；这些调用由 `go vet` 和 `go test` 检查，而 Go 下载模块时会对照 `librclone-rse/go.sum` 校验这些模块。
+- Kani 只能在界限内证明性质，模糊测试则只尝试样本。以下内容没有得到证明：对经过混淆的密码的解码，以及地址、ssh 选项、连接字符串和配置文件的读取器；对每个短输入的测试和模糊测试会检查它们。
 
 ## 前置要求
 
-- Linux，或 macOS 13 及以上（Intel 或 Apple Silicon）；不支持 Windows
-- Rust ≥1.88
-- Go ≥1.26（rclone v1.75 的要求），需在 `PATH` 上，或用环境变量 `GO` 指定
-- cgo 需要的 C 工具链（`cc`）；**不**需要 libclang
-- 首次构建时能访问 Go 模块代理
-- OpenSSH ≥8.4，用于通过系统 `ssh` 询问密码和一次性验证码（可选）
-- rsync ≥3.1，用于用 rsync 传输（可选，没有时由 rclone 传输）。macOS 自带的 `rsync` 是 openrsync，rse 不用它，请另装 rsync，例如用 Homebrew
+- Linux，或 macOS 13 或更高版本（Intel 或 Apple Silicon）；不支持 Windows。
+- Rust ≥1.88。
+- Go ≥1.26（rclone v1.75 要求），需位于 `PATH` 中，或通过 `GO` 环境变量指定。
+- 用于 cgo 的 C 工具链（`cc`）；**不需要** libclang。
+- 首次构建时需要通过网络访问 Go 模块代理。
+- OpenSSH ≥8.4，用于通过系统 `ssh` 提示输入密码和一次性验证码（可选）。
+- rsync ≥3.1，用于通过 rsync 进行传输（可选；未安装 rsync 时由 rclone 完成传输）。macOS 自带的 `rsync` 是 openrsync，rse 不会使用它，因此需要安装 rsync，例如通过 Homebrew。服务器端只需要任意一种 `rsync`，openrsync 也可以。在两台服务器之间传输时，本机无需安装 rsync。其中一台服务器上必须有 rsync ≥3.1，另一台有任意版本的 rsync 即可。
 
 ## 安装
 
@@ -325,13 +325,13 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config 
 
 ### 地址栏
 
-每个窗格上方有一行框：协议（`sftp://`、`smb://`、`s3://`……，本地磁盘显示 `Local`）、[书签](#书签)星星、地址栏和一个按钮：`↻` 重新加载窗格（窗格开着[终端](#终端)时，它左边还有一个 `⇅`）。只有地址栏能获得焦点（按键 `1` 或 `3`），旁边的框会随它一起高亮，点击协议框没有反应。路径太长放不下时，地址栏只在 `«` 后显示当前目录，和 Windows Explorer 一样（`« photos`）；编辑时显示完整路径。
+每个窗格顶部都有一排方框，由协议（`sftp://`、`smb://`、`s3://` 等，本地磁盘上则显示 `Local`）、[书签](#书签)星标、地址栏和一个按钮组成。其中，`↻` 按钮用于重新加载窗格；窗格中有[终端](#终端)时，该按钮左侧还会多出第二个按钮 `⇅`。只有地址栏可以获得焦点：按 `1` 或 `3` 即可将焦点移到地址栏。它获得焦点时，旁边的方框会一同高亮，而点击协议框不会有任何反应。路径太长、地址栏放不下时，只显示 `«` 之后的当前目录，与 Windows 资源管理器一致（`« photos`）；编辑时则显示完整路径。
 
-在获得焦点的地址栏按 Enter、在窗格里按 `:`，或点击地址栏，都会开始编辑地址：地址栏下方打开一个窗口，有箭头从地址栏指向它，同时地址栏显示 `[Revising]`（终端高度不够放下这个窗口时，直接在地址栏里编辑）。地址太长时输入框会滚动，两端高亮的 `<` 或 `>` 表示那一侧有文字被截断，与 readline 和 nano 相同。地址改动后按钮变成 `>`，点击即跳转（和 Enter 一样；地址未改动时 Enter 会重新加载）。Esc 或点击别处取消。编辑时协议框会跟随输入：输入 `ftp://` 会把它移进协议框，在输入框开头按 Backspace 会把它取回，Ctrl+U 清空输入框和协议。
+焦点在地址栏时按 Enter、在窗格中按 `:`，或点击地址栏，都会进入地址编辑状态。此时，地址栏下方会打开一个窗口，还有一个箭头从地址栏指向该窗口，地址栏中则显示 `[Revising]`（终端高度不足以容纳这个窗口时，就直接编辑地址栏本身）。当地址超出输入框长度时，内容会滚动；若某一端出现高亮的 `<` 或 `>`，就表示那一端的文字被截断，这一点与 readline 和 nano 相同。地址一旦发生变化，`↻` 按钮就会变成 `>`，点击即可前往该地址（效果与按 Enter 相同；地址没有变化时，按 Enter 会重新加载）。按 Esc 或在别处点击，都会取消编辑。在本地磁盘上，输入框中存放的是完整地址，协议框会跟随输入内容变化。例如，输入 `ftp://` 时，协议框会切换到该协议；在输入框开头按 Backspace 会让协议框恢复原样，按 Ctrl+U 会清空输入框和协议。在远端或服务器上，输入框只存放路径（`backup/2026`、`/srv`，在 SFTP 服务器上，`~` 指登录用户的主目录，如 `~/docs`；位于远端的根目录时为空），因此编辑路径时不会离开该服务器。按 F9 或 `g` 可以选择另一个远端或本地磁盘。
 
-连不上服务器或登录被拒绝时，窗格显示错误，错误下方是这台服务器的主机，写作 `me@box:2222`（只有设置了账户和端口时才显示它们）。按 Enter 或点击它就可以修改，再按 Enter 或点击 `>` 按钮，在新主机上打开同一个路径；没有改动时，Enter 或 `↻` 按钮会重新连接同一台主机。无论哪种情况，rse 都会重新判断系统 ssh 能不能连上这台服务器，以及能不能用 rsync [执行任务](#哪个程序做哪件事)。按地址打开的服务器，以及 `sftp`、`ftp`、`smb` 远程都可以这样改主机。远程的新主机不会写进 `rclone.conf`：窗格会显示带新主机的远程（`nas,host=box:`），远程的其他设置照旧，包括密码和密钥。自己设置了 `ssh` 命令的远程，主机写在那条命令里，所以这里没有主机可改。
+无法连接到服务器，或服务器拒绝登录时，对应窗格会显示错误信息，并在其下方显示服务器主机，格式如 `me@box:2222`（账号和端口仅在已设置时显示）。按 Enter 或点击该主机，即可编辑。再次按 Enter 或点击 `>` 按钮，会在新主机上打开同一路径。如果主机没有改动，按 Enter 或点击 `↻` 按钮会重试同一主机。无论哪种情况，rse 都会重新确认系统 ssh 能否连上服务器，以及 rsync 能否[执行这些任务](#哪个程序做哪件事)。通过地址打开的服务器，以及 `sftp`、`ftp`、`smb` 类型的远端，都可以更改主机。远端的新主机不会写入 `rclone.conf`。窗格中会把该远端连同新主机一起显示（`nas,host=box:`），该远端的其他设置仍然适用，密码或密钥也包括在内。如果远端自行设置了 `ssh` 命令，主机已在该命令中指定，因此这里没有可更改的主机。
 
-已标记的条目数显示在窗格右下角（`[2 marked]`）。按 Esc 或点击窗格空白处清除标记。
+已标记的条目数量显示在窗格右下角（`[2 marked]`）。按 Esc 或点击窗格空白处，会清除这些标记。
 
 ### 书签
 
@@ -513,38 +513,49 @@ Ctrl+O 会在窗格下方横跨整个宽度打开一个终端：本地磁盘上�
   - **以后再说**（或 Esc）：任务留在传输窗口里标为失败，之后在那里按 `r` 重传光标所在的任务，按 `R` 分块重传。
 - 对话框开着时又失败的任务会加入这个对话框。设置 `chunked_retry = true` 后，目标支持分块的任务自动重试时也分块进行。
 
+### 响应缓慢或无响应的服务器
+
+- 目录加载时，`..` 始终位于顶部，无需等待即可返回上一级。
+- 本次会话中列出过的目录会立即显示先前的列表，并在下方显示该列表的时间，同时在后台刷新；在标记或拖动条目，或对话框打开时，这些行会保持原位，操作完成后再刷新。如果刷新失败，已显示的列表仍会保留；按 Ctrl+R 会显示错误。
+- 加载列表时，如果 15 s 内没有建立连接，或 60 s 内没有收到数据，就会放弃；超过 5 s 后，窗格会显示已经等待了多久。
+- 当 SFTP 服务器不再响应时，该服务器对应的窗格会显示 `no answer, retry 2/3, 9 s left` 这条提示，它会统计 SSH 的 keepalive 次数，直到 SSH 放弃为止。
+
 ## 哪个程序做哪件事
 
-sftp 以及经由它工作的 rclone 有两个慢的毛病，这套分派就是为了避开它们：
+sftp 和通过它工作的 rclone 有两个会拖慢速度的习惯，这套路由正是为了避免这两个习惯而设置的：
 
-- **每个文件往返一次**：rclone 删除、以及合并前比较时，每个文件发一个请求，等到服务器答复才算完（同时只有几个，每条连接一个），所以一棵有很多小文件的目录树，文件有多少就差不多要往返多少次。
-- **下载再上传**：sftp 没有复制操作，所以 rclone 在同一台服务器内部复制文件时，要先把它下载到本机，再传回去。
+- **每个文件都要一次往返**：rclone 在执行删除时，以及在合并前进行比较时，都会为每个文件发一个请求并等待服务器应答（同时处理几个，每个连接一个），因此，一棵包含许多小文件的目录树，其往返次数大致与文件数一样多。
+- **下载后再上传**：sftp 没有复制功能，因此 rclone 在同一台服务器内部复制文件时，只能先把文件下载到本机，再上传回去。
 
-所以只要存着文件的那台机器自己能做，就让它自己做：用一条命令（`rm -rf`、`mv`、`cp`、它自己的 rsync）代替每个文件一次请求，数据也不离开服务器。每个任务交给下表中第一个能做它的程序。“服务器”指经系统 ssh 连接的 sftp 服务器（见[通过 OpenSSH 使用 SFTP](#通过-openssh-使用-sftp)）；rse 会问它一次有没有 `sh`、有没有能用的 rsync。“空名字”指目标处还没有东西；移动到已有的东西上，或在覆写模式下，则是合并。
+在两台服务器之间，rclone 同样有第一个习惯，即每个文件都要单独下载和上传一次。这种情况下，rse 则把两台服务器的 rsync 对接起来。其中一台服务器的 rsync 启动传输，以 `cat` 作为远端 shell；它写出的内容经由本机到达另一台服务器的 `rsync --server`，再传回来。数据仍要经过本机，整个任务共用一条流，两台服务器之间也不需要能互相访问。目标服务器的 rsync 为 3.1 或更高版本时执行拉取，否则由源服务器的 rsync 发送。另一端的 rsync 只会收到每个 rsync 都认识的少数几个选项，因此它可能是 openrsync、macOS 自带的 `rsync`，或低于 3.1 的 rsync。本地磁盘与带有这类 rsync 的服务器也以同样的方式对接，由本地 rsync 发起传输。
 
-| 任务 | 在哪里 | 由谁执行 |
+因此，只要存放文件的机器能自行完成这项工作，就由它自己执行一条命令（`rm -rf`、`mv`、`cp` 或它自己的 rsync），而不是为每个文件发一个请求，数据也始终不会离开服务器。每项任务都交给这张表中第一个能完成它的程序。“服务器”指通过系统 ssh 访问的 sftp 服务器（参见 [通过 OpenSSH 访问 SFTP](#通过-openssh-使用-sftp)）；rse 会向它询问一次，确认它是否有 `sh` 和可用的 rsync。“未占用的名称”是指尚未有任何内容的目标；移动到已有内容所在的位置，或覆盖模式下的移动，都会改为合并。
+
+| 任务 | 位置 | 执行程序 |
 |---|---|---|
-| 复制、移动 | 本地磁盘和有 rsync 的服务器之间，且本机 rsync 为 3.1 或更新 | rsync，走服务器的同一个登录 |
-| 复制 | 有 rsync 3.1 或更新的服务器内部 | 服务器自己的 rsync，数据不离开服务器 |
-| 移动到已有的东西上 | 有 rsync 3.1 或更新的服务器内部 | 服务器自己的 rsync |
-| 删除 | 本地磁盘，或有 `sh` 的服务器 | 那台机器的 `rm -rf`，一条命令 |
-| 移动到空名字 | 本地磁盘内部，或有 `sh` 的服务器内部 | 那台机器的 `mv`，一条命令 |
-| 复制到空名字 | 有 `sh`、没有能用的 rsync 的服务器内部 | 服务器自己的 `cp`，没有进度显示 |
-| 复制、移动到已有的东西上 | 有 `sh`、没有能用的 rsync 的服务器内部 | rclone 逐个文件比较；要复制的每个文件由服务器自己的 `cp` 复制 |
-| 删除 | 没有 `sh` 的服务器（只允许 sftp 的账号） | rse 自己的 sftp，同时最多 64 个请求在路上 |
-| 重命名、新建目录 | 任何地方 | rclone，一次请求：在本地磁盘和任何 sftp 服务器上，都是那里的一次 rename 或 mkdir，和目录多大无关 |
-| 其他一切 | 本地磁盘内部的复制、其他远程、两台不同的服务器、走 rclone 内置 ssh 的服务器、没有 `sh` 的服务器（删除除外） | rclone |
+| 复制、移动 | 本地磁盘与具备 rsync 3.1 或更高版本的服务器之间，且本地 rsync 也为 3.1 或更高版本 | rsync，通过服务器登录执行 |
+| 复制、移动 | 本地磁盘与具备 `sh` 和另一种 rsync（macOS 上的 openrsync，或低于 3.1 的 rsync）的服务器之间，且本地 rsync 为 3.1 或更高版本 | 本地 rsync，通过服务器登录与服务器上的 rsync 通信 |
+| 复制、移动 | 两台都具备 `sh` 和 rsync 的服务器之间，其中一台的 rsync 为 3.1 或更高版本 | 该服务器的 rsync，通过本机与另一台服务器的 rsync 通信 |
+| 复制 | 具备 rsync 3.1 或更高版本的服务器内部 | 该服务器的 rsync；不会有任何内容离开服务器 |
+| 移动到已有内容所在的位置 | 具备 rsync 3.1 或更高版本的服务器内部 | 该服务器的 rsync |
+| 删除 | 在本地磁盘或具备 `sh` 的服务器上 | 该机器的 `rm -rf`，一条命令 |
+| 移动到未占用的名称 | 本地磁盘内，或具备 `sh` 的服务器内 | 该机器的 `mv`，一条命令 |
+| 复制到未占用的名称 | 具备 `sh` 但没有可用 rsync 的服务器内 | 该服务器的 `cp`，不显示进度 |
+| 复制、移动到已有内容所在的位置 | 具备 `sh` 但没有可用 rsync 的服务器内 | rclone，逐个文件比较；它复制的每个文件都由该服务器的 `cp` 完成复制 |
+| 删除 | 没有 `sh` 的服务器上（仅限 sftp 的账户） | rse 自己的 sftp，最多同时有 64 个请求在进行中 |
+| 重命名、新建目录 | 任何位置 | rclone，一个请求：在本地磁盘和任何 sftp 服务器上，无论目录多大，都是一次重命名或一次 mkdir |
+| 其他任务 | 本地磁盘内的复制、其他远端、两台服务器中一台没有 rsync 或两台都没有 rsync 3.1 或更高版本、使用 rclone 内置 ssh 的服务器、没有 `sh` 的服务器（删除除外） | rclone |
 
-在 `[jobs]` 下设置 `engine = "rclone"` 后，所有任务都由 rclone 执行，不再使用那台机器的 `rm`、`mv`、`cp`，也不用 rse 自己的 sftp。屏幕底栏显示两个窗格之间复制用的程序。
+在 `[jobs]` 下将 `engine` 设为 `"rclone"` 时，所有任务都由 rclone 执行；该机器上的 `rm`、`mv`、`cp` 以及 rse 自己的 sftp 都不会被使用。屏幕底部的一行会显示负责在两个窗格之间执行复制的程序名称；名称发生变化时，该名称会闪烁三次。
 
-服务器怎么登录，决定了上表哪几行能用上：走 rclone 内置 ssh 的服务器，所有任务都落在“其他一切”，所以在它内部复制会下载再上传，删除也是每个文件往返一次。sftp 服务器默认走系统 ssh，除非碰上[退回内置 ssh 的情形](#退回-rclone-内置的-ssh)之一。
+登录服务器的方式决定了哪些行可以适用。通过 rclone 内置 ssh 连接的服务器，对任何任务都归入“其他任务”，因此，在它内部复制文件时，文件会被下载后再上传，而删除则是每个文件一次往返。对于 sftp 服务器，rse 会使用系统 ssh，除非存在[回退到 rclone 内置 ssh 的原因之一](#回退到-rclone-内置的-ssh)。
 
 ## 配置
 
 每个配置项的值取自下面有它的最高一层：
 
 ```text
-默认值  <  你的 config.toml  <  环境变量（RSE_...）  <  命令行的 --set
+the defaults  <  your config.toml  <  the environment (RSE_...)  <  --set on the command line
 ```
 
 - **你的文件**：`~/.config/rse/config.toml`（或 `$XDG_CONFIG_HOME/rse/config.toml`，或 `--config <PATH>`）。这个文件是可选的，只写要改的配置项就行。未知的配置项和类型不对的值会报错，并给出文件、行和列，所以拼写错误不会被忽略。
@@ -594,9 +605,10 @@ move = ["F6", "m"]
 # Any action from the help screen (?) by its name: switch_pane, up, down,
 # page_up, page_down, home, end, enter, parent, mark, mark_all, filter, sort,
 # sort_reverse, toggle_hidden, goto, remote, swap, refresh, copy, move, rename,
-# mkdir, delete, overwrite_mode, queue, terminal, terminal_sync, focus_left_address,
-# focus_left, focus_right_address, focus_right, focus_queue, error_log,
-# settings, help, quit, queue_cancel, queue_retry, queue_retry_chunked, queue_clear.
+# mkdir, delete, overwrite_mode, queue, terminal, terminal_sync,
+# focus_left_address, focus_left, focus_right_address, focus_right,
+# focus_queue, error_log, settings, help, quit, queue_cancel, queue_retry,
+# queue_retry_chunked, queue_clear.
 # Keys are written like F5, c, E, Ctrl+U, Alt+x, Space, Enter, PgDn, Delete.
 ```
 
@@ -612,24 +624,24 @@ rse 支持英文和简体中文：`[ui]` 里的 `language` 选择其一，`auto`
 
 ## 通过 OpenSSH 使用 SFTP
 
-rse 默认通过系统的 `ssh` 连接 sftp 服务器，所以 `~/.ssh/config` 里的一切都会生效（主机别名、ProxyJump、密钥……）。第一次使用某台服务器前，它会登录一次并保持这个 OpenSSH 主连接，rclone 建立的所有连接都经由它。因此服务器在一次会话里只看到一次登录，而不是 rclone 的每个并行连接各登录一次，这样 fail2ban 之类的工具就不会封禁你。同一服务器上同一账户的所有远程和地址共用这个连接，rse 退出时关闭，否则在最后一次使用 15 分钟后结束；如果主连接是你自己的 `ControlMaster`、`ControlPath` 和 `ControlPersist` 设置的，它按 `ControlPersist` 保持，rse 退出后也不关闭。同一账户但设置不同的远程（例如各自有 `known_hosts_file`）各用各的连接。不管 `~/.ssh/config` 怎么设置，这些连接都不转发 agent、X11 和端口，也不执行本地或远程命令，和 OpenSSH 自己的 sftp 一样；只有[终端](#终端)会在服务器上执行命令，即你的登录 shell，它同样什么都不转发。
+rse 默认通过系统的 `ssh` 连接 sftp 服务器，因此 `~/.ssh/config` 中的所有设置都会生效（主机别名、ProxyJump、密钥等）。首次使用某个服务器前，rse 会登录一次并保持这条 OpenSSH master 连接打开，rclone 建立的所有连接都经由它。因此，服务器每个会话只会看到一次登录，而不是 rclone 的每个并发连接都登录一次，这样 fail2ban 之类的工具就不会封禁你。rse 的连接在静默 15 秒后发送 keepalive，连续 3 次未收到回应后放弃，除非 `~/.ssh/config` 设置了 `ServerAliveInterval`。同一服务器上同一账号的每个远端或地址共享这个连接。rse 退出时连接关闭，否则在最后一次使用 15 分钟后结束。由你自己的 `ControlMaster`、`ControlPath` 和 `ControlPersist` 建立的 master 连接按 `ControlPersist` 指定的时长保持，rse 退出后也是如此。使用不同设置访问同一账号的远端（例如设置了自己的 `known_hosts_file`）会获得各自的连接。无论 `~/.ssh/config` 如何设置，这些连接都不转发 agent、X11 或端口，也不运行本地或远程命令，OpenSSH 自带的 sftp 同样如此；只有[终端](#终端)会在服务器上运行一条命令，也就是你的登录 shell，并且同样不转发任何内容。
 
-这适用于 `sftp://` 和 `me@box:` 地址、`:sftp,…` 连接字符串，以及 `rclone.conf` 里的 sftp 远程。经由其他远程访问的 sftp 远程（例如套在它上面的 `crypt`、`alias` 或 `union`）照 rclone 一贯的做法由它自己用内置的 ssh 打开；想让这一层也用 OpenSSH，就给那个 sftp 远程配上它自己的 `ssh = …`。远程的 `host`、`user`、`port`、`key_file`、`pubkey_file` 和 `known_hosts_file` 会转成 ssh 选项，它指定的算法（`ciphers`、`key_exchange`、`macs`、`host_key_algorithms`）也一样。自带 `ssh = …` 设置的远程保持原样。以 `-` 开头的 `host` 或 `user` 改用 rclone 内置的 ssh，因为系统 `ssh` 会把它当成选项。设置了只有内置 ssh 才支持的选项（例如 `use_insecure_cipher` 或代理）的远程也改用内置 ssh，仍像 ssh 一样按 `known_hosts` 校验主机密钥。直接写在 `rclone.conf` 里的密钥（`key_pem`）从内存交给 rse 自己起的 `ssh-agent`，从不写进文件；只有这个远程的 ssh 用它，rse 结束时它也结束；它的口令和密钥文件的口令一样询问。直接写在那里的证书（`pubkey`）写成本次会话的一个文件交给 ssh。固定的主机密钥（`host_keys`）由 ssh 只拿这些密钥来校验，不询问，服务器出示别的密钥就拒绝；设置了 `pin_host_key` 时，服务器出示的密钥若所属算法还没有固定的密钥，就像新服务器一样询问，接受后加进这个远程在 `rclone.conf` 里的 `host_keys`，和 rclone 一样（连接字符串只在本次会话内有效）。和 rclone 一样，设置了 `known_hosts_file` 的远程忽略这些固定的密钥。远程自己的 `known_hosts_file` 就是 ssh 校验用的文件；服务器不在其中时会像下文那样询问你，而 rclone 自己会直接拒绝。
+这一机制适用于 `sftp://` 和 `me@box:` 地址、`:sftp,…` 连接字符串，以及 `rclone.conf` 中的 sftp 远端。通过另一个远端访问的 sftp 远端（例如在其上叠加 `crypt`、`alias` 或 `union`）由 rclone 自己使用内置 ssh 打开，rclone 一向如此。如果要让它在这里也使用 OpenSSH，需要给那个 sftp 远端单独添加一行 `ssh = …`。远端的 `host`、`user`、`port`、`key_file`、`pubkey_file` 和 `known_hosts_file` 会转换为 ssh 选项，它指定的算法（`ciphers`、`key_exchange`、`macs`、`host_key_algorithms`）也是如此。带有自己的 `ssh = …` 行的远端保持原样。以 `-` 开头的 `host` 或 `user` 会使用 rclone 的内置 ssh，因为系统 `ssh` 会把这个值当作选项。带有只有内置 ssh 支持的选项的远端也是如此，例如 `use_insecure_cipher` 或代理，不过它仍会像 ssh 那样对照 `known_hosts` 检查主机密钥。保存在 `rclone.conf` 本身的密钥（`key_pem`）会被放入 rse 自己的 `ssh-agent`，从内存传入，绝不写入文件；该 agent 只供那个远端的 ssh 使用，并随 rse 退出而结束；它的口令会像密钥文件的口令一样被询问。同样保存在 `rclone.conf` 中的证书（`pubkey`）会写入本次会话的一个文件，再交给 ssh。ssh 只会用固定主机密钥（`host_keys`）中的这些密钥进行核对，不会询问；如果服务器提供其他密钥，就会被拒绝。启用 `pin_host_key` 后，对于尚未固定密钥的算法，服务器的密钥会像新服务器一样被询问；一旦接受，就会按 rclone 的做法加入 `rclone.conf` 中该远端的 `host_keys`（对于连接字符串，只对本次会话有效）。与 rclone 一样，设置了 `known_hosts_file` 的远端会忽略其固定密钥。远端自己的 `known_hosts_file` 就是 ssh 检查的文件；不在其中的服务器会按下文所述进行询问，而 rclone 本身会拒绝这样的服务器。
 
-登录可能需要密码、密钥口令或一次性验证码。`rclone.conf` 里保存的密码（`pass`）或密钥口令（`key_file_pass`）会直接交给 ssh，不再询问；缺少的密码或口令会在对话框里询问，例如 `me@box's password:`，其他提问则在这次登录的终端里询问（见下文）。不是用 `rclone obscure` 生成的 `pass` 或 `key_file_pass`（例如写成了明文）不会被使用：rse 会改为询问，并在对话框下方的窗口里说明原因；服务器拒绝了 `pass`、或 `key_file_pass` 解不开私钥时也一样。这需要 OpenSSH 8.4 或更新版本（`ssh -V`）；版本更旧时，需要密码的远程会像以前一样使用 rclone 内置的 ssh。`rclone.conf` 里的密码和口令以及记住的密码，只回答 ssh 自己针对该账户或该远程 `key_file` 的提问：跳板机的提问、服务器要求输入密钥口令的提问都会交给你回答，你在那里输入的内容也不会被记住。登录如果两分钟没有进展（不算你作答的时间），会被放弃。
+登录时可能需要密码、密钥口令或一次性验证码。保存在 `rclone.conf` 中的密码（`pass`）或密钥口令（`key_file_pass`）会直接交给 ssh，无需询问；ssh 缺少密码或口令时，会在对话框中询问，提示如 `me@box's password:`；其他内容则在登录终端中询问（见下文）。不是由 `rclone obscure` 生成的 `pass` 或 `key_file_pass`（比如以明文写入）不会被使用。rse 会改为询问，对话框下方的窗口会说明原因；当服务器拒绝 `pass`，或 `key_file_pass` 无法解锁密钥时，也会这样显示。这需要 OpenSSH 8.4 或更新版本（用 `ssh -V` 查看）；版本更旧时，需要密码的远端使用 rclone 的内置 ssh。来自 `rclone.conf` 的密码和密钥口令，以及记住的密码，只用于回答 ssh 针对该账号或该远端 `key_file` 提出的问题。跳板机的提问，或服务器索要密钥口令的提问，都会交给你回答，你在那里输入的内容不会被记住。登录若在两分钟内没有任何进展（你回答问题所用的时间不计），就会被放弃。
 
-### 记住的密码
+### 记住密码
 
-密码对话框里有一个 **Remember password** 复选框（Tab 或点击切换）。勾选且登录成功后，rse 会把密码保存在 `~/.ssh/rse-passwords`，并在该账户下次登录时交给 ssh，顺序排在 `rclone.conf` 里的密码之后。文件每行一个账户：
+密码对话框有一个 **记住密码** 复选框（按 Tab 键或单击可切换）。勾选它并成功登录后，rse 会把密码保存在 `~/.ssh/rse-passwords` 中，在该账号下次登录时提供给 ssh，顺序排在 `rclone.conf` 中的任何密码之后。文件每行对应一个账号：
 
 ```text
 me@box.example.com 3T9PgUymd9w-jZk2CoHnCElf
 root@10.0.0.5:2222 dlGK7HGgNL9oJ5cxgg8FeI5Ne_Yjjg
 ```
 
-账户按 ssh 解析后的结果写入（`ssh -G`）：真实的用户名和主机名而不是主机别名，端口不是 22 时加上 `:port`。密码按 `rclone.conf` 保存密码的方式做了混淆：`rclone reveal` 可以还原，也可以手动写入用 `rclone obscure` 生成的值。混淆只能防止密码被一眼看到，所以和 ssh 对待私钥一样，只有在文件仅你本人可读（`chmod 600`）时 rse 才会使用它。其他行（例如 `#` 注释）保持不动。
+账号按 ssh 解析后的结果写入（`ssh -G`），即真实的用户名和主机名而非主机别名，端口不是 22 时带上 `:port`。密码采用与 `rclone.conf` 保存密码相同的混淆方式，`rclone reveal` 可以显示它，用 `rclone obscure` 生成的值也可以手动写入。混淆只能防止密码被一眼看到，因此，和 ssh 对待私钥一样，rse 只在该文件仅你自己可读时使用它（`chmod 600`）。其他行，例如 `#` 注释，保持原样。
 
-已记住密码但 rse 仍然询问时，对话框下方的窗口会说明原因：ssh 拒绝了记住的密码、文件无法使用（例如其他人可读），或者上次保存密码失败。如果 ssh 因为其他原因再次询问，窗口会显示 ssh 的原话，例如 `ssh: Permission denied, please try again.` 此时记住新密码会替换被拒绝的那个，不记住则会删除它。要忘记一个密码，删除它所在的行，或者运行：
+已经记住密码、rse 却再次询问时，对话框下方的窗口会说明原因，可能是 ssh 拒绝了记住的密码，可能是文件无法使用（例如其他用户可读），也可能是上次保存密码失败。如果 ssh 因其他原因再次询问，窗口会显示 ssh 的提示，例如 `ssh: Permission denied, please try again.` 此时记住新密码会替换被拒绝的密码，不记住则会移除原来的密码。要忘记某个密码，可以删除对应行，或运行：
 
 ```bash
 rse --forget-password <user>@<host>
@@ -639,38 +651,38 @@ rse --forget-password <user>@<host>
 
 ### 登录终端
 
-其他提问（一次性验证码、要你去网页上登录的链接、新服务器的主机密钥）会为这次登录打开一个终端，你像在任何终端里一样在里面回答。登录结束后它自己关闭。
+其他问题，例如一次性验证码、用于登录的链接或新的主机密钥，会为登录打开一个终端。像在任何终端里一样作答即可；登录结束后，该终端会关闭。
 
-按 Esc 或 Ctrl+C 放弃这次登录。
+按 Esc 或 Ctrl+C 会放弃登录。
 
-也可以让登录脚本替你回答。在配置文件里给每台服务器写一个：
+登录脚本可以代你回答。可在配置中为每台服务器各指定一个脚本：
 
 ```toml
 [login_scripts]
 "<HOST>" = "<COMMAND>"
 ```
 
-`<HOST>` 是远程或地址里写的服务器名，或者它在 `~/.ssh/config` 里的 `HostName`。ssh 每次提问（主机密钥的确认除外），rse 都用 `sh` 运行一次 `<COMMAND>`：
+`<HOST>` 是远端或地址给该服务器指定的名称，或者它在 `~/.ssh/config` 中的 `HostName`。对于 ssh 提出的每个问题（主机密钥除外），rse 都会用 `sh` 运行 `<COMMAND>`：
 
-| 脚本得到 | 脚本给出 |
-|----------|----------|
-| 最后一个参数是 ssh 的提问 | 输出的第一行是回答，空行相当于按 Enter |
-| `RSE_LOGIN_HOST` 是配置里对应的 `<HOST>` | 退出状态 0；其他退出状态，或 2 分钟内没有结束，都算没有回答 |
-| 标准输入为空 | 失败时 stderr 的最后一行，会显示在终端里 |
+| 脚本获得 | 脚本返回 |
+|-----------------|------------------|
+| 问题，作为最后一个参数传入 | 输出的第一行作为答案；空行表示 Enter |
+| `RSE_LOGIN_HOST`：传给它的 `<HOST>` | 退出状态为 0；其他状态，或 2 分钟内未结束，都表示没有回答 |
+| 不提供输入 | 失败时，在 stderr 上输出最后一行，终端会显示它 |
 
-这和 ssh 运行 `SSH_ASKPASS` 程序的方式相同，所以现成的这类程序可以直接用。脚本失败，或者服务器在它回答后又问同一个问题时，这次登录剩下的提问都交给你回答。
+ssh 就是这样运行 `SSH_ASKPASS` 程序的，因此这类程序可以直接使用。如果脚本失败，或者服务器在得到回答后再次询问同一个问题，这次登录余下的问题会交给你回答。
 
-### 退回 rclone 内置的 SSH
+### 回退到 rclone 内置的 ssh
 
-在以下情况下，会改用 rclone 内置的 ssh（每个连接各登录一次，使用 rclone 自己的设置）：
+在以下情况下，会改用 rclone 的内置 ssh（每个连接登录一次，使用 rclone 自己的设置）：
 
-- 没有 `ssh` 程序，或在 rse 配置的 `[rclone]` 下设置了 `system_ssh = false`；
-- 远程需要只有内置 ssh 才能做到的东西：代理或 `use_insecure_cipher`，或者没有 `ssh-agent` 时的内联密钥（`key_pem`）；
-- 通过系统 ssh 登录失败，例如密钥被拒绝。这时内置 ssh 会用 ssh 的 `known_hosts` 文件检查主机密钥（除非远程设置了 `known_hosts_file`），所以 ssh 从未接受过的服务器会被拒绝，而不是被信任。你的 ssh 配置里 `StrictHostKeyChecking` 为 `no` 或 `accept-new` 时，新服务器像 OpenSSH 那样放行；只要 ssh 读的任何一个文件里、以 ssh 认得的任何名字列着这台服务器，它就必须出示其中记录的密钥。密钥变了一律拒绝（OpenSSH 在 `no` 下会继续，只是关掉密码登录）。rse 判断不了时（文件路径里有 `%`、或设置了 `KnownHostsCommand`）就校验。
+- 没有 `ssh` 程序，或者在 rse 配置的 `[rclone]` 下设置了 `system_ssh = false`；
+- 远端需要只有内置 ssh 才能完成的功能，例如代理或 `use_insecure_cipher`，或者在没有 `ssh-agent` 时使用内联密钥（`key_pem`）；
+- 通过系统 ssh 登录失败，例如密钥被拒绝。此时内置 ssh 会根据 ssh 的 `known_hosts` 文件检查主机密钥（除非远端设置了 `known_hosts_file`），因此 ssh 从未接受过的服务器会被拒绝，而不是被信任。如果 ssh 配置中设置了 `StrictHostKeyChecking no` 或 `accept-new`，新服务器会像 OpenSSH 那样被放行；如果服务器出现在 ssh 读取的任何文件中，无论 ssh 以什么名称识别它，它都必须提供那里列出的密钥。密钥发生变化时会被拒绝，而 OpenSSH 在 `no` 下会继续，只是关闭密码登录。当 rse 无法判断时（例如文件路径中含有 `%` 标记，或使用了 `KnownHostsCommand`），会进行检查。
 
-改用内置 ssh 的服务器在退出 rse 之前一直用它，除非用内置 ssh 也连不上：再次连接时（Ctrl+R、`↻` 或重新打开），rse 会先尝试系统 ssh。
+通过内置 ssh 连接的服务器会一直使用内置 ssh，直到 rse 退出，但连这种方式也无法连接的服务器除外：再次尝试连接它（按 Ctrl+R、点击 `↻` 或重新打开）时，会先尝试系统 ssh。
 
-原因会写入 rclone 日志。有两种失败直接报错，不会退回：主机密钥与已知的不同（内置 ssh 不检查主机密钥），以及取消了询问（内置 ssh 只会再次失败）。没见过的服务器会连同其密钥指纹一起显示给你，只有你输入 `yes` 才会加入 `known_hosts`；你的 ssh 配置里设置的 `StrictHostKeyChecking` 照常生效。如果你的 ssh 配置已经设置了 `ControlMaster` 和 `ControlPath`，rse 会使用它们；否则它的 socket 放在 `$XDG_RUNTIME_DIR/rse`（其他用户无法在里面创建任何东西），没有这个目录的系统（例如 macOS）放在 `/tmp/rse-<uid>`。这个目录无法使用时（例如被其他用户抢先创建），sftp 会像上面那样改用 rclone 内置的 ssh，仍然校验主机密钥，rse 启动时会说明原因。使用 `--rcd` 时以上都不适用：那个 rclone 运行在它自己的机器上。
+原因会写入 rclone 日志。有两种失败会被视为错误，而不是回退的理由：主机密钥与已知密钥不同（内置 ssh 不检查主机密钥），以及问题被取消（内置 ssh 只会再次失败）。对于之前没见过的服务器，会显示其密钥的指纹，并且只有输入 `yes` 才会将其加入 `known_hosts`；ssh 配置中的 `StrictHostKeyChecking` 按设置生效。如果你的 ssh 配置已经设置了 `ControlMaster` 和 `ControlPath`，rse 会沿用这些设置；否则它的套接字会放在 `$XDG_RUNTIME_DIR/rse` 中，其他用户无法在该目录中创建任何内容；在没有该目录的系统（例如 macOS）上，则放在 `/tmp/rse-<uid>` 中。如果该目录无法使用，例如因为它已被其他用户先创建，sftp 会像上面那样使用 rclone 的内置 ssh，仍会检查主机密钥，rse 会在启动时说明原因。使用 `--rcd` 时以上都不适用。此时，该 rclone 运行在自己的机器上。
 
 ## 测试
 
@@ -681,15 +693,16 @@ cargo fmt --check
 (cd librclone-rse && go vet ./... && go test ./...)   # rse's own rc calls, built into librclone
 ```
 
-- 单元测试用假的后端驱动界面逻辑；界面快照用 [insta](https://insta.rs) 保存（有意修改后运行 `cargo insta review`）。
-- 界面快照用英文拍摄，其中几个用中文重拍，以检查宽字符是否对齐。
-- 集成测试在 local 和 memory 后端上运行内置的 rclone，中途取消传输，并通过一个私有的 `sshd` 浏览 sftp 远程（没有安装 `sshd` 时跳过）。
-- `tests/resume.rs` 中途停下传输，检查下一次能接着传：从远程到本地磁盘，以及经系统 ssh 到 sftp 服务器。
-- `tests/rsync.rs` 通过私有的 `sshd` 用 rsync 双向复制和移动，中途停下传输，检查下一次只传缺的部分（没有安装 `sshd` 或 rsync ≥3.1 时跳过）。
-- `tests/concurrency.rs` 检查 rclone 调用之间不会互相阻塞。
-- `cargo test` 还会检查两个语言文件定义了相同的消息，且每条消息都被用到。
+- 单元测试用模拟后端驱动界面逻辑；屏幕快照由 [insta](https://insta.rs) 保存（有意改动后运行 `cargo insta review`）。
+- 屏幕快照用英文生成，其中少数会再以中文重复一份，用来检查宽字符是否对齐。
+- rse 各部分如何工作、为何如此设计，见 [docs/design/](../docs/design)。
+- 集成测试会在本地和内存后端上运行内嵌的 rclone，中途取消传输，并通过私有 `sshd` 浏览 SFTP 远端（未安装 `sshd` 时跳过）。
+- `tests/resume.rs` 会中途停止传输，并检查下一次传输能否续传，包括从远端到本地磁盘，以及从远端经系统 ssh 到 SFTP 服务器两种情况。
+- `tests/rsync.rs` 通过私有 `sshd` 用 rsync 进行双向复制和移动，也会在两个私有 `sshd` 之间进行，并由任意一台服务器上的 rsync 发起传输；测试会中途停止传输，并检查下一次运行是否只发送缺失的部分（未安装 `sshd` 或 rsync 3.1 及以上版本时跳过）。
+- `tests/concurrency.rs` 检查 rclone 调用不会相互阻塞。
+- `cargo test` 还会检查两份语言文件定义的消息是否一致，以及每条消息是否都被使用。
 
-窗口边框、窗口之间的箭头、可滚动的文本框和设置页面的取值列表来自 [lazyui-ratatui](https://github.com/lutianyu2001/lazyui-ratatui)。
+窗口边框、窗口之间的箭头、滚动文本框以及设置页面的列表均来自 [lazyui-ratatui](https://github.com/lutianyu2001/lazyui-ratatui)。
 
 ## 兼容性
 
