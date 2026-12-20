@@ -119,7 +119,10 @@ fn rcd_flag_without_the_feature_is_explained() {
 fn command_line_help_and_errors_follow_the_language() {
     let (ok, out, _) = rse(&["--help"], &[]);
     assert!(ok);
+    assert!(out.starts_with(&format!("rse {}\n", env!("CARGO_PKG_VERSION"))), "{out}");
     assert!(out.contains("\nUsage: rse [OPTIONS] [LEFT] [RIGHT]\n"), "{out}");
+    // `rse help` is the same, rather than a directory named help.
+    assert_eq!(rse(&["help"], &[]), (true, out.clone(), String::new()));
     assert!(out.contains("\n  -h, --help                     Print help\n"), "{out}");
     let (ok, _, err) = rse(&["--bogus"], &[]);
     assert!(!ok);

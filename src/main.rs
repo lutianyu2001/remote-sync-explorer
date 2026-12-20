@@ -87,8 +87,9 @@ fn command() -> clap::Command {
     let styles = Styles::default();
     let header = *styles.get_header();
     let template = format!(
-        "{{about-with-newline}}\n{}{{usage}}\n\n{header}{}{header:#}\n{{positionals}}\n\n\
+        "rse {}\n{{about-with-newline}}\n{}{{usage}}\n\n{header}{}{header:#}\n{{positionals}}\n\n\
          {header}{}{header:#}\n{{options}}{{after-help}}",
+        env!("CARGO_PKG_VERSION"),
         label(*styles.get_usage(), &tr!("cli-usage-heading")),
         tr!("cli-arguments"),
         tr!("cli-options"),
@@ -296,6 +297,13 @@ fn main() {
     }
     set_language(language_before_parsing());
     let cli = parse_cli();
+    // `rse help` is `rse --help`; a directory named help is opened as `./help`.
+    if cli.left.as_deref() == Some("help") && cli.right.is_none() {
+        if command().print_help().is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     if cli.man {
         print_out(MANUAL[usize::from(rse::i18n::is_chinese())]);
         return;

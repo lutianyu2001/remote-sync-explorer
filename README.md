@@ -404,7 +404,8 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config 
     - Print the manual (`man rse`) in the interface language (see
       [Manual Page](#manual-page))
 - `-h, --help`
-    - Print help
+    - Print help. `rse help` prints it too, on purpose: a directory named `help` is opened
+      as `./help`
 
 An encrypted rclone config needs its password before rse starts: use
 `--ask-password`, or export `RCLONE_CONFIG_PASS` in the shell that starts rse.

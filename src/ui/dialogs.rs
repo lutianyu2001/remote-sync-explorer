@@ -342,6 +342,8 @@ fn help_text(app: &App) -> Vec<(String, Style)> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let key = |action| app.keymap.label(action);
     let mut lines = vec![
+        (format!("rse {}", app.version), Style::new().add_modifier(Modifier::DIM)),
+        plain(String::new()),
         (tr!("help-start"), bold),
         plain(format!("  {}", tr!("help-start-panes", switch = key(Action::SwitchPane)))),
         plain(format!(
