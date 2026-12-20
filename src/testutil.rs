@@ -165,6 +165,8 @@ impl Harness {
         };
         let mut app = App::new(init, exec);
         app.display_tz = Some(jiff::tz::TimeZone::UTC);
+        // Fixed, so that screens do not change with each release.
+        app.version = "1.2.3";
         let terminal = Terminal::new(TestBackend::new(w, h)).unwrap_or_else(|e| panic!("{e}"));
         let frame = Buffer::empty(Rect::new(0, 0, w, h));
         let mut h = Self {

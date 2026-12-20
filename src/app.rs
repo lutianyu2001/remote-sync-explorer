@@ -909,6 +909,8 @@ pub struct App {
     pub quit: QuitState,
     /// Time zone for modification times; `None` means local time.
     pub display_tz: Option<jiff::tz::TimeZone>,
+    /// The version shown at the right of the key hints.
+    pub version: &'static str,
     exec: Exec,
     home: PathBuf,
     cwd: PathBuf,
@@ -1005,6 +1007,7 @@ impl App {
             spinner: 0,
             quit: QuitState::Running,
             display_tz: None,
+            version: env!("CARGO_PKG_VERSION"),
             exec,
             home: init.home,
             cwd: init.cwd,

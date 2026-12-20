@@ -219,7 +219,7 @@ fn window(buf: &mut Buffer, area: Rect, window: Window) -> Rect {
 }
 
 /// The key hints, and on the right the engine of copies between the panes (`rsync`),
-/// which the hints make room for.
+/// which the hints make room for, and left of it rse's version, where the hints leave room.
 fn draw_hints(buf: &mut Buffer, area: Rect, app: &App) -> Vec<(Rect, Action)> {
     let mut x = area.x + 1;
     let mut end = area.x + area.width;
@@ -238,6 +238,9 @@ fn draw_hints(buf: &mut Buffer, area: Rect, app: &App) -> Vec<(Rect, Action)> {
             buf.set_string(end, area.y, &name, style);
             end = end.saturating_sub(1);
         }
+    }
+    if end == area.x + area.width {
+        end = end.saturating_sub(1);
     }
     let hints: Vec<(Action, &str, String, u16)> = HINTS
         .iter()
@@ -267,6 +270,12 @@ fn draw_hints(buf: &mut Buffer, area: Rect, app: &App) -> Vec<(Rect, Action)> {
         buf.set_string(x + u16::try_from(width(key)).unwrap_or(0) + 1, area.y, label, Style::new());
         out.push((Rect::new(x, area.y, *w, 1), *action));
         x += w + 2;
+    }
+    // Dim, below the hints, and only in the room they leave, with the gap of two.
+    let version = app.version;
+    let w = u16::try_from(width(version)).unwrap_or(u16::MAX);
+    if area.x + 1 + used + if used == 0 { 0 } else { 2 } + w <= end {
+        buf.set_string(end - w, area.y, version, Style::new().add_modifier(Modifier::DIM));
     }
     out
 }

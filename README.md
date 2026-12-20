@@ -433,9 +433,9 @@ shows the filter and the whole name of the entry under the cursor, and for a few
 seconds after a refresh (Ctrl+R or ↻) when it ended and what changed; each pane's
 [terminal](#terminal) under it (Ctrl+O), while open; Transfers; the key hints, with the
 engine a copy between the panes would use (`rsync` or `rclone`) in reverse video at the
-right; and the message line, where messages appear for a few seconds (errors longer;
-jobs just queued that end meanwhile say how they went) and an input method shows what it
-is composing.
+right, and rse's version beside it when the window is wide enough; and the message line,
+where messages appear for a few seconds (errors longer; jobs just queued that end
+meanwhile say how they went) and an input method shows what it is composing.
 
 ### Locations and Addresses
 
