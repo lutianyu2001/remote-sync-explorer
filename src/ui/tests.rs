@@ -285,6 +285,25 @@ fn a_double_click_shows_a_jobs_details_and_its_redos_as_a_tree() {
     assert!(!h.render().contains("Redone"));
 }
 
+/// Key hints cut at the window's right end are marked there with a reverse `…`.
+#[test]
+fn cut_queue_hints_end_in_a_reverse_ellipsis() {
+    let mut h = harness(80, 24, "/home/sky/projects", projects());
+    with_jobs(&mut h);
+    h.app.queue.jobs[0].state = JobState::Done;
+    h.app.focus = crate::app::Focus::Queue;
+    let area = Rect::new(0, 0, 80, 24);
+    let mut buf = Buffer::empty(area);
+    crate::ui::draw_buffer(&mut buf, area, &h.app);
+    let y = (0..24)
+        .find(|&y| (0..80).map(|x| buf[(x, y)].symbol()).collect::<String>().contains("r retry"))
+        .unwrap();
+    let row: String = (0..80).map(|x| buf[(x, y)].symbol()).collect();
+    assert!(row.ends_with("… │"), "{row}");
+    assert!(buf[(77, y)].modifier.contains(ratatui::style::Modifier::REVERSED));
+    assert!(!buf[(76, y)].modifier.contains(ratatui::style::Modifier::REVERSED));
+}
+
 #[test]
 fn job_details_in_chinese() {
     crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);

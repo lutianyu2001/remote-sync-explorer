@@ -26,7 +26,7 @@ expression: screen
 │                                      ││                                      │
 ╰───────────────────────────[2 marked]─╯╰──────────────────────────────────────╯
 ╭─[5] Transfers────────────────────────────────────────────────────────────────╮
-│ 0 running · 1 queued · 1 done   x cancel · r redo · R chunked · c clear · Esc│
+│ 0 running · 1 queued · 1 done   x cancel · r redo · R chunked · c clear · E… │
 │   copy report-final-v3.pdf → nas:backup/2026                         queued ✕│
 │ > (redone) copy huge.bin → nas:backup/2026                             done  │
 │     Queued at 2026-12-20 09:00:00                                            │

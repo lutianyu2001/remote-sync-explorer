@@ -257,13 +257,21 @@ fn draw_header(buf: &mut Buffer, area: Rect, app: &App, focused: bool) {
     }
 }
 
-/// Writes `text` at `x` on row `y`, as much of it as fits before `end`; returns where
-/// it ends.
+/// Writes `text` at `x` on row `y`, as much of it as fits before `end`, a cut marked
+/// with a reverse `…` given two columns; returns where it ends.
 fn put(buf: &mut Buffer, x: u16, end: u16, y: u16, text: &str, style: Style) -> u16 {
     let room = usize::from(end.saturating_sub(x));
-    let text = take_width(text, room);
-    buf.set_stringn(x, y, text, room, style);
-    x + u16::try_from(width(text)).unwrap_or(0)
+    if width(text) <= room {
+        buf.set_stringn(x, y, text, room, style);
+        return x + u16::try_from(width(text)).unwrap_or(0);
+    }
+    let kept = take_width(text, room.saturating_sub(2));
+    buf.set_stringn(x, y, kept, room, style);
+    if room >= 2 {
+        let at = x + u16::try_from(width(kept)).unwrap_or(0);
+        buf.set_stringn(at, y, "…", 1, style.add_modifier(Modifier::REVERSED));
+    }
+    end
 }
 
 /// Draws one job row and returns the column of its cancel mark.
