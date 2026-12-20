@@ -691,8 +691,8 @@ A pane whose entries do not all fit has a scrollbar, in the column inside its ri
 Dragging: press on an entry and move. If that entry is marked, all marked entries are
 dragged, otherwise only it. Drop on a directory to put the entries inside it, anywhere
 else in a pane to put them in that pane's directory. Dragging near the top or bottom
-edge scrolls. Esc cancels. On release a menu offers *Copy here*, *Move here* and
-*Cancel*; afterwards the same conflict checks and confirmations as F5/F6 apply. Set
+edge scrolls. Esc cancels. On release a menu offers *Copy*, *Move* and *Cancel*;
+afterwards the same conflict checks and confirmations as F5/F6 apply. Set
 `drop_action = "copy"` to copy without the menu.
 
 Note: while mouse support is on, hold Shift to select text in most terminals. In tmux
@@ -786,9 +786,10 @@ servers, for when no shell should be opened from rse.
 - Between the local disk and sftp servers, a copy or move gives what it writes the
   source's permissions less the target's umask, as `cp` does, and a file it replaces
   keeps its own. Tick *Keep permissions* (Space, or a click) in the confirmation or
-  conflict dialog to give them the source's own instead, as `cp -p` does;
-  `keep_permissions = true` ticks it from the start. Other remotes, and sftp through
-  rclone's built-in ssh, keep the target's defaults, and the dialog has no box.
+  conflict dialog, or choose *Copy (with permissions)* or *Move (with permissions)*
+  after a drop, to give them the source's own instead, as `cp -p` does;
+  `keep_permissions = true` ticks the box from the start. Other remotes, and sftp
+  through rclone's built-in ssh, keep the target's defaults, and offer neither.
 - A move across remotes is a copy followed by deleting the source. If it is cancelled
   midway, the files copied so far are already gone from the source. After a directory
   move rse removes the emptied source directory.

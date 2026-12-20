@@ -777,8 +777,8 @@ Dragging copies or moves: press on an entry and move; marked entries move togeth
 Drop on a directory to put them inside it, anywhere else in a pane to put them in that
 pane's directory.
 A menu then offers
-.IR "Copy here" ,
-.I "Move here"
+.IR Copy ,
+.I Move
 and
 .IR Cancel ;
 .B drop_action = """copy"""
@@ -832,7 +832,11 @@ resumed, different ones are replaced.
 Between the local disk and sftp servers, what a copy writes gets the source's permissions
 less the target's umask, and a file it replaces keeps its own; ticking
 .B Keep permissions
-(Space) in the confirmation or conflict dialog gives it the source's own, as
+(Space) in the confirmation or conflict dialog, or choosing
+.B Copy (with permissions)
+or
+.B Move (with permissions)
+after a drop, gives it the source's own, as
 .B cp \-p
 does.
 A stopped transfer keeps what it has done as

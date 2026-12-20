@@ -180,8 +180,22 @@ keep-permissions-key = (Space)
 button-stop-and-quit = Pause and quit
 button-pause-and-leave = Pause and leave
 button-stay = Stay
-button-copy-here = Copy here
-button-move-here = Move here
+button-drop-copy = Copy
+button-drop-move = Move
+# The drop menu's choices that keep permissions: a name a line, from the longest to the
+# shortest; a menu too narrow for one takes the next.
+button-drop-copy-permissions =
+    Copy (with permissions)
+    Copy (w/ permissions)
+    Copy (permissions)
+    Copy (w/ perms)
+    Copy (perms)
+button-drop-move-permissions =
+    Move (with permissions)
+    Move (w/ permissions)
+    Move (permissions)
+    Move (w/ perms)
+    Move (perms)
 button-retry-now = Retry now
 button-retry-chunked = Retry in chunks
 button-later = Later

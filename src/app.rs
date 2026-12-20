@@ -663,7 +663,7 @@ impl Dialog {
             Self::JobSourceMissing { .. } => {
                 vec![tr!("button-skip"), tr!("button-skip-all"), tr!("button-keep-failed")]
             }
-            Self::Drop { .. } => drop_buttons(),
+            Self::Drop { plan, .. } => drop_buttons(plan.keep_permissions.is_some(), 0),
             Self::Quit { .. } => vec![tr!("button-stop-and-quit"), tr!("button-back")],
             Self::Leave { .. } => vec![tr!("button-pause-and-leave"), tr!("button-stay")],
             Self::Input { .. } => vec![tr!("button-ok"), tr!("button-cancel")],
@@ -2530,14 +2530,19 @@ impl App {
                     self.confirmed(plan);
                 }
             }
-            Dialog::Drop { mut plan, .. } => match button {
-                0 => self.confirmed(plan),
-                1 => {
+            Dialog::Drop { mut plan, .. } => {
+                let perms = plan.keep_permissions.is_some();
+                let Some(&(kind, keep)) = drop_choices(perms).get(button) else { return };
+                if perms {
+                    plan.keep_permissions = Some(keep);
+                }
+                if kind == OpKind::Move {
                     plan.kind = OpKind::Move;
                     self.dialog = Some(Dialog::Confirm { plan, focus: 0 });
+                } else {
+                    self.confirmed(plan);
                 }
-                _ => {}
-            },
+            }
             Dialog::Conflict { plan, conflicts, mut index, mut skip, .. } => {
                 match Choice::ALL.get(button) {
                     Some(Choice::Overwrite) => index += 1,
@@ -3688,9 +3693,40 @@ pub fn with_hint(message: &str) -> String {
     }
 }
 
-/// The drop menu's choices.
-pub fn drop_buttons() -> Vec<String> {
-    vec![tr!("button-copy-here"), tr!("button-move-here"), tr!("button-cancel")]
+/// The drop menu's choices before Cancel: the operation, and whether it keeps the source's
+/// permissions, which is offered as a choice of its own where a copy can (`perms`).
+fn drop_choices(perms: bool) -> Vec<(OpKind, bool)> {
+    if perms {
+        vec![
+            (OpKind::Copy, false),
+            (OpKind::Copy, true),
+            (OpKind::Move, false),
+            (OpKind::Move, true),
+        ]
+    } else {
+        vec![(OpKind::Copy, false), (OpKind::Move, false)]
+    }
+}
+
+/// The drop menu's choices, as [`drop_choices`] has them, and Cancel. Those that keep
+/// permissions have names from the longest to the shortest; `level` picks one, the
+/// shortest past the last.
+pub fn drop_buttons(perms: bool, level: usize) -> Vec<String> {
+    let pick = |names: String| {
+        let names: Vec<&str> = names.lines().collect();
+        names.get(level).or(names.last()).map_or_else(String::new, |n| (*n).to_owned())
+    };
+    let mut labels: Vec<String> = drop_choices(perms)
+        .into_iter()
+        .map(|choice| match choice {
+            (OpKind::Move, false) => tr!("button-drop-move"),
+            (OpKind::Move, true) => pick(tr!("button-drop-move-permissions")),
+            (_, false) => tr!("button-drop-copy"),
+            (_, true) => pick(tr!("button-drop-copy-permissions")),
+        })
+        .collect();
+    labels.push(tr!("button-cancel"));
+    labels
 }
 
 /// Two endpoint keys in an order of their own, so that either way is one key.

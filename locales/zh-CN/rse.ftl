@@ -168,8 +168,15 @@ keep-permissions-key = （空格切换）
 button-stop-and-quit = 暂停并退出
 button-pause-and-leave = 暂停并离开
 button-stay = 留下
-button-copy-here = 复制到这里
-button-move-here = 移动到这里
+button-drop-copy = 复制
+button-drop-move = 移动
+# 拖放菜单里保留权限的两项：一行一个名称，从长到短；菜单放不下一个就用下一个。
+button-drop-copy-permissions =
+    复制（保留权限）
+    复制（权限）
+button-drop-move-permissions =
+    移动（保留权限）
+    移动（权限）
 button-retry-now = 立即重传
 button-retry-chunked = 分块 + 合并重传
 button-later = 以后再说

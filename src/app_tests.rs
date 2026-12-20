@@ -2779,10 +2779,90 @@ fn drag_to_other_pane_offers_copy_or_move() {
     let from = h.find("b.txt");
     drag(&mut h, from, (50, 12));
     assert!(matches!(&h.app.dialog, Some(Dialog::Drop { focus: 0, .. })));
-    assert!(h.screen.contains("Copy here") && h.screen.contains("Move here"), "{}", h.screen);
+    let buttons = h.app.dialog.as_ref().map(Dialog::buttons).unwrap_or_default();
+    assert_eq!(buttons, ["Copy", "Move", "Cancel"], "{}", h.screen);
     h.press(KeyCode::Enter);
     h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
     assert_eq!(last_call(&h, "rse/copy")["dstFs"], "nas:backup");
+}
+
+/// Between the local disk and itself the drop menu offers each operation keeping the
+/// source's permissions too; a move keeping them still confirms, with the box ticked.
+#[test]
+fn drag_menu_offers_to_keep_permissions() {
+    let mut h = standard();
+    let from = h.find("b.txt");
+    let to = h.find("Docs/");
+    drag(&mut h, from, to);
+    for label in ["Copy (with permissions)", "Move (with permissions)"] {
+        assert!(h.screen.contains(label), "{label}:\n{}", h.screen);
+    }
+    let (x, y) = h.find("Move (with permissions)");
+    h.click(x, y);
+    assert!(matches!(&h.app.dialog, Some(Dialog::Confirm { plan, .. })
+        if plan.kind == OpKind::Move && plan.keep_permissions == Some(true)));
+    h.press(KeyCode::Esc);
+
+    let from = h.find("b.txt");
+    drag(&mut h, from, to);
+    let (x, y) = h.find("Copy (with permissions)");
+    h.click(x, y);
+    h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
+    assert!(h.app.queue.jobs[0].transfer.keep_permissions);
+
+    // Toward a remote other than sftp there is no such choice.
+    let from = h.find("b.txt");
+    drag(&mut h, from, (50, 12));
+    assert!(matches!(&h.app.dialog, Some(Dialog::Drop { .. })), "{}", h.screen);
+    assert!(!h.screen.contains("(with permissions)"), "{}", h.screen);
+}
+
+/// On a screen too narrow for the drop menu, the choices that keep permissions take the
+/// longest of their shorter names that fits; narrower still, a choice cut short ends in
+/// `…` in reverse video, and the target in the title is shortened to fit.
+#[test]
+fn a_narrow_drop_menu_shortens_and_marks_what_it_cuts() {
+    let mut h = standard();
+    h.app.dialog = Some(Dialog::Drop {
+        plan: Plan {
+            kind: OpKind::Copy,
+            src_dir: home(),
+            items: vec![Entry::file("b.txt", 0)],
+            dst_dir: Some(home().join("Docs")),
+            keep_permissions: Some(false),
+        },
+        focus: 0,
+        at: (0, 5),
+    });
+    let draw = |w: u16| {
+        let area = ratatui::layout::Rect::new(0, 0, w, 14);
+        let mut buf = ratatui::buffer::Buffer::empty(area);
+        crate::ui::draw_buffer(&mut buf, area, &h.app);
+        buf
+    };
+    let rows = |buf: &ratatui::buffer::Buffer| -> Vec<String> {
+        let a = buf.area;
+        (0..a.height).map(|y| (0..a.width).map(|x| buf[(x, y)].symbol()).collect()).collect()
+    };
+    for (w, name) in [
+        (29, "Copy (with permissions) "),
+        (27, "Copy (w/ permissions) "),
+        (24, "Copy (permissions) "),
+        (21, "Copy (w/ perms) "),
+        (18, "Copy (perms) "),
+    ] {
+        let screen = rows(&draw(w)).join("\n");
+        assert!(screen.contains(name), "{w}:\n{screen}");
+    }
+
+    let buf = draw(14);
+    let lines = rows(&buf);
+    let y = lines.iter().position(|r| r.contains("Copy (per")).expect("the choice");
+    let y = u16::try_from(y).unwrap();
+    let x = (0..14).find(|&x| buf[(x, y)].symbol() == "…").expect("a mark where it is cut");
+    assert!(buf[(x, y)].modifier.contains(ratatui::style::Modifier::REVERSED));
+    let title = lines.iter().find(|r| r.contains("1 item")).expect("the title");
+    assert!(title.contains('…') && title.ends_with('╮'), "{title}");
 }
 
 #[test]
@@ -2790,8 +2870,8 @@ fn drag_menu_move_still_confirms() {
     let mut h = standard();
     let from = h.find("b.txt");
     drag(&mut h, from, (50, 12));
-    let (x, y) = h.find("Move here");
-    h.click(x, y);
+    h.press(KeyCode::Down);
+    h.press(KeyCode::Enter);
     assert!(
         matches!(&h.app.dialog, Some(Dialog::Confirm { plan, .. }) if plan.kind == OpKind::Move)
     );

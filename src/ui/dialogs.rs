@@ -7,7 +7,9 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, BorderType, Clear, Widget};
 
 use super::panes::wrap;
-use super::text::{ellipsize_middle, ellipsize_name, fit, format_time, human_size, shown, width};
+use super::text::{
+    ellipsize_middle, ellipsize_name, fit, format_time, human_size, shown, take_width, width,
+};
 use crate::app::{App, Dialog, InputPurpose, Plan, TextArea, job_label};
 use crate::event::{Entry, JobId, Mark};
 use crate::jobs::{JobState, OpKind, same_name};
@@ -650,13 +652,31 @@ fn notice_window(buf: &mut Buffer, screen: Rect, above: Rect, text: &str) {
 
 fn drop_menu(buf: &mut Buffer, screen: Rect, plan: &Plan, focus: usize, at: (u16, u16)) -> Drawn {
     let dst = plan.dst_dir.as_ref().map(ToString::to_string).unwrap_or_default();
-    let title = format!("{} → {}", count(plan.items.len()), ellipsize_name(&dst, 30));
-    let labels = crate::app::drop_buttons();
-    let menu_w = u16::try_from(width(&title).max(14) + 4).unwrap_or(20).min(screen.width);
-    let menu_h = 5u16.min(screen.height);
+    let head = format!("{} → ", count(plan.items.len()));
+    let title = format!("{head}{}", ellipsize_name(&dst, 30));
+    let perms = plan.keep_permissions.is_some();
+    let widest = |labels: &[String]| labels.iter().map(|l| width(l) + 2).max().unwrap_or(0);
+    // The longest names that fit the screen, down to the shortest.
+    let mut level = 0;
+    let mut labels = crate::app::drop_buttons(perms, level);
+    while widest(&labels) + 4 > usize::from(screen.width) {
+        let shorter = crate::app::drop_buttons(perms, level + 1);
+        if shorter == labels {
+            break;
+        }
+        level += 1;
+        labels = shorter;
+    }
+    let label_w = widest(&labels);
+    let menu_w =
+        u16::try_from(width(&title).max(14).max(label_w) + 4).unwrap_or(20).min(screen.width);
+    let menu_h = u16::try_from(labels.len() + 2).unwrap_or(u16::MAX).min(screen.height);
     let x = at.0.min(screen.x + screen.width - menu_w);
     let y = at.1.min(screen.y + screen.height - menu_h);
     let rect = Rect::new(x, y, menu_w, menu_h);
+    // On a narrow screen the target is shortened further to fit the top border.
+    let room = usize::from(menu_w).saturating_sub(4 + width(&head));
+    let title = format!("{head}{}", ellipsize_name(&dst, room.min(30)));
     let inner = frame(buf, rect, &title);
     let mut buttons = Vec::new();
     for (i, label) in labels.iter().enumerate() {
@@ -670,16 +690,31 @@ fn drop_menu(buf: &mut Buffer, screen: Rect, plan: &Plan, focus: usize, at: (u16
         } else {
             Style::new()
         };
-        buf.set_stringn(
-            r.x,
-            r.y,
-            fit(&format!(" {label}"), usize::from(r.width)),
-            usize::from(r.width),
-            style,
-        );
+        menu_row(buf, r, label, style);
         buttons.push(r);
     }
     Drawn { rect: Some(rect), buttons, ..Drawn::default() }
+}
+
+/// A menu's row: `label` from its second column, in `style`. A label too long for the row
+/// is cut, and ends in `…` shown the other way round from the row, given two columns.
+fn menu_row(buf: &mut Buffer, r: Rect, label: &str, style: Style) {
+    let w = usize::from(r.width);
+    buf.set_stringn(r.x, r.y, fit("", w), w, style);
+    let room = w.saturating_sub(1);
+    if width(label) <= room {
+        buf.set_stringn(r.x + 1, r.y, label, room, style);
+        return;
+    }
+    let text = take_width(label, room.saturating_sub(2));
+    buf.set_stringn(r.x + 1, r.y, text, room, style);
+    let mark = if style.add_modifier.contains(Modifier::REVERSED) {
+        style.remove_modifier(Modifier::REVERSED)
+    } else {
+        style.add_modifier(Modifier::REVERSED)
+    };
+    let at = r.x + 1 + u16::try_from(width(text)).unwrap_or(0);
+    buf.set_stringn(at, r.y, "…", 1, mark);
 }
 
 fn remotes(buf: &mut Buffer, screen: Rect, app: &App, filter: &str, cursor: usize) -> Drawn {
