@@ -146,7 +146,9 @@ queue-done = { $count } done
 queue-failed = { $count } failed
 queue-retrying = { $count } retrying
 queue-elsewhere = { $count } paused between other places
-queue-keys = x cancel · r retry · R chunked · c clear · Esc back
+queue-keys = x cancel · r { $r } · R chunked · c clear · Esc back
+queue-key-retry = retry
+queue-key-redo = redo
 job-to = { $op } { $name } → { $dir }
 job-in = { $op } { $name } in { $dir }
 job-queued = queued
@@ -158,6 +160,20 @@ job-retrying = { $job }: failed, retry { $attempt } of { $of } in { $seconds } s
 job-not-chunkable = { $job }: its target cannot take files in chunks; { $key } retries it as it is
 job-cancelled = cancelled
 job-skipped = skipped
+job-redone = (redone)
+# A job's details, shown with a double click.
+job-queued-at = Queued at { $time }
+job-done-at = Done at { $time }
+job-ended-at = Ended at { $time }
+job-redos = Redone { $count ->
+    [one] once
+   *[other] { $count } times
+}
+redo-done = succeeded
+redo-failed = failed
+redo-running = running
+redos-more = (more)
+redos-fewer = (less)
 job-exists = { $name } already exists there
 job-source-missing = { $dir } no longer has { $name }
 job-stopping = stopping…
@@ -597,6 +613,6 @@ vi-no-argument = :{ $command } takes nothing after it
 vi-no-range = Of ranges, rse has only % before select: { $command } takes none
 key-quit = Quit
 key-queue_cancel = Queue: cancel the job
-key-queue_retry = Queue: retry a failed job
+key-queue_retry = Queue: retry a failed job, or redo a done one
 key-queue_retry_chunked = Queue: retry a failed job in chunks the target puts together
 key-queue_clear = Queue: clear finished jobs

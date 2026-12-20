@@ -84,8 +84,8 @@ to copy them, or
 .B F6
 to move them, into the directory the other pane shows.
 With nothing marked, the entry under the cursor is copied.
-The Transfers window shows each job, the newest first; Ctrl+T enters it, to cancel or
-retry one.
+The Transfers window shows each job, the newest first; Ctrl+T enters it, to cancel,
+retry or redo one.
 A job that fails is tried again by itself; if it still fails, a dialog asks whether to
 retry it now, in chunks, or later.
 .IP 5. 4
@@ -607,7 +607,8 @@ Choose a job.
 Cancel it.
 .TP
 .B r
-Retry it.
+Retry it, or do it again once done; a job done again is marked
+.IR (redone) .
 .TP
 .B R
 Retry it in chunks, where its target puts a file together from them (see
@@ -771,6 +772,12 @@ keeps the pane and its terminal in the same directory, or stops;
 a click on a queue row selects the job, on its
 .B ✕
 cancels it;
+a double click on a queue row shows or hides the job's details: when it was queued and
+ended, and when its last three redos ran and whether they succeeded; a double click on the
+.I (more)
+under them shows the older redos, and on
+.I (less)
+hides them;
 a click on a key hint runs it.
 .PP
 Dragging copies or moves: press on an entry and move; marked entries move together.

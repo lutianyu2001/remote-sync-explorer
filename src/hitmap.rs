@@ -95,6 +95,9 @@ pub struct HitMap {
     pub terminal_screen: [Rect; 2],
     /// Screen row, job index in the queue, and the column of its cancel mark.
     pub queue_rows: Vec<(u16, usize, u16)>,
+    /// Screen row of each line of a job's details, the job's index, and whether a double
+    /// click there shows or hides the older redos.
+    pub queue_details: Vec<(u16, usize, bool)>,
     pub hints: Vec<(Rect, Action)>,
     pub dialog: Option<Rect>,
     pub buttons: Vec<Rect>,
@@ -150,6 +153,11 @@ pub enum Target {
     QueueRow {
         index: usize,
         cancel: bool,
+    },
+    /// A line of a job's details; `toggles` on the one that shows or hides older redos.
+    QueueDetail {
+        index: usize,
+        toggles: bool,
     },
     Queue,
     Hint(Action),
@@ -229,6 +237,9 @@ impl HitMap {
         }
         if let Some(&(_, index, cancel_x)) = self.queue_rows.iter().find(|(y, _, _)| *y == row) {
             return Target::QueueRow { index, cancel: col == cancel_x };
+        }
+        if let Some(&(_, index, toggles)) = self.queue_details.iter().find(|(y, _, _)| *y == row) {
+            return Target::QueueDetail { index, toggles };
         }
         if self.queue.contains(p) {
             return Target::Queue;

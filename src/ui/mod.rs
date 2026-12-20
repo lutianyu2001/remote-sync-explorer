@@ -139,7 +139,7 @@ pub fn draw_buffer(buf: &mut Buffer, area: Rect, app: &App) -> (HitMap, Option<(
 
     map.queue = Rect::new(area.x, queue_y, area.width, queue_h);
     if queue_h > 0 {
-        map.queue_rows = queue::draw(buf, map.queue, app);
+        (map.queue_rows, map.queue_details) = queue::draw(buf, map.queue, app);
     }
     map.hints = draw_hints(buf, Rect::new(area.x, hints_y, area.width, 1), app);
     map.message_end = draw_message(buf, Rect::new(area.x, message_y, area.width, 1), app);

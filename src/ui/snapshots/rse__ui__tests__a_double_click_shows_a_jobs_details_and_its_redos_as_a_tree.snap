@@ -1,0 +1,43 @@
+---
+source: src/ui/tests.rs
+expression: screen
+---
+╭───────╮╭───╮╭─[1] Address───────╮╭───╮╭────────╮╭───╮╭─[3] Address──────╮╭───╮
+│ Local ││ ☆ ││ « projects        ││ ↻ ││ smb:// ││ ☆ ││ nas:backup/2026  ││ ↻ │
+╰───────╯╰───╯╰───────────────────╯╰───╯╰────────╯╰───╯╰──────────────────╯╰───╯
+╭─[2] Local────────────────────────────╮╭─[4] Remote───────────────────────────╮
+│ Name ▲                           Size││ Name ▲                           Size│
+│ ..                                   ││ ..                                   │
+│ rse/                            <DIR>││ photos/                         <DIR>│
+│*huge.bin                       1.5 GB││ notes.md                       4.1 KB│
+│*report-final-v3.pdf            2.4 MB││ report-final-v2.pdf            2.3 MB│
+│ very-long-file-n…ing.tar.gz     12 MB││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
+╰───────────────────────────[2 marked]─╯╰──────────────────────────────────────╯
+╭─[5] Transfers────────────────────────────────────────────────────────────────╮
+│ 0 running · 1 queued · 1 done   x cancel · r redo · R chunked · c clear · Esc│
+│   copy report-final-v3.pdf → nas:backup/2026                         queued ✕│
+│ > (redone) copy huge.bin → nas:backup/2026                             done  │
+│     Queued at 2026-12-20 09:00:00                                            │
+│     Done at 2026-12-20 09:30:05                                              │
+│     Redone 5 times                                                           │
+│     ├─ 2026-12-20 09:50:05  succeeded                                        │
+│     ├─ 2026-12-20 09:40:04  failed                                           │
+│     ├─ 2026-12-20 09:30:03  succeeded                                        │
+│     └─ (less)                                                                │
+│        ├─ 2026-12-20 09:20:02  succeeded                                     │
+│        └─ 2026-12-20 09:10:01  succeeded                                     │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ F2 Rename  F5 Copy  F6 Move  F8 Delete  F9 Remote  / Filter  ? Help     rclone

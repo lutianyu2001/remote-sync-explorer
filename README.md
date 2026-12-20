@@ -116,7 +116,9 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
   system ssh (downloads to the local disk resume from any remote). Identical files are
   skipped.
 - **Transfer queue**: jobs run concurrently with bytes, speed and time left, the newest
-  first, and can be cancelled or retried one by one. A job that fails is tried again by
+  first, and can be cancelled or retried one by one, or done again once done (marked
+  *(redone)*); a double click on one shows when it was queued and ended, and when each
+  redo ran and whether it succeeded. A job that fails is tried again by
   itself, with a wait that doubles each time; one that still fails turns the window red
   and asks whether to retry it now, in chunks the target puts together, or later. A job runs while the panes show both of its ends
   (the one it deletes in, for a delete); opening another place in a pane pauses it, and
@@ -582,7 +584,7 @@ action, for those who know it; a key the two share spans both columns.
 <tr><td>New directory</td><td>F7 / n</td><td>F7</td></tr>
 <tr><td>Delete</td><td>F8 / Delete</td><td>F8</td></tr>
 <tr><td>Overwrite mode on or off: copies, moves and renames replace existing files without asking (off at every start; a red row across the top shows it is on)</td><td>O</td><td>—</td></tr>
-<tr><td>Enter or leave the transfer queue, the newest jobs first; there x cancels, r retries, R retries in chunks (see <a href="#failures-and-retries">Failures and Retries</a>), c clears finished jobs</td><td>Ctrl+T</td><td>Ctrl+X J</td></tr>
+<tr><td>Enter or leave the transfer queue, the newest jobs first; there x cancels, r retries a failed job or redoes a done one, R retries in chunks (see <a href="#failures-and-retries">Failures and Retries</a>), c clears finished jobs</td><td>Ctrl+T</td><td>Ctrl+X J</td></tr>
 <tr><td>Terminal under the active pane, in its directory, locally or on a server reached through ssh; in the terminal, back to the panes, folding it to five lines; <code>exit</code> in it closes it (see <a href="#terminal">Terminal</a>)</td><td colspan="2">Ctrl+O</td></tr>
 <tr><td>Keep the active pane and its terminal in the same directory, or stop: a <code>cd</code> in either moves the other (off at every start; the <code>⇅</code> button is lit while it is on)</td><td>Ctrl+S</td><td>—</td></tr>
 <tr><td>Error log (last 100)</td><td>E</td><td>—</td></tr>
@@ -682,6 +684,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click the ⇅ button left of it (there while the pane has a terminal) | Keep the pane and its terminal in the same directory, or stop; the keys stay where they are |
 | Drag | Copy or move (see below) |
 | Click a queue row / its ✕ | Select the job / cancel it |
+| Double click a queue row / the *(more)* under its redos | Show or hide the job's details: when it was queued and ended, and its last three redos / show or hide its older redos (*(less)*) |
 | Click a key hint at the bottom | Run it |
 | Click the terminal / wheel over it | Give it the keys / scroll back through its output |
 | Drag over a terminal's text | Copy it, through the terminal rse runs in (OSC 52) |

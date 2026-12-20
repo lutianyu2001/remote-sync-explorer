@@ -203,6 +203,113 @@ fn failed_and_done_jobs() {
     assert!(screen.contains("1 done · 1 failed"), "{screen}");
 }
 
+/// Two clicks within the double-click time, at a cell.
+fn double_click(h: &mut Harness, x: u16, y: u16) {
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+    let t = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    for at in [t, t + std::time::Duration::from_millis(200)] {
+        h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, at);
+        h.mouse_at(MouseEventKind::Up(MouseButton::Left), x, y, KeyModifiers::NONE, at);
+    }
+    h.settle();
+}
+
+#[test]
+fn r_redoes_a_done_job_and_marks_it_redone() {
+    let mut h = harness(80, 24, "/home/sky/projects", projects());
+    with_jobs(&mut h);
+    h.app.queue.jobs[0].state = JobState::Done;
+    h.app.focus = crate::app::Focus::Queue;
+    h.app.queue_cursor = 1;
+    let screen = h.render().to_owned();
+    assert!(screen.contains("r redo"), "{screen}");
+    h.press(KeyCode::Char('r'));
+    // The fake backend does it again at once, and the redo is noted as done.
+    let job = &h.app.queue.jobs[0];
+    assert_eq!(job.redos.len(), 1);
+    assert!(matches!(job.redos[0].ended, Some((_, crate::jobs::Outcome::Done))));
+    let screen = h.render().to_owned();
+    assert!(screen.contains("(redone) copy huge.bin"), "{screen}");
+}
+
+#[test]
+fn a_double_click_shows_a_jobs_details_and_its_redos_as_a_tree() {
+    use crate::jobs::{Outcome, Redo};
+    let at = |s: &str| s.parse::<jiff::Timestamp>().unwrap();
+    let mut h = harness(80, 40, "/home/sky/projects", projects());
+    with_jobs(&mut h);
+    let job = &mut h.app.queue.jobs[0];
+    job.state = JobState::Done;
+    job.queued_at = at("2026-12-20T09:00:00Z");
+    job.ended_at = Some(at("2026-12-20T09:30:05Z"));
+    job.redos = (1..=5)
+        .map(|i| Redo {
+            at: at(&format!("2026-12-20T09:{i}0:00Z")),
+            ended: Some((
+                at(&format!("2026-12-20T09:{i}0:0{i}Z")),
+                if i == 4 { Outcome::Failed } else { Outcome::Done },
+            )),
+        })
+        .collect();
+    h.render();
+    let (x, y) = h.find("copy huge.bin");
+    double_click(&mut h, x, y);
+    let screen = h.render().to_owned();
+    for line in [
+        "Queued at 2026-12-20 09:00:00",
+        "Done at 2026-12-20 09:30:05",
+        "Redone 5 times",
+        "├─ 2026-12-20 09:50:05  succeeded",
+        "├─ 2026-12-20 09:40:04  failed",
+        "├─ 2026-12-20 09:30:03  succeeded",
+        "└─ (more)",
+    ] {
+        assert!(screen.contains(line), "{line}\n{screen}");
+    }
+    assert!(!screen.contains("09:20:02"), "{screen}");
+    // (more) shows the older redos a level down, and becomes (less).
+    let (x, y) = h.find("(more)");
+    double_click(&mut h, x, y);
+    let screen = h.render().to_owned();
+    assert!(screen.contains("└─ (less)"), "{screen}");
+    assert!(screen.contains("   ├─ 2026-12-20 09:20:02  succeeded"), "{screen}");
+    assert!(screen.contains("   └─ 2026-12-20 09:10:01  succeeded"), "{screen}");
+    insta::assert_snapshot!(screen);
+    let (x, y) = h.find("(less)");
+    double_click(&mut h, x, y);
+    let screen = h.render().to_owned();
+    assert!(screen.contains("└─ (more)") && !screen.contains("09:20:02"), "{screen}");
+    // A double click on the job hides its details.
+    let (x, y) = h.find("copy huge.bin");
+    double_click(&mut h, x, y);
+    assert!(!h.render().contains("Redone"));
+}
+
+#[test]
+fn job_details_in_chinese() {
+    crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
+    let mut h = harness(80, 30, "/home/sky/projects", projects());
+    with_jobs(&mut h);
+    let job = &mut h.app.queue.jobs[0];
+    job.state = JobState::Done;
+    job.queued_at = "2026-12-20T09:00:00Z".parse().unwrap();
+    job.ended_at = Some("2026-12-20T09:30:05Z".parse().unwrap());
+    job.redos = vec![crate::jobs::Redo { at: job.queued_at, ended: None }];
+    h.app.queue_details.insert(job.id);
+    h.app.focus = crate::app::Focus::Queue;
+    h.app.queue_cursor = 1;
+    let screen = h.render().to_owned();
+    for line in [
+        "（已重做）",
+        "加入于 2026-12-20 09:00:00",
+        "重做 1 次",
+        "└─ 2026-12-20 09:00:00  进行中",
+        "r 重做",
+    ] {
+        assert!(screen.contains(line), "{line}\n{screen}");
+    }
+}
+
 #[test]
 fn delete_confirmation_dialog() {
     let mut h = harness(80, 24, "/home/sky/projects", projects());

@@ -16,6 +16,8 @@
 
 use std::time::{Duration, Instant};
 
+use jiff::Timestamp;
+
 use serde_json::{Value, json};
 
 use crate::event::{JobId, JobSnapshot};
@@ -293,6 +295,28 @@ pub struct Job {
     /// The error it failed with while its source is checked, to see whether the source
     /// has gone.
     failure: Option<String>,
+    /// When it was queued, and when it ended, until it is queued again.
+    pub queued_at: Timestamp,
+    pub ended_at: Option<Timestamp>,
+    /// Each time it was done again once done, the oldest first. Not saved.
+    pub redos: Vec<Redo>,
+}
+
+/// How a job ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Done,
+    Failed,
+    Cancelled,
+    Skipped,
+}
+
+/// One time a done job was done again: when it began, and when and how it ended once
+/// it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Redo {
+    pub at: Timestamp,
+    pub ended: Option<(Timestamp, Outcome)>,
 }
 
 /// Whether a job sends its files in chunks. Whether its engine can is reported once it
@@ -309,6 +333,41 @@ pub enum Chunks {
 }
 
 impl Job {
+    /// Moves it to `state`, noting when it ends, and how, for the redo under way.
+    fn set(&mut self, state: JobState) {
+        let outcome = match state {
+            JobState::Done => Some(Outcome::Done),
+            JobState::Failed(_) => Some(Outcome::Failed),
+            JobState::Cancelled => Some(Outcome::Cancelled),
+            JobState::Skipped => Some(Outcome::Skipped),
+            _ => None,
+        };
+        match outcome {
+            Some(outcome) if !self.state.is_finished() => {
+                let now = Timestamp::now();
+                self.ended_at = Some(now);
+                if let Some(redo) = self.redos.last_mut().filter(|r| r.ended.is_none()) {
+                    redo.ended = Some((now, outcome));
+                }
+            }
+            Some(_) => {}
+            None => self.ended_at = None,
+        }
+        self.state = state;
+    }
+
+    /// Queues it again from nothing: its stats, its retries and whether it started.
+    fn requeue(&mut self, chunked: bool) {
+        self.set(JobState::Queued);
+        self.stats = Stats::default();
+        self.started = false;
+        self.attempts = 0;
+        self.failure = None;
+        if self.chunkable() {
+            self.chunks = if chunked { Chunks::Chunked } else { Chunks::Whole };
+        }
+    }
+
     /// Done fraction in 0..=1, if known.
     pub fn fraction(&self) -> Option<f64> {
         if self.state == JobState::Done {
@@ -434,6 +493,9 @@ impl Queue {
                 attempts: 0,
                 chunks: Chunks::Unable,
                 failure: None,
+                queued_at: Timestamp::now(),
+                ended_at: None,
+                redos: Vec::new(),
             };
             self.jobs.push(job);
         }
@@ -460,10 +522,10 @@ impl Queue {
             let job = &mut self.jobs[index];
             match job.state {
                 JobState::Running => {
-                    job.state = JobState::Pausing;
+                    job.set(JobState::Pausing);
                     out.push(Effect::Stop(job.id));
                 }
-                JobState::Checking => job.state = JobState::Queued,
+                JobState::Checking => job.set(JobState::Queued),
                 _ => {}
             }
         }
@@ -600,7 +662,7 @@ impl Queue {
             let source = vec![job.transfer.src_dir.clone()];
             match (result, job.failure.take()) {
                 (Checked::Missing(e), _) => {
-                    job.state = JobState::Failed(e.clone());
+                    job.set(JobState::Failed(e.clone()));
                     let mut touched = source;
                     touched.extend(job.transfer.touched());
                     touched.dedup();
@@ -615,7 +677,7 @@ impl Queue {
                     out.push(start(job, target && !overwrite, &retry));
                 }
                 (Checked::Taken(e), None) => {
-                    job.state = JobState::Failed(e.clone());
+                    job.set(JobState::Failed(e.clone()));
                     out.push(Effect::Finished { id, touched: target, error: Some(e), ask: false });
                 }
                 (Checked::Failed(e), None) => out.push(fail(job, e, target, &retry)),
@@ -649,10 +711,10 @@ impl Queue {
             };
             let touched = job.transfer.touched();
             match (result, &job.state) {
-                (Ok(()), _) => job.state = JobState::Done,
-                (Err(_), JobState::Cancelling) => job.state = JobState::Cancelled,
+                (Ok(()), _) => job.set(JobState::Done),
+                (Err(_), JobState::Cancelling) => job.set(JobState::Cancelled),
                 (Err(_), JobState::Pausing) => {
-                    job.state = JobState::Queued;
+                    job.set(JobState::Queued);
                     job.stats = Stats::default();
                     continue;
                 }
@@ -678,7 +740,7 @@ impl Queue {
                 let at = *due.get_or_insert(now + *wait);
                 *left = at.saturating_duration_since(now);
                 if now >= at {
-                    job.state = JobState::Queued;
+                    job.set(JobState::Queued);
                     job.stats = Stats::default();
                     due_now = true;
                 }
@@ -702,16 +764,16 @@ impl Queue {
         };
         match job.state {
             JobState::Queued | JobState::Checking | JobState::Retrying { .. } => {
-                job.state = JobState::Cancelled;
+                job.set(JobState::Cancelled);
                 Vec::new()
             }
             JobState::Running => {
-                job.state = JobState::Cancelling;
+                job.set(JobState::Cancelling);
                 vec![Effect::Stop(id)]
             }
             // Stopped already, for a pause: the end it reports now ends it.
             JobState::Pausing => {
-                job.state = JobState::Cancelling;
+                job.set(JobState::Cancelling);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -725,10 +787,10 @@ impl Queue {
         for job in &mut self.jobs {
             match job.state {
                 JobState::Running => {
-                    job.state = JobState::Pausing;
+                    job.set(JobState::Pausing);
                     out.push(Effect::Stop(job.id));
                 }
-                JobState::Checking => job.state = JobState::Queued,
+                JobState::Checking => job.set(JobState::Queued),
                 _ => {}
             }
         }
@@ -762,14 +824,21 @@ impl Queue {
                     | JobState::Retrying { .. }
             )
         {
-            job.state = JobState::Queued;
-            job.stats = Stats::default();
-            job.started = false;
-            job.attempts = 0;
-            job.failure = None;
-            if job.chunkable() {
-                job.chunks = if chunked { Chunks::Chunked } else { Chunks::Whole };
+            // A redo that failed goes on: how it ends is how the retry ends.
+            if let Some(redo) = job.redos.last_mut() {
+                redo.ended = None;
             }
+            job.requeue(chunked);
+        }
+        self.start_ready()
+    }
+
+    /// Does a done job again: queued as a new one, its target checked again unless the
+    /// user chose to overwrite it, and the time noted among its redos.
+    pub fn redo(&mut self, id: JobId) -> Vec<Effect> {
+        if let Some(job) = self.jobs.iter_mut().find(|j| j.id == id && j.state == JobState::Done) {
+            job.redos.push(Redo { at: Timestamp::now(), ended: None });
+            job.requeue(false);
         }
         self.start_ready()
     }
@@ -800,7 +869,7 @@ impl Queue {
         if let Some(job) =
             self.jobs.iter_mut().find(|j| j.id == id && matches!(j.state, JobState::Failed(_)))
         {
-            job.state = JobState::Skipped;
+            job.set(JobState::Skipped);
         }
     }
 
@@ -839,7 +908,7 @@ fn start(job: &mut Job, free: bool, retry: &RetryPolicy) -> Effect {
     job.failure = None;
     match job.transfer.rc_call() {
         Ok((method, mut params)) => {
-            job.state = JobState::Running;
+            job.set(JobState::Running);
             job.started = true;
             let mut transfer = Box::new(job.transfer.clone());
             transfer.overwrite |= !free;
@@ -849,7 +918,7 @@ fn start(job: &mut Job, free: bool, retry: &RetryPolicy) -> Effect {
             Effect::Start { id: job.id, transfer, method, params }
         }
         Err(e) => {
-            job.state = JobState::Failed(e.clone());
+            job.set(JobState::Failed(e.clone()));
             Effect::Finished { id: job.id, touched: Vec::new(), error: Some(e), ask: false }
         }
     }
@@ -857,7 +926,7 @@ fn start(job: &mut Job, free: bool, retry: &RetryPolicy) -> Effect {
 
 /// Puts `job` to be checked: its source, and `dst`, its target, when given.
 fn check(job: &mut Job, dst: Option<Location>) -> Effect {
-    job.state = JobState::Checking;
+    job.set(JobState::Checking);
     job.check += 1;
     Effect::Check { id: job.id, check: job.check, src: job.transfer.src_dir.clone(), dst }
 }
@@ -872,7 +941,7 @@ fn fail(job: &mut Job, error: String, touched: Vec<Location>, retry: &RetryPolic
             job.chunks = Chunks::Chunked;
         }
         let wait = retry.wait(job.attempts);
-        job.state = JobState::Retrying { error: error.clone(), wait, due: None, left: wait };
+        job.set(JobState::Retrying { error: error.clone(), wait, due: None, left: wait });
         return Effect::Retrying {
             id: job.id,
             error,
@@ -881,7 +950,7 @@ fn fail(job: &mut Job, error: String, touched: Vec<Location>, retry: &RetryPolic
             wait,
         };
     }
-    job.state = JobState::Failed(error.clone());
+    job.set(JobState::Failed(error.clone()));
     Effect::Finished { id: job.id, touched, error: Some(error), ask: true }
 }
 

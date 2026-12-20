@@ -885,6 +885,10 @@ pub struct App {
     pub focus: Focus,
     pub queue: Queue,
     pub queue_cursor: usize,
+    /// The jobs whose details the transfer window shows, and of those the ones that show
+    /// every redo, not the last three alone.
+    pub queue_details: HashSet<JobId>,
+    pub queue_all_redos: HashSet<JobId>,
     pub dialog: Option<Dialog>,
     pub drag: Drag,
     pub hitmap: HitMap,
@@ -991,6 +995,8 @@ impl App {
             focus: Focus::Panes,
             queue: Queue::new(init.max_concurrent),
             queue_cursor: 0,
+            queue_details: HashSet::new(),
+            queue_all_redos: HashSet::new(),
             dialog: None,
             drag: Drag::Idle,
             hitmap: HitMap::default(),
@@ -1676,9 +1682,15 @@ impl App {
                     self.run_effects(effects);
                 }
             }
+            // A done job is done again.
             Action::QueueRetry => {
+                let done = self.queue.visible().get(self.queue_cursor).map(|j| j.state.clone());
                 if let Some(id) = id {
-                    let effects = self.queue.retry(id);
+                    let effects = if done == Some(JobState::Done) {
+                        self.queue.redo(id)
+                    } else {
+                        self.queue.retry(id)
+                    };
                     self.run_effects(effects);
                 }
             }
@@ -1695,6 +1707,9 @@ impl App {
             }
             Action::QueueClear => {
                 self.queue.clear_finished();
+                let ids: HashSet<JobId> = self.queue.jobs.iter().map(|j| j.id).collect();
+                self.queue_details.retain(|id| ids.contains(id));
+                self.queue_all_redos.retain(|id| ids.contains(id));
                 self.queue_cursor =
                     self.queue_cursor.min(self.queue.visible().len().saturating_sub(1));
             }
@@ -3117,6 +3132,23 @@ impl App {
         }
     }
 
+    /// A click on the job at `index` in the transfer window, or on a line of its details:
+    /// its cancel mark cancels it; a double click on the job shows its details or hides
+    /// them, and on the line that `folds` the older redos shows them or hides them.
+    fn click_job(&mut self, index: usize, cancel: bool, folds: bool, double: bool) {
+        self.focus = Focus::Queue;
+        self.queue_cursor = index;
+        let Some(id) = self.queue.visible().get(index).map(|j| j.id) else { return };
+        if cancel {
+            let effects = self.queue.cancel(id);
+            self.run_effects(effects);
+        } else if double {
+            let set = if folds { &mut self.queue_all_redos } else { &mut self.queue_details };
+            toggle_job(set, id);
+            self.last_click = None;
+        }
+    }
+
     fn left_down(&mut self, at: (u16, u16), mods: KeyModifiers, now: Instant) {
         self.status = None;
         let target = self.hitmap.hit(at.0, at.1);
@@ -3193,13 +3225,10 @@ impl App {
                 let show_hidden = self.shows_hidden(pane);
                 self.panes[pane].sort_by(key, show_hidden);
             }
-            Target::QueueRow { index, cancel } => {
-                self.focus = Focus::Queue;
-                self.queue_cursor = index;
-                if cancel && let Some(id) = self.queue.visible().get(index).map(|j| j.id) {
-                    let effects = self.queue.cancel(id);
-                    self.run_effects(effects);
-                }
+            Target::QueueRow { index, cancel } => self.click_job(index, cancel, false, double),
+            Target::QueueDetail { index, toggles } => {
+                // Only the line that folds the older redos takes a double click.
+                self.click_job(index, false, true, double && toggles);
             }
             // The focus stays where it is: in the terminal, perhaps.
             Target::PaneButton { pane, action: Action::TerminalSync } => {
@@ -3727,6 +3756,13 @@ pub fn drop_buttons(perms: bool, level: usize) -> Vec<String> {
         .collect();
     labels.push(tr!("button-cancel"));
     labels
+}
+
+/// Puts `id` into `set`, or takes it out.
+fn toggle_job(set: &mut HashSet<JobId>, id: JobId) {
+    if !set.remove(&id) {
+        set.insert(id);
+    }
 }
 
 /// Two endpoint keys in an order of their own, so that either way is one key.
