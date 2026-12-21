@@ -352,6 +352,31 @@ who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
 delta = "1.0.15 -> 1.0.18"
 
+[[audits.jiff]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+version = "1.0.2"
+
+[[audits.jiff-core]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+version = "1.0.1"
+
+[[audits.jiff-static]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+version = "1.0.2"
+
+[[audits.jiff-tzdb]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+version = "1.0.0"
+
+[[audits.jiff-tzdb-platform]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+version = "1.0.0"
+
 [[audits.js-sys]]
 who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
@@ -602,20 +627,40 @@ who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
 delta = "1.0.219 -> 1.0.229"
 
+[[audits.serde]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+
 [[audits.serde_core]]
 who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
 version = "1.0.229"
+
+[[audits.serde_core]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
 
 [[audits.serde_derive]]
 who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
 delta = "1.0.219 -> 1.0.229"
 
+[[audits.serde_derive]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+delta = "1.0.229 -> 1.0.230"
+
 [[audits.serde_json]]
 who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
 criteria = "safe-to-deploy"
 version = "1.0.154"
+
+[[audits.serde_json]]
+who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
+criteria = "safe-to-deploy"
+delta = "1.0.154 -> 1.0.157"
 
 [[audits.serde_spanned]]
 who = "Tianyu (Sky) Lu <tianyu@lu.fm>"
