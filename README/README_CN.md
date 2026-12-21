@@ -40,25 +40,29 @@ remote-sync-explorer（命令为 `rse`）是一个双栏终端文件管理器，
 命令行这边，[lftp](https://lftp.yar.ru/) 已经做得很好了，但终端界面（TUI）的工具里我没有找到特别满意的，所以自己做了一个。
 
 ```text
-╭───────╮╭────────────[1] Address─╮╭───╮╭────────╮╭───────────[3] Address─╮╭───╮
-│ Local ││ /home/sky/projects     ││ ↻ ││ smb:// ││ nas:backup/2026       ││ ↻ │
-╰───────╯╰────────────────────────╯╰───╯╰────────╯╰───────────────────────╯╰───╯
-╭────────────────────────────[2] Local─╮╭───────────────────────────[4] Remote─╮
-│ Name ▲                           Size││ Name ▲                           Size│
-│ ..                                   ││ ..                                   │
-│ rse/                            <DIR>││ photos/                         <DIR>│
-│*huge.bin                       1.5 GB││ notes.md                       4.1 KB│
-│*report-final-v3.pdf            2.4 MB││ report-final-v2.pdf            2.3 MB│
-│ very-long-file-n…ing.tar.gz     12 MB││                                      │
-│                                      ││                                      │
-│ very-long-file-nam…-shortening.tar.gz││ refreshed at 14:03:27 · 1 new        │
-╰───────────────────────────[2 marked]─╯╰──────────────────────────────────────╯
-╭────────────────────────────────────────────────────────────────[5] Transfers─╮
-│ 1 running · 1 queued                                                         │
-│   copy huge.bin → nas:backup/2026       ██████░░░░░░  48%    52 MB/s   0:16 ✕│
-│   copy report-final-v3.pdf → nas:backup/2026                         queued ✕│
-╰──────────────────────────────────────────────────────────────────────────────╯
- F2 Rename  F5 Copy  F6 Move  F8 Delete  F9 Remote  / Filter  ? Help     rclone
+╭───────╮╭───╮╭─[1] Address─────────────────────╮╭───╮╭────────╮╭───╮╭─[3] Address─────────────────────╮╭───╮
+│ Local ││ ☆ ││ /home/sky/projects              ││ ↻ ││ smb:// ││ ☆ ││ nas:backup/2026                 ││ ↻ │
+╰───────╯╰───╯╰─────────────────────────────────╯╰───╯╰────────╯╰───╯╰─────────────────────────────────╯╰───╯
+╭─[2] Local──────────────────────────────────────────╮╭─[4] Remote──────────────────────────────────────────╮
+│ Name ▲                        Size Modified        ││ Name ▲                         Size Modified        │
+│ ..                                                 ││ ..                                                  │
+│ rse/                         <DIR> 2026-10-19 12:00││ photos/                       <DIR> 2026-10-19 12:00│
+│*huge.bin                    1.5 GB 2026-10-20 08:15││ notes.md                     4.1 KB 2026-10-20 08:15│
+│*report-final-v3.pdf         2.4 MB 2026-10-20 08:15││ report-final-v2.pdf          2.3 MB 2026-10-20 08:15│
+│ very-long-file…ng.tar.gz     12 MB 2026-10-20 08:15││                                                     │
+│                                                    ││                                                     │
+│                                                    ││                                                     │
+│                                                    ││                                                     │
+│                                                    ││                                                     │
+│ very-long-file-name-that-needs-shortening.tar.gz   ││ refreshed at 14:03:27 · 1 new                       │
+╰─────────────────────────────────────────[2 marked]─╯╰─────────────────────────────────────────────────────╯
+╭─[5] Transfers─────────────────────────────────────────────────────────────────────────────────────────────╮
+│ 1 running · 1 queued                                                                                      │
+│   copy report-final-v3.pdf → nas:backup/2026                                                      queued ✕│
+│   copy huge.bin → nas:backup/2026                                    ██████░░░░░░  48%    52 MB/s   0:16 ✕│
+│                                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ F2 Rename  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F9 Remote  / Filter  ? Help  F10 Quit       x.x.x  rclone
  copy 2 items queued
 ```
 

@@ -82,6 +82,45 @@ fn main_screen_80x24() {
     insta::assert_snapshot!(h.render());
 }
 
+/// The screen at the top of the READMEs, as rse draws it: run with `RSE_README_SCREEN=1`
+/// to print it when the drawing has changed.
+#[test]
+fn the_readmes_show_the_screen_as_rse_draws_it() {
+    // The narrowest screen that shows everything, the modification times and a
+    // pre-release's version (0.2.0-rc.4) included; the version stands as x.x.x.
+    let mut h = harness(109, 24, "/home/sky/projects", projects());
+    h.app.version = "x.x.x";
+    with_jobs(&mut h);
+    // The long name under the cursor, shown whole in the pane's last line.
+    h.app.panes[0].cursor = 4;
+    let cursor = h.app.panes[1].cursor;
+    h.app.panes[1].refresh = Some(crate::app::Refresh::Done {
+        time: "14:03:27".into(),
+        added: 1,
+        removed: 0,
+        changed: 0,
+        cursor,
+        since: None,
+    });
+    h.app.status = Some(tr!("queued", op = "copy", count = 2));
+    let screen = h.render().to_owned();
+    if std::env::var_os("RSE_README_SCREEN").is_some() {
+        println!("{screen}");
+    }
+    for (name, readme) in [
+        ("README.md", include_str!("../../README.md")),
+        ("README/README_CN.md", include_str!("../../README/README_CN.md")),
+    ] {
+        let block = readme
+            .split("```text\n")
+            .nth(1)
+            .and_then(|rest| rest.split("```").next())
+            .unwrap_or_default();
+        let lines = |s: &str| s.lines().map(str::trim_end).collect::<Vec<_>>().join("\n");
+        assert_eq!(lines(block).trim_end(), lines(&screen).trim_end(), "{name}\n{screen}");
+    }
+}
+
 /// A job whose total is not known yet says how many entries it has listed.
 #[test]
 fn a_job_without_a_total_shows_what_it_has_listed() {
