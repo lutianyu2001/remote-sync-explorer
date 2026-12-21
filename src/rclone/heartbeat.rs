@@ -81,6 +81,16 @@ impl Tracker {
     pub fn gone(&self) -> bool {
         self.gone
     }
+
+    /// Forgets the unanswered keepalives once the latest one's wait is over by [`GRACE`]
+    /// with no other sent: ssh sends the next when the wait ends unless the server has
+    /// said something, so it has, though the log did not show it (an answer written while
+    /// the log was emptied is lost). ssh's count then starts again, and so does this one.
+    pub fn expire(&mut self, now: Instant, interval: Duration) {
+        if self.sent.is_some_and(|sent| now > sent + interval + GRACE) {
+            *self = Self { gone: self.gone, ..Self::default() };
+        }
+    }
 }
 
 /// A master connection's watcher, stopped by [`Watcher::stop`]; it also ends once the log
@@ -138,6 +148,7 @@ fn watch(
         }
         pos += new.len() as u64;
         partial.extend_from_slice(&new);
+        tracker.expire(now, interval);
         while let Some(end) = partial.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = partial.drain(..=end).collect();
             tracker.line(&String::from_utf8_lossy(&line), now);
@@ -216,6 +227,27 @@ mod tests {
         assert_eq!(t.beat(second + INTERVAL, INTERVAL, 3), None);
     }
 
+    /// An answer the log lost: no keepalive follows when the wait ends, which only an
+    /// answer stops, and the next one, after another silence, is counted from one.
+    #[test]
+    fn a_wait_over_with_no_keepalive_after_it_was_answered() {
+        let mut t = Tracker::default();
+        let at = Instant::now();
+        t.line("debug3: send packet: type 80", at);
+        assert!(t.beat(at + INTERVAL, INTERVAL, 3).is_some(), "the wait ends");
+        let late = at + INTERVAL + GRACE;
+        t.expire(late, INTERVAL);
+        assert!(t.beat(late, INTERVAL, 3).is_some(), "the next keepalive may still come");
+        let over = late + Duration::from_millis(250);
+        t.expire(over, INTERVAL);
+        assert_eq!(t.beat(over, INTERVAL, 3), None);
+        let next = over + INTERVAL;
+        t.line("debug3: send packet: type 80", next);
+        t.expire(next, INTERVAL);
+        let beat = t.beat(next + GRACE, INTERVAL, 3).expect("told after its grace");
+        assert_eq!((beat.unanswered, beat.ends), (1, next + INTERVAL));
+    }
+
     #[test]
     fn any_answer_from_the_server_ends_the_wait() {
         let mut t = Tracker::default();
@@ -247,6 +279,28 @@ mod tests {
         assert_eq!(beat, None);
         watcher.stop();
         assert!(!log.exists(), "the log goes with the watch");
+    }
+
+    /// The watcher clears a wait that ended with no keepalive after it, though no answer
+    /// was read.
+    #[test]
+    fn the_watcher_ends_a_wait_whose_answer_the_log_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("ssh.log");
+        fs::write(&log, "debug3: send packet: type 80\r\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let sink: Arc<Sink> = Arc::new(move |_: &[String], beat| {
+            let _ = tx.lock().unwrap().send(beat);
+        });
+        let interval = Duration::from_secs(1);
+        let watcher = Watcher::start(log, "box", (interval, 3), sink);
+        let beat = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(beat.map(|b| b.unanswered), Some(1));
+        let started = Instant::now();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        assert!(started.elapsed() >= GRACE, "not before the next keepalive was due");
+        watcher.stop();
     }
 
     #[test]

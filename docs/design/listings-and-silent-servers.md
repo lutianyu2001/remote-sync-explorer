@@ -149,7 +149,13 @@ since the server last sent anything. Once the first of them has gone unanswered 
 (or half the interval, if less), the pane is told how many are unanswered, of how many,
 and when the latest one's wait ends. Each later keepalive is told at once, and the
 silence is over once the server answers or ssh gives up. Past 1 MiB the log is emptied,
-and ssh goes on appending.
+and ssh goes on appending; a line ssh writes between a read and the emptying is lost.
+
+An answer can be among the lost lines, so the log alone could keep a pane waiting for
+good. ssh sends the next keepalive as soon as one's wait ends, unless the server has
+sent something meanwhile. So when the wait is over by 2 s with no keepalive after it, the
+server has answered: the silence is over, and the count starts again from the next
+keepalive, as ssh's does.
 
 The log also holds what the login shows the user. rse leaves out the debug lines and
 ssh's account of the connection (`OpenSSH_…`, `Authenticated to …`, the bytes sent and
