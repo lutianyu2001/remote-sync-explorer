@@ -1,5 +1,6 @@
 # The release of prebuilt archives: pushing a version tag runs ci.yml, then builds the archives on
-# each system, and creates the GitHub release with them. This file holds all of the project's
+# each system, and creates the GitHub release with them. The library crate goes to crates.io
+# first when its version is not there yet; a tag librse-v<version> publishes the library alone. This file holds all of the project's
 # releasing; what is marked Per project is this project's own. By hand: the same build commands,
 # then gh release create with the archives.
 name: Release
@@ -8,6 +9,8 @@ on:
   push:
     tags:
       - "v*"
+      # Per project: the library crate alone.
+      - "librse-v*"
 
 permissions:
   contents: read
@@ -16,6 +19,9 @@ env:
   CARGO_TERM_COLOR: always
   # Per project: the crate published to crates.io.
   CRATE: rse
+  # Per project: the library crate CRATE depends on, published before it, and its directory.
+  LIBRARY: librse
+  LIBRARY_DIR: librse
   # Per project: true where .cargo/config.toml replaces crates.io with vendor/. cargo publish then
   # needs --registry crates-io, and the network that net.offline turns off (cargo 1.99.1).
   VENDOR: true
@@ -31,11 +37,17 @@ jobs:
     permissions: {}
     outputs:
       prerelease: ${{ steps.kind.outputs.prerelease }}
+      library: ${{ steps.kind.outputs.library }}
     steps:
       - id: kind
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          # Per project: a tag of the library crate alone builds no archive and makes no release.
+          case "$TAG" in
+            "$LIBRARY"-v*) echo "library=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "library=false" >> "$GITHUB_OUTPUT" ;;
+          esac
           if printf '%s\n' "$TAG" | grep -Eq -- '-(alpha|beta|rc|pre|preview|dev)\.?[0-9]*$'; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
@@ -48,10 +60,88 @@ jobs:
   ci: # zizmor: ignore[self-repository]
     uses: ./.github/workflows/ci.yml
 
+  # Per project: whether the library crate's version is on crates.io yet, and when it is not, the
+  # package as crates.io will build it. With neither a secret nor a token that can write.
+  library-check:
+    needs: [kind, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+          LIBRARY_TAG: ${{ needs.kind.outputs.library }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$LIBRARY_DIR/Cargo.toml" | head -n 1)
+          [ -n "$version" ] || { echo "no version in $LIBRARY_DIR/Cargo.toml" >&2; exit 1; }
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -A release-workflow \
+            "https://crates.io/api/v1/crates/$LIBRARY/$version")
+          case "$code" in
+            200) new=false ;;
+            404) new=true ;;
+            *) echo "crates.io answered $code for $LIBRARY $version" >&2; exit 1 ;;
+          esac
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$LIBRARY_TAG" = true ]; then
+            base="${TAG#"$LIBRARY"-v}"
+            # A pre-release's tag leads to the manifest's version and publishes nothing.
+            [ "${base%%-*}" = "$version" ] || { echo "$TAG is not $LIBRARY $version" >&2; exit 1; }
+            if [ "$base" = "$version" ] && [ "$new" != true ]; then
+              echo "$LIBRARY $version is on crates.io already" >&2
+              exit 1
+            fi
+          fi
+      - name: Download dependencies per Cargo.lock and fuzz/Cargo.lock
+        if: steps.version.outputs.new == 'true'
+        run: >
+          cargo --config net.offline=false vendor --locked --versioned-dirs
+          --sync fuzz/Cargo.toml vendor
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: steps.version.outputs.new == 'true'
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Check the library crate
+        if: steps.version.outputs.new == 'true'
+        run: cargo --config net.offline=false publish --dry-run --locked --registry crates-io -p "$LIBRARY"
+
+  # Per project: the library crate, before CRATE, whose package crates.io builds against it.
+  library:
+    needs: [kind, library-check]
+    if: needs.kind.outputs.prerelease != 'true' && needs.library-check.outputs.new == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: crates-io
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the dependencies into vendor/
+        run: >
+          cargo --config net.offline=false vendor --locked --versioned-dirs
+          --sync fuzz/Cargo.toml vendor
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      # library-check's dry run built this package from the same tag and Cargo.lock, so this one
+      # only packages and uploads, and runs no build script with the token at hand.
+      - name: Publish the library crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo --config net.offline=false publish --locked --no-verify --registry crates-io -p "$LIBRARY"
+
   # Builds the archives from the tag, with neither a secret nor a token that can write: building runs
   # the project's code and its dependencies'.
   build:
-    needs: [kind, ci]
+    needs: [kind, ci, library-check, library]
+    # Also when library was skipped; never after a job that failed, nor for the library's own tag.
+    if: ${{ !failure() && !cancelled() && needs.kind.outputs.library != 'true' }}
     strategy:
       matrix:
         # Per project: the systems the release ships for, each with the name its archive carries.
@@ -93,8 +183,12 @@ jobs:
       # The package as crates.io will build it, before the checkout is written into. cargo
       # refuses to publish a crates-io that .cargo/config.toml replaces with vendor/ without
       # --registry crates-io, and needs the network that net.offline turns off.
+      # Per project: not for a pre-release that needs a library version not yet on crates.io,
+      # which a pre-release does not publish.
       - name: Check the crate
-        if: matrix.name == 'linux-x86_64'
+        if: >-
+          matrix.name == 'linux-x86_64' &&
+          !(needs.kind.outputs.prerelease == 'true' && needs.library-check.outputs.new == 'true')
         run: cargo --config net.offline=false publish --dry-run --locked --registry crates-io -p "$CRATE"
       # A pre-release is built with the tag's version, which .github/scripts/release-version.py
       # writes into this checkout alone, after the dry run, which wants the tree as committed: the
@@ -133,8 +227,8 @@ jobs:
 
   crates-io:
     needs: [kind, build]
-    # Not for a pre-release, nor the jobs that wait for this one.
-    if: needs.kind.outputs.prerelease != 'true'
+    # Not for a pre-release, nor the jobs that wait for this one; nor when build did not run.
+    if: ${{ !failure() && !cancelled() && needs.kind.outputs.prerelease != 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: crates-io
@@ -171,8 +265,9 @@ jobs:
   # Creates the release from the archives build made, and runs none of the project's code.
   github-release:
     needs: [kind, build, crates-io]
-    # Also when the jobs before it were skipped for a pre-release; never after one that failed.
-    if: ${{ !failure() && !cancelled() }}
+    # Also when the jobs before it were skipped for a pre-release; never after one that failed,
+    # nor when build did not run (the library's own tag).
+    if: ${{ !failure() && !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
