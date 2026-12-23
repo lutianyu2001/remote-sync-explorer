@@ -11,7 +11,7 @@ pub use backend::Embedded;
 pub use backend::{Backend, Description, FakeBackend, Local, RpcError, word_with};
 #[cfg(feature = "rcd")]
 pub use backend::{Http, PlainHttp};
-#[cfg(feature = "rclone")]
+#[cfg(all(feature = "rclone", target_os = "linux", target_env = "gnu"))]
 pub use ffi::wait_for_go;
 
 /// The rclone version the `rclone` feature builds in.
