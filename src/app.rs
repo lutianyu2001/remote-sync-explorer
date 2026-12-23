@@ -1082,6 +1082,12 @@ impl App {
         self.saved = unfinished;
     }
 
+    /// The workers, for tests that wait until they are at rest.
+    #[cfg(test)]
+    pub fn exec(&self) -> &Exec {
+        &self.exec
+    }
+
     /// Hands the workers back for shutdown.
     pub fn into_exec(self) -> Exec {
         self.exec

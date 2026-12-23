@@ -1,8 +1,10 @@
 //! The `Backend` trait and its implementations.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -267,11 +269,76 @@ type FakeListings = Arc<Mutex<HashMap<i64, Option<Result<Value, RpcError>>>>>;
 /// A listing started as a job (`_async`), as rclone runs it, is answered by the closure
 /// in a thread of its own, without `_async` and `_config`; `job/status` and `job/stop`
 /// for it are answered here, and its `job/status` calls are not logged.
+///
+/// A closure that keeps its caller waiting on purpose, as a slow or silent server does,
+/// waits with [`FakeBackend::stall`] or [`FakeBackend::stall_until`]: [`FakeBackend::stalled`]
+/// then tells a test that waits for the work in hand to end which of it will not end yet.
 pub struct FakeBackend {
     handler: Arc<Handler>,
     calls: Mutex<Vec<(String, Value)>>,
     listings: FakeListings,
     next_listing: AtomicI64,
+    stalled: Arc<AtomicUsize>,
+    /// The calls of the listing jobs under way, by job id.
+    held: Mutex<HashMap<i64, Arc<Held>>>,
+}
+
+/// One call of the closure: whether it is waiting on purpose, counted in `stalled` while
+/// it does and its caller still waits for it.
+struct Held {
+    stalled: Arc<AtomicUsize>,
+    /// Waiting on purpose, and given up by its caller (a listing job that was stopped).
+    state: Mutex<(bool, bool)>,
+}
+
+impl Held {
+    fn new(stalled: &Arc<AtomicUsize>) -> Arc<Self> {
+        Arc::new(Self { stalled: stalled.clone(), state: Mutex::new((false, false)) })
+    }
+
+    fn waiting(&self, now: bool) {
+        if let Ok(mut state) = self.state.lock()
+            && state.0 != now
+        {
+            state.0 = now;
+            self.count(now && !state.1, !now && !state.1);
+        }
+    }
+
+    fn given_up(&self) {
+        if let Ok(mut state) = self.state.lock()
+            && !state.1
+        {
+            state.1 = true;
+            self.count(false, state.0);
+        }
+    }
+
+    fn count(&self, up: bool, down: bool) {
+        if up {
+            self.stalled.fetch_add(1, Ordering::SeqCst);
+        } else if down {
+            self.stalled.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+thread_local! {
+    /// The call of the closure this thread is answering.
+    static HELD: RefCell<Option<Arc<Held>>> = const { RefCell::new(None) };
+}
+
+/// Runs `handler` as the call `held`, for [`FakeBackend::stall_until`] to find.
+fn answer(
+    handler: &Handler,
+    held: &Arc<Held>,
+    method: &str,
+    input: &Value,
+) -> Result<Value, RpcError> {
+    let before = HELD.with(|h| h.replace(Some(held.clone())));
+    let reply = handler(method, input);
+    HELD.with(|h| h.replace(before));
+    reply
 }
 
 /// The first job id of a listing, above any the closures make up.
@@ -286,6 +353,35 @@ impl FakeBackend {
             calls: Mutex::new(Vec::new()),
             listings: Arc::default(),
             next_listing: AtomicI64::new(FAKE_LISTING_IDS),
+            stalled: Arc::default(),
+            held: Mutex::default(),
+        }
+    }
+
+    /// How many of this backend's closures are waiting on purpose just now, with a caller
+    /// that still waits for them: not those of a listing job that was stopped.
+    pub fn stalled(&self) -> usize {
+        self.stalled.load(Ordering::SeqCst)
+    }
+
+    /// Inside a closure: keeps the caller waiting for `time`, as a slow server does.
+    pub fn stall(time: Duration) {
+        let end = Instant::now() + time;
+        Self::stall_until(|| Instant::now() >= end);
+    }
+
+    /// Inside a closure: keeps the caller waiting until `done` holds, as a server that has
+    /// stopped answering does.
+    pub fn stall_until(done: impl Fn() -> bool) {
+        let held = HELD.with(|h| h.borrow().clone());
+        if let Some(held) = &held {
+            held.waiting(true);
+        }
+        while !done() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if let Some(held) = &held {
+            held.waiting(false);
         }
     }
 
@@ -310,8 +406,12 @@ impl FakeBackend {
             l.insert(id, None);
         }
         let (handler, listings) = (self.handler.clone(), self.listings.clone());
+        let held = Held::new(&self.stalled);
+        if let Ok(mut all) = self.held.lock() {
+            all.insert(id, held.clone());
+        }
         std::thread::spawn(move || {
-            let result = handler("operations/list", &sync);
+            let result = answer(&*handler, &held, "operations/list", &sync);
             if let Ok(mut l) = listings.lock()
                 && let Some(slot) = l.get_mut(&id)
             {
@@ -328,6 +428,9 @@ impl FakeBackend {
         Some(match (method, done) {
             ("job/stop", _) => {
                 listings.remove(&id);
+                if let Some(held) = self.held.lock().ok().and_then(|mut all| all.remove(&id)) {
+                    held.given_up();
+                }
                 Ok(json!({}))
             }
             ("job/status", None) => Ok(json!({ "id": id, "finished": false, "success": false })),
@@ -357,7 +460,7 @@ impl Backend for FakeBackend {
         if let Some(reply) = job.and_then(|id| self.listing_job(method, id)) {
             return reply;
         }
-        (self.handler)(method, &input)
+        answer(&*self.handler, &Held::new(&self.stalled), method, &input)
     }
 
     fn describe(&self) -> Description {

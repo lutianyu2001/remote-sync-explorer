@@ -135,8 +135,6 @@ fn stale_listing_does_not_overwrite_a_newer_one() {
     h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
     select(&mut h, "fast");
     h.press(KeyCode::Enter);
-    std::thread::sleep(Duration::from_millis(500));
-    h.settle();
     assert_eq!(h.app.panes[0].loc, home().join("fast"));
     assert_eq!(names(&h, 0), ["..", "new.txt"]);
 }
@@ -191,6 +189,9 @@ fn back_from_a_subdirectory() -> Harness {
     h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), Instant::now());
     assert_eq!(h.app.panes[0].shown, Shown::Earlier);
+    assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
+    // The refresh is under way on the server, which takes its time.
+    h.wait_for_calls(|b| b.stalled() == 1);
     assert_eq!(h.app.panes[0].status, PaneStatus::Loading);
     h
 }
@@ -248,7 +249,6 @@ fn marking_gives_up_the_refresh_until_nothing_is_marked() {
     assert_eq!(p.status, PaneStatus::Ready, "the refresh is given up");
     assert_eq!(p.shown, Shown::Held);
     assert!(p.is_marked(2));
-    std::thread::sleep(Duration::from_millis(200));
     h.settle();
     assert_eq!(h.backend.calls_to("job/stop").len(), 1, "the listing is stopped");
     let screen = h.render().to_owned();
@@ -1530,9 +1530,7 @@ fn taken_after_queueing(names: &[&str]) -> (Harness, Tree, Checks) {
             && input["fs"] == "nas:backup"
             && listed.fetch_add(1, Ordering::SeqCst) >= 2
         {
-            while !o.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            FakeBackend::stall_until(|| o.load(Ordering::SeqCst));
         }
         fs.rpc(m, input.clone())
     }));
@@ -1734,9 +1732,7 @@ fn hanging_checks(names: &[&str]) -> (Harness, Arc<AtomicBool>) {
     let backend = Arc::new(FakeBackend::new(move |m, input| match m {
         "operations/list" if input["fs"] == "nas:backup" => {
             if listed.fetch_add(1, Ordering::SeqCst) >= 2 {
-                while !r.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
+                FakeBackend::stall_until(|| r.load(Ordering::SeqCst));
             }
             Ok(json!({"list": []}))
         }
@@ -3100,7 +3096,6 @@ fn late_target_check_does_not_replace_an_open_dialog() {
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE)), now);
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), now);
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE)), now);
-    std::thread::sleep(Duration::from_millis(400));
     h.settle();
     assert!(matches!(h.app.dialog, Some(Dialog::Help { .. })));
     assert!(h.app.errors.front().is_some_and(|e| e.message.contains("copy not started")));
@@ -3194,13 +3189,16 @@ fn ends_a_line(screen: &str, text: &str) -> bool {
     screen.lines().any(|line| line.trim_end().ends_with(text))
 }
 
-/// Handles events and ticks until `done` holds of the app (or panics after 10 s).
+/// Handles events and ticks until `done` holds of the app (or panics after a minute, far
+/// longer than a shell takes on the busiest machine).
 fn tick_until(h: &mut Harness, what: &str, done: impl Fn(&App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while !done(&h.app) {
         assert!(Instant::now() < deadline, "{what}:\n{}", term_text(h));
         h.app.handle(Event::Tick, Instant::now());
         h.settle();
+        // The shell and the threads that read it need the processor too.
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -3391,11 +3389,9 @@ fn the_pane_follows_the_terminal_to_where_its_shell_goes() {
     tick_until(&mut h, "shell shown", |a| running(a).is_some_and(crate::terminal::Session::shown));
     // Where the shell starts is only taken note of.
     type_in(&mut h, "true\r");
-    for _ in 0..4 {
-        std::thread::sleep(Duration::from_millis(150));
-        h.app.handle(Event::Tick, Instant::now());
-        h.settle();
-    }
+    tick_until(&mut h, "the shell's directory known", |a| {
+        running(a).is_some_and(crate::terminal::Session::placed)
+    });
     assert_eq!(h.app.panes[0].loc.path, "");
 
     type_in(&mut h, "cd 'sub dir/deeper'\r");

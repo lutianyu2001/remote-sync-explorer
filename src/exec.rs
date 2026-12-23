@@ -9,6 +9,7 @@
 //!   `core/stats` for rclone), and stops them on request.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -43,7 +44,54 @@ enum JobCmd {
     Stop { id: JobId },
 }
 
+/// The work the workers have in hand, for tests that wait until it has ended.
+#[derive(Default)]
+pub struct Load {
+    /// Requests sent to the browse workers whose event has not been sent yet.
+    pending: AtomicUsize,
+    /// Those of them a browse worker is working on; the others wait for a free worker.
+    taken: AtomicUsize,
+    /// The browse workers.
+    workers: AtomicUsize,
+    /// Commands sent to the job worker that it has not carried out yet.
+    commands: AtomicUsize,
+    /// Jobs started and not yet reported finished.
+    running: AtomicUsize,
+    /// How often the running jobs were polled and reported.
+    polls: AtomicUsize,
+    /// The generations of the listings asked for and not yet answered.
+    listing: Mutex<Vec<u64>>,
+}
+
+impl Load {
+    /// Requests and commands not yet answered.
+    pub fn pending(&self) -> usize {
+        self.pending.load(Ordering::SeqCst) + self.commands.load(Ordering::SeqCst)
+    }
+
+    /// Whether nothing in hand will be answered before the server lets go of one of the
+    /// `stalled` calls it holds back: every request a worker works on is one of those, the
+    /// requests that wait do so behind workers that are all held, and so does a command.
+    pub fn at_rest(&self, stalled: usize) -> bool {
+        let (pending, taken) =
+            (self.pending.load(Ordering::SeqCst), self.taken.load(Ordering::SeqCst));
+        let commands = self.commands.load(Ordering::SeqCst);
+        taken <= stalled
+            && (pending <= taken || taken >= self.workers.load(Ordering::SeqCst))
+            && (commands == 0 || stalled > taken)
+    }
+
+    pub fn running(&self) -> usize {
+        self.running.load(Ordering::SeqCst)
+    }
+
+    pub fn polls(&self) -> usize {
+        self.polls.load(Ordering::SeqCst)
+    }
+}
+
 pub struct Exec {
+    load: Arc<Load>,
     browse: Option<Sender<BrowseReq>>,
     jobs: Option<Sender<JobCmd>>,
     wanted: Arc<Mutex<[u64; 2]>>,
@@ -75,25 +123,40 @@ impl Exec {
         let (browse_tx, browse_rx) = unbounded();
         let (jobs_tx, jobs_rx) = unbounded();
         let wanted = Arc::new(Mutex::new([0; 2]));
+        let load = Arc::new(Load::default());
+        load.workers.store(browse_threads.max(1), Ordering::SeqCst);
         let mut handles = Vec::new();
         for _ in 0..browse_threads.max(1) {
-            let (backend, events, rx, wanted, engines) = (
+            let (backend, events, rx, wanted, engines, load) = (
                 backend.clone(),
                 events.clone(),
                 browse_rx.clone(),
                 wanted.clone(),
                 engines.clone(),
+                load.clone(),
             );
             handles.push(thread::spawn(move || {
-                browse_worker(&*backend, &engines, &rx, &events, &wanted);
+                browse_worker(&*backend, &engines, &rx, &events, &wanted, &load);
             }));
         }
-        let job_engines = engines.clone();
+        let (job_engines, job_load) = (engines.clone(), load.clone());
         handles.push(thread::spawn(move || {
-            job_worker(&*backend, &job_engines, &jobs_rx, &events, poll);
+            job_worker(&*backend, &job_engines, &jobs_rx, &events, poll, &job_load);
         }));
         let (browse, jobs, events) = (Some(browse_tx), Some(jobs_tx), events_out);
-        Self { browse, jobs, wanted, handles, events, engines }
+        Self { load, browse, jobs, wanted, handles, events, engines }
+    }
+
+    /// The work in hand.
+    pub fn load(&self) -> &Load {
+        &self.load
+    }
+
+    /// How many listings in hand no pane waits for any more: their workers give them up
+    /// shortly.
+    pub fn abandoned(&self) -> usize {
+        let wanted = self.wanted.lock().map(|w| *w).unwrap_or_default();
+        self.load.listing.lock().map_or(0, |l| l.iter().filter(|g| !wanted.contains(g)).count())
     }
 
     /// Records which listing generations the panes still wait for; others are skipped.
@@ -104,6 +167,9 @@ impl Exec {
     }
 
     pub fn list(&self, generation: u64, loc: Location) {
+        if let Ok(mut listing) = self.load.listing.lock() {
+            listing.push(generation);
+        }
         self.send_browse(BrowseReq::List { generation, loc });
     }
 
@@ -139,6 +205,7 @@ impl Exec {
     pub fn submit(&self, id: JobId, transfer: Transfer, method: &str, params: Value) {
         if let Some(tx) = &self.jobs {
             let transfer = Box::new(transfer);
+            self.load.commands.fetch_add(1, Ordering::SeqCst);
             let _ = tx.send(JobCmd::Submit { id, transfer, method: method.to_owned(), params });
         }
     }
@@ -161,12 +228,14 @@ impl Exec {
 
     pub fn stop(&self, id: JobId) {
         if let Some(tx) = &self.jobs {
+            self.load.commands.fetch_add(1, Ordering::SeqCst);
             let _ = tx.send(JobCmd::Stop { id });
         }
     }
 
     fn send_browse(&self, req: BrowseReq) {
         if let Some(tx) = &self.browse {
+            self.load.pending.fetch_add(1, Ordering::SeqCst);
             let _ = tx.send(req);
         }
     }
@@ -235,12 +304,20 @@ fn browse_worker(
     rx: &Receiver<BrowseReq>,
     events: &Sender<Event>,
     wanted: &Mutex<[u64; 2]>,
+    load: &Load,
 ) {
     for req in rx {
+        load.taken.fetch_add(1, Ordering::SeqCst);
         let event = match req {
             BrowseReq::List { generation, loc } => {
                 let still_wanted = || wanted.lock().map_or(true, |w| w.contains(&generation));
-                match list_entries(backend, &loc, &still_wanted) {
+                let listed = list_entries(backend, &loc, &still_wanted);
+                if let Ok(mut listing) = load.listing.lock()
+                    && let Some(at) = listing.iter().position(|g| *g == generation)
+                {
+                    listing.swap_remove(at);
+                }
+                match listed {
                     Some(result) => Event::Listed { generation, result },
                     None => Event::ListSkipped { generation },
                 }
@@ -265,7 +342,10 @@ fn browse_worker(
             },
             BrowseReq::Shell { req, loc } => Event::Shell { req, result: engines.shell(&loc) },
         };
-        if events.send(event).is_err() {
+        let sent = events.send(event);
+        load.pending.fetch_sub(1, Ordering::SeqCst);
+        load.taken.fetch_sub(1, Ordering::SeqCst);
+        if sent.is_err() {
             break;
         }
     }
@@ -308,6 +388,7 @@ fn job_worker(
     rx: &Receiver<JobCmd>,
     events: &Sender<Event>,
     poll: Duration,
+    load: &Load,
 ) {
     let mut active: BTreeMap<JobId, Job> = BTreeMap::new();
     let mut next_poll = Instant::now() + poll;
@@ -324,7 +405,10 @@ fn job_worker(
                         Event::Jobs(vec![JobSnapshot { id, finished, stats: Stats::default() }])
                     }
                 };
-                if events.send(event).is_err() {
+                load.running.store(active.len(), Ordering::SeqCst);
+                let sent = events.send(event);
+                load.commands.fetch_sub(1, Ordering::SeqCst);
+                if sent.is_err() {
                     return;
                 }
             }
@@ -332,6 +416,7 @@ fn job_worker(
                 if let Some(job) = active.get_mut(&id) {
                     job.terminate(backend);
                 }
+                load.commands.fetch_sub(1, Ordering::SeqCst);
             }
             Err(RecvTimeoutError::Timeout) => {
                 next_poll = Instant::now() + poll;
@@ -339,7 +424,10 @@ fn job_worker(
                     continue;
                 }
                 let snaps = poll_jobs(backend, &mut active);
-                if events.send(Event::Jobs(snaps)).is_err() {
+                let sent = events.send(Event::Jobs(snaps));
+                load.running.store(active.len(), Ordering::SeqCst);
+                load.polls.fetch_add(1, Ordering::SeqCst);
+                if sent.is_err() {
                     return;
                 }
             }

@@ -54,7 +54,7 @@ pub fn fake_fs(dirs: &[(&str, Vec<Value>)], slow: &[(&str, Duration)]) -> (Arc<F
             "operations/list" => {
                 let k = key(&s("fs"), &s("remote"));
                 if let Some(d) = slow.get(&k) {
-                    std::thread::sleep(*d);
+                    FakeBackend::stall(*d);
                 }
                 let tree = t.lock().map_err(|_| RpcError::new(500, "poisoned"))?;
                 match tree.get(&k) {
@@ -96,6 +96,10 @@ pub fn fake_fs(dirs: &[(&str, Vec<Value>)], slow: &[(&str, Duration)]) -> (Arc<F
     });
     (Arc::new(backend), tree)
 }
+
+/// How long a wait goes on before the test fails: far longer than anything takes on the
+/// busiest machine, since it only passes when something is broken.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 pub struct Harness {
     pub app: App,
@@ -182,25 +186,69 @@ impl Harness {
         h
     }
 
-    /// Handles events until none arrive for a while (or for at most 300 ms while jobs keep
-    /// reporting progress), then redraws.
+    /// Handles events until the workers have nothing more to answer, then redraws. That is
+    /// told by what they have in hand, never by how long nothing arrived, so that a busy
+    /// machine changes nothing: every request is answered but those the fake server holds
+    /// back on purpose ([`FakeBackend::stall`]), no listing is left that no pane waits for
+    /// (its worker gives it up shortly), and the jobs still running were polled
+    /// twice since, which reports one that ends at once.
     pub fn settle(&mut self) {
-        let deadline = Instant::now() + Duration::from_millis(300);
-        while Instant::now() < deadline {
-            let Ok(ev) = self.rx.recv_timeout(Duration::from_millis(80)) else { break };
-            self.app.handle(ev, Instant::now());
+        let deadline = Instant::now() + PATIENCE;
+        let mut polled = None;
+        loop {
+            // Read before the events: what was pending then has its event sent by now.
+            let pending = self.app.exec().load().pending();
+            let at_rest = self.app.exec().load().at_rest(self.backend.stalled());
+            let (running, polls) =
+                (self.app.exec().load().running(), self.app.exec().load().polls());
+            let mut handled = false;
+            while let Ok(ev) = self.rx.try_recv() {
+                self.app.handle(ev, Instant::now());
+                handled = true;
+            }
+            let abandoned = self.app.exec().abandoned();
+            if !at_rest || abandoned > 0 || self.app.exec().load().pending() > pending {
+                polled = None;
+            } else if running == 0 {
+                if !handled {
+                    break;
+                }
+                polled = None;
+            } else {
+                let since = *polled.get_or_insert(polls);
+                if polls >= since + 2 && !handled {
+                    break;
+                }
+            }
+            assert!(Instant::now() < deadline, "the workers never came to rest");
+            if !handled {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
         self.render();
     }
 
-    /// Handles events until `done` holds (or panics after 5 s), then redraws.
+    /// Handles events until `at_rest` holds for the fake server, then until the workers
+    /// have nothing more to answer: for what a worker does without sending an event.
+    pub fn wait_for_calls(&mut self, at_rest: impl Fn(&FakeBackend) -> bool) {
+        let deadline = Instant::now() + PATIENCE;
+        while !at_rest(&self.backend) {
+            assert!(Instant::now() < deadline, "the calls never came");
+            if let Ok(ev) = self.rx.recv_timeout(Duration::from_millis(2)) {
+                self.app.handle(ev, Instant::now());
+            }
+        }
+        self.settle();
+    }
+
+    /// Handles events until `done` holds (or panics after a minute), then redraws.
     pub fn wait_until(&mut self, done: impl Fn(&App) -> bool) {
         self.wait_until_at(None, done);
     }
 
     /// Like `wait_until`, handling what arrives as if at time `at` (now if `None`).
     pub fn wait_until_at(&mut self, at: Option<Instant>, done: impl Fn(&App) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + PATIENCE;
         while !done(&self.app) {
             assert!(Instant::now() < deadline, "condition not reached");
             if let Ok(ev) = self.rx.recv_timeout(Duration::from_millis(20)) {

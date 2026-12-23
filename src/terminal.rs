@@ -475,6 +475,12 @@ impl Session {
         }
     }
 
+    /// Whether the shell's directory has been found out at least once.
+    #[cfg(test)]
+    pub fn placed(&self) -> bool {
+        self.cwd.is_some()
+    }
+
     fn follow(&mut self, now: Instant) {
         let Some(shell) = &self.shell else { return };
         if !self.synced || !self.behind() || self.asked || self.retry_at.is_some_and(|t| now < t) {
