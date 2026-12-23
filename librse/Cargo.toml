@@ -1,6 +1,6 @@
 [package]
 name = "librse"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88"
 description = "Library of remote sync engine: copies, moves and deletes on servers and cloud storage, by rsync through the system ssh and a built-in rclone"
