@@ -25,7 +25,7 @@
 //! approves a single sign-on link ([`super::login_script`]): it is asked after those
 //! passwords and before the user, but never whether to trust a host key.
 //!
-//! An inline key (`key_pem`) goes into a private ssh-agent ([`crate::librse::agent`]),
+//! An inline key (`key_pem`) goes into a private ssh-agent ([`crate::agent`]),
 //! from memory, never into a file, and the ssh commands of that remote log in with it.
 //! An inline certificate (`pubkey`) is given to ssh in a file of the session's, and pinned
 //! host keys (`host_keys`, `pin_host_key`) in a `known_hosts` file of their own
@@ -52,13 +52,13 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::backend::{Backend, RpcError};
 use super::heartbeat::{self, Sink, Watcher};
 use super::login_script::{LoginScript, NoAnswer};
 use super::obscure::reveal;
 use super::pinned_keys::{self, Pins};
 use super::ssh_passwords::PasswordFile;
-use crate::librse::agent::{self, Agent};
+use super::{Backend, Description, RpcError};
+use crate::agent::{self, Agent};
 use crate::location::remote_colon;
 use crate::rsync::RsyncRemote;
 use crate::terminal::ShellTarget;
@@ -1383,7 +1383,7 @@ impl Backend for SystemSsh {
         self.inner.finalize();
     }
 
-    fn describe(&self) -> String {
+    fn describe(&self) -> Description {
         self.inner.describe()
     }
 }

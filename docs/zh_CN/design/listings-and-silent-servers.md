@@ -13,7 +13,7 @@
 | 窗格状态 | `src/app.rs`（`Pane`、`Shown`、`Refresh`） | 窗格显示的内容，以及这些内容的新旧程度 |
 | 保留的列表 | `src/listings.rs` | 本次会话中列出的最近 200 个目录 |
 | 浏览工作线程 | `src/exec.rs`（`browse_worker`、`list_entries`） | 把列表作为 rclone 作业运行，并停止无人等待的作业 |
-| 列表作业 | `src/rclone/api.rs`（`list_job`、`listed`） | 把 `operations/list` 作为作业启动，并为其设置独立的超时 |
+| 列表作业 | `librse/src/rclone/api.rs`（`list_job`、`listed`） | 把 `operations/list` 作为作业启动，并为其设置独立的超时 |
 | keepalive 监视 | `src/rclone/heartbeat.rs` | 读取 ssh 的日志，报告未获应答的 keepalive |
 | ssh 主连接 | `src/rclone/system_ssh.rs`（`open`、`keepalive_of`、`watch`） | 启动带 keepalive 的主连接，并启动和停止对它们的监视 |
 | 页脚 | `src/ui/panes.rs`（`refresh_note`、`with_wait`、`draw_list`） | 列表下方的那一行，以及加载期间显示的行 |

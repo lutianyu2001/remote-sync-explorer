@@ -14,18 +14,18 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::engine::Engines;
 use crate::event::{BrowseOp, Entry, Event, JobId, JobSnapshot, ReqId};
 use crate::hostops;
-use crate::jobs::{Engine, OpKind, Transfer};
-use crate::librse::sftp;
+use crate::jobs::Transfer;
 use crate::location::{Location, endpoint_key};
 use crate::rclone::api::{self, Stats};
 use crate::rclone::{Backend, RpcError};
-use crate::rsync::{self, Running};
+use crate::rsync;
 use crate::server::RemoteServer;
+use librse::transfer::{Failed, Job, JobStarted, NotStarted};
 
 enum BrowseReq {
     List { generation: u64, loc: Location },
@@ -302,13 +302,6 @@ fn is_not_found(e: &RpcError) -> bool {
     e.status == 404 || e.message.contains("not found") || e.message.contains("no such file")
 }
 
-enum Active {
-    Rclone { rc_id: i64, stop_sent: bool },
-    Host { run: Box<hostops::Running> },
-    Sftp { run: Box<sftp::Removal> },
-    Rsync { run: Box<Running>, transfer: Transfer },
-}
-
 fn job_worker(
     backend: &dyn Backend,
     engines: &Engines,
@@ -316,21 +309,18 @@ fn job_worker(
     events: &Sender<Event>,
     poll: Duration,
 ) {
-    let mut active: BTreeMap<JobId, Active> = BTreeMap::new();
+    let mut active: BTreeMap<JobId, Job> = BTreeMap::new();
     let mut next_poll = Instant::now() + poll;
     loop {
         match rx.recv_deadline(next_poll) {
             Ok(JobCmd::Submit { id, transfer, method, params }) => {
-                let (run, started) = start(backend, engines, *transfer, &method, params);
-                let event = match run {
-                    Ok(run) => {
-                        active.insert(id, run);
-                        let (engine, target) = started;
-                        let (resumable, chunkable) = (target.resumable, target.chunked);
+                let event = match engines.start(backend, &transfer, &method, params) {
+                    Ok(JobStarted { job, engine, resumable, chunkable }) => {
+                        active.insert(id, job);
                         Event::JobStarted { id, engine, resumable, chunkable }
                     }
                     Err(e) => {
-                        let finished = Some(Err(e));
+                        let finished = Some(Err(not_started(e)));
                         Event::Jobs(vec![JobSnapshot { id, finished, stats: Stats::default() }])
                     }
                 };
@@ -338,17 +328,11 @@ fn job_worker(
                     return;
                 }
             }
-            Ok(JobCmd::Stop { id }) => match active.get_mut(&id) {
-                Some(Active::Rclone { rc_id, stop_sent }) => {
-                    // An error here means the job already ended; the next poll reports it.
-                    let _ = api::job_stop(backend, *rc_id);
-                    *stop_sent = true;
+            Ok(JobCmd::Stop { id }) => {
+                if let Some(job) = active.get_mut(&id) {
+                    job.terminate(backend);
                 }
-                Some(Active::Rsync { run, .. }) => run.terminate(),
-                Some(Active::Host { run }) => run.terminate(),
-                Some(Active::Sftp { run }) => run.terminate(),
-                None => {}
-            },
+            }
             Err(RecvTimeoutError::Timeout) => {
                 next_poll = Instant::now() + poll;
                 if active.is_empty() {
@@ -362,15 +346,7 @@ fn job_worker(
             Err(RecvTimeoutError::Disconnected) => {
                 // Shutting down: stop whatever is still running.
                 for job in active.values_mut() {
-                    match job {
-                        Active::Rclone { rc_id, stop_sent: false } => {
-                            let _ = api::job_stop(backend, *rc_id);
-                        }
-                        Active::Rsync { run, .. } => run.stop(),
-                        Active::Host { run } => run.stop(),
-                        Active::Sftp { run } => run.stop(),
-                        Active::Rclone { .. } => {}
-                    }
+                    job.stop(backend);
                 }
                 return;
             }
@@ -378,102 +354,38 @@ fn job_worker(
     }
 }
 
-/// Starts `transfer`, and tells which engine runs it, whether a stop keeps the file
-/// under way: rsync's partial files always do, rclone's copy where the target allows
-/// it, a delete loses nothing, and the machine's own copy starts over; and whether it
-/// can send files in chunks: rclone's copy, onto a target that takes them.
-fn start(
-    backend: &dyn Backend,
-    engines: &Engines,
-    transfer: Transfer,
-    method: &str,
-    mut params: Value,
-) -> (Result<Active, String>, (Engine, api::CopyTarget)) {
-    let whole = |resumable| api::CopyTarget { resumable, chunked: false };
-    if let Some((run, command)) = engines.server_rsync(&transfer) {
-        let run = Running::spawn_on(&run, &command)
-            .map(|run| Active::Rsync { run: Box::new(run), transfer })
-            .map_err(|e| tr!("rsync-not-started", error = e.to_string()));
-        return (run, (Engine::Rsync, whole(true)));
+/// Why a job did not start, as rse says it.
+fn not_started(e: NotStarted) -> String {
+    match e {
+        NotStarted::Rsync(e) => tr!("rsync-not-started", error = e.to_string()),
+        NotStarted::Command(e) => tr!("host-not-started", error = e.to_string()),
+        NotStarted::NoEntry(entry) => tr!("host-not-started", error = entry),
+        NotStarted::Rclone(e) => e.message,
+        NotStarted::NoTarget => "internal error: a copy or move without a target".to_owned(),
     }
-    if let Some((command, entry)) = engines.sftp_removal(&transfer) {
-        let run = match sftp::Removal::spawn(command, &entry) {
-            Some(Ok(run)) => Ok(Active::Sftp { run: Box::new(run) }),
-            Some(Err(e)) => Err(tr!("host-not-started", error = e.to_string())),
-            // A path that names nothing is rclone's to refuse.
-            None => Err(tr!("host-not-started", error = entry.shown())),
-        };
-        return (run, (Engine::Sftp, whole(true)));
-    }
-    if let Some((run, command)) = engines.host_command(&transfer) {
-        let run = hostops::Running::spawn(&run, &command)
-            .map(|run| Active::Host { run: Box::new(run) })
-            .map_err(|e| tr!("host-not-started", error = e.to_string()));
-        // A stopped copy is removed; a delete or a move keeps what it did.
-        return (run, (Engine::Host, whole(transfer.kind != OpKind::Copy)));
-    }
-    if let Some([first, other]) = engines.relay(&transfer) {
-        let run = Running::spawn_relay((&first.0, &first.1), (&other.0, &other.1))
-            .map(|run| Active::Rsync { run: Box::new(run), transfer })
-            .map_err(|e| tr!("rsync-not-started", error = e.to_string()));
-        return (run, (Engine::Rsync, whole(true)));
-    }
-    if let Some(args) = engines.rsync_args(&transfer) {
-        let run = Running::spawn(args)
-            .map(|run| Active::Rsync { run: Box::new(run), transfer })
-            .map_err(|e| tr!("rsync-not-started", error = e.to_string()));
-        return (run, (Engine::Rsync, whole(true)));
-    }
-    let mut target = whole(true);
-    let mut method = method;
-    if method == api::COPY {
-        let fs = |key: &str| params[key].as_str().unwrap_or_default().to_owned();
-        match api::resumable(backend, &fs("srcFs"), &fs("dstFs")) {
-            Ok(t) => target = t,
-            // An rclone without rse's additions (an external rcd) copies as rclone does.
-            Err(e) if api::is_unknown_method(&e) => {
-                (method, params) = api::plain_copy(&params);
-                target = whole(false);
-            }
-            Err(_) => target = whole(false),
-        }
-    }
-    if method == api::COPY && engines.checksum {
-        params["checksum"] = json!(true);
-    }
-    let run = api::submit(backend, method, params)
-        .map(|rc_id| Active::Rclone { rc_id, stop_sent: false })
-        .map_err(|e| e.message);
-    (run, (Engine::Rclone, target))
 }
 
-fn poll_jobs(backend: &dyn Backend, active: &mut BTreeMap<JobId, Active>) -> Vec<JobSnapshot> {
+/// Why a job did not succeed, as rse says it.
+fn failed(e: Failed) -> String {
+    match e {
+        Failed::Rsync(failure) => rsync::said(failure),
+        Failed::Command(failure) => hostops::said(failure),
+        Failed::Rclone(said) if said.is_empty() => tr!("job-failed-unknown"),
+        Failed::Rclone(said) => said,
+        Failed::Lost { id, error } => tr!("job-lost", id = id, error = error),
+    }
+}
+
+fn poll_jobs(backend: &dyn Backend, active: &mut BTreeMap<JobId, Job>) -> Vec<JobSnapshot> {
     let mut snaps = Vec::with_capacity(active.len());
     let mut done = Vec::new();
     for (&id, job) in active.iter_mut() {
-        let (stats, finished) = match job {
-            Active::Rclone { rc_id, .. } => poll_rclone(backend, *rc_id),
-            Active::Host { run } => {
-                (Stats::default(), run.poll().map(|end| end.map_err(hostops::said)))
-            }
-            Active::Sftp { run } => {
-                let transfers = i64::try_from(run.removed()).unwrap_or(i64::MAX);
-                let stats = Stats { transfers, ..Stats::default() };
-                (stats, run.poll().map(|end| end.map_err(hostops::said)))
-            }
-            Active::Rsync { run, transfer } => {
-                let (stats, finished) = run.poll();
-                let finished = match finished {
-                    Some(Ok(())) => Some(after_rsync(backend, transfer)),
-                    other => other.map(|end| end.map_err(rsync::said)),
-                };
-                (rsync::stats(stats), finished)
-            }
-        };
+        let (stats, finished) = job.poll(backend);
         if finished.is_some() {
             done.push(id);
         }
-        snaps.push(JobSnapshot { id, finished, stats });
+        let finished = finished.map(|end| end.map_err(failed));
+        snaps.push(JobSnapshot { id, finished, stats: stats.into() });
     }
     for id in done {
         active.remove(&id);
@@ -481,47 +393,10 @@ fn poll_jobs(backend: &dyn Backend, active: &mut BTreeMap<JobId, Active>) -> Vec
     snaps
 }
 
-fn poll_rclone(backend: &dyn Backend, rc_id: i64) -> (Stats, Option<Result<(), String>>) {
-    let group = api::job_group(rc_id);
-    let stats = api::stats(backend, &group).unwrap_or_default();
-    let finished = match api::job_status(backend, rc_id) {
-        Ok(s) if s.finished => {
-            Some(if s.success { Ok(()) } else { Err(job_error(&s.error, &stats)) })
-        }
-        Ok(_) => None,
-        Err(e) => Some(Err(tr!("job-lost", id = rc_id, error = e.to_string()))),
-    };
-    if finished.is_some() {
-        let _ = api::stats_delete(backend, &group);
-    }
-    (stats, finished)
-}
-
-/// rsync moves a directory's files but leaves its directories: they go once it is done,
-/// all but the moved directory itself, which the caller removes as after an rclone move.
-fn after_rsync(backend: &dyn Backend, t: &Transfer) -> Result<(), String> {
-    if t.kind != OpKind::Move || !t.is_dir {
-        return Ok(());
-    }
-    match api::rmdirs(backend, &t.src_dir.join(&t.name).fs_string(), "", true) {
-        Err(e) if !is_not_found(&e) => Err(e.message),
-        _ => Ok(()),
-    }
-}
-
-fn job_error(status_error: &str, stats: &Stats) -> String {
-    if !status_error.is_empty() {
-        status_error.to_owned()
-    } else if !stats.last_error.is_empty() {
-        stats.last_error.clone()
-    } else {
-        tr!("job-failed-unknown")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jobs::{Engine, OpKind};
     use crate::rclone::FakeBackend;
     use serde_json::json;
     use std::sync::atomic::{AtomicI64, Ordering};

@@ -140,7 +140,7 @@ rse 会处理密码、ssh 登录以及远程服务器上的文件，因此其代
 
 - Rust 能排除 rse 自身代码中的内存错误，但不能排除逻辑错误；逻辑错误要靠审查和测试来发现。
 - 默认构建的 128 个 crate 中，有 60 个使用了 `unsafe` 代码。这些代码依靠其作者和上述审计，而不是 rse 的测试、Miri 或 Kani。
-- 编译进 rse 的 rclone 是 Go 代码，上述检查都不覆盖它，只有 rse 自己在 `librclone-rse/` 中的 rc 调用例外；这些调用由 `go vet` 和 `go test` 检查，而 Go 下载模块时会对照 `librclone-rse/go.sum` 校验这些模块。
+- 编译进 rse 的 rclone 是 Go 代码，上述检查都不覆盖它，只有 rse 自己在 `librse/librclone-rse/` 中的 rc 调用例外；这些调用由 `go vet` 和 `go test` 检查，而 Go 下载模块时会对照 `librse/librclone-rse/go.sum` 校验这些模块。
 - Kani 只能在界限内证明性质，模糊测试则只尝试样本。以下内容没有得到证明：对经过混淆的密码的解码，以及地址、ssh 选项、连接字符串和配置文件的读取器；对每个短输入的测试和模糊测试会检查它们。
 
 ## 前置要求
@@ -164,7 +164,7 @@ rse 会处理密码、ssh 登录以及远程服务器上的文件，因此其代
    cargo install --locked rse
    ```
 
-首次构建会编译 rclone 和 `librclone-rse/` 里 rse 自己加的部分，需要一分钟以上。因为包含了整个 rclone，二进制文件约 90–115 MB。构建时会用 `librclone.h` 核对手写的绑定，rclone 导出的四个函数一旦变化，构建就会失败；在 glibc 上，rse 手写声明的那个 libintl 函数也会这样核对。
+首次构建会编译 rclone 和 `librse/librclone-rse/` 里 rse 自己加的部分，需要一分钟以上。因为包含了整个 rclone，二进制文件约 90–115 MB。构建时会用 `librclone.h` 核对手写的绑定，rclone 导出的四个函数一旦变化，构建就会失败；在 glibc 上，rse 手写声明的那个 libintl 函数也会这样核对。
 
 ### 从发布的压缩包安装
 
@@ -203,7 +203,7 @@ cargo build --release --locked
 
 | 变量 | 作用 |
 |----------|--------|
-| `RSE_RCLONE_VERSION` | 换用其他 rclone 版本构建（默认是 `librclone-rse/go.mod` 固定的 `v1.75.2`）；Go 会下载它 |
+| `RSE_RCLONE_VERSION` | 换用其他 rclone 版本构建（默认是 `librse/librclone-rse/go.mod` 固定的 `v1.75.2`）；Go 会下载它 |
 | `RSE_LIBRCLONE_DIR` | 存放预先构建好的 `librclone.a` 和 `librclone.h` 的目录；完全跳过 Go 构建（离线构建、打包） |
 | `GO` | 使用的 Go 程序 |
 | `GOTOOLCHAIN` | 原样传给 Go；未设置时 rse 将其设为 `local`，这样 Go 版本过旧时会直接报错，而不是去下载工具链 |
@@ -692,10 +692,10 @@ ssh 就是这样运行 `SSH_ASKPASS` 程序的，因此这类程序可以直接�
 ## 测试
 
 ```bash
-cargo test                       # unit, snapshot and integration tests
-cargo clippy --all-targets       # pedantic, unwrap_used and expect_used are errors
-cargo fmt --check
-(cd librclone-rse && go vet ./... && go test ./...)   # rse's own rc calls, built into librclone
+cargo test --workspace           # unit, snapshot and integration tests
+cargo clippy --workspace --all-targets   # pedantic, unwrap_used and expect_used are errors
+cargo fmt --all --check
+(cd librse/librclone-rse && go vet ./... && go test ./...)   # rse's own rc calls, built into librclone
 ```
 
 - 单元测试用模拟后端驱动界面逻辑；屏幕快照由 [insta](https://insta.rs) 保存（有意改动后运行 `cargo insta review`）。

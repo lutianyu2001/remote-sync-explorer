@@ -98,7 +98,7 @@ pub unsafe fn set_system_messages() {
     let locales: &[&std::ffi::CStr] =
         if chinese { &[c"zh_CN.UTF-8", c"zh_CN.utf8"] } else { &[c"C"] };
     #[cfg(feature = "embedded")]
-    crate::rclone::ffi::wait_for_go();
+    librse::rclone::wait_for_go();
     // Rust leaves LC_CTYPE at "C" (ASCII); without this glibc turns Chinese into "?".
     // SAFETY: both strings are NUL-terminated literals; glibc takes its own lock for the
     // text domains.

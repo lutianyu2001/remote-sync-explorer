@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	// PartialSuffix ends the name a file is written under until it is complete. rsync,
-	// rse's other engine, keeps its partial files in a directory of this name.
+	// PartialSuffix ends the name a file is written under until it is complete, unless the
+	// call names another (partialSuffix). rsync, rse's other engine, keeps its partial
+	// files in a directory of this name.
 	PartialSuffix = ".rse-partial"
 	// tailSize is how much of a partial file's end is compared with the source before
 	// resuming it.
@@ -31,6 +32,8 @@ const (
 // job is one rse/copy call.
 type job struct {
 	fsrc, fdst fs.Fs
+	// partial ends the names of partial files; "" for PartialSuffix.
+	partial string
 	// target writes partial files on fdst; nil when it cannot.
 	target target
 	// chunks says how to send files in chunks; nil sends them whole.
@@ -72,7 +75,7 @@ func (j *job) file(ctx context.Context, remote string, src fs.Object) error {
 		return nil
 	}
 	// An empty file has nothing to resume, and writing it would leave no partial file.
-	if j.target == nil || src.Size() <= 0 || len(path.Base(remote))+len(PartialSuffix) > maxName {
+	if j.target == nil || src.Size() <= 0 || len(path.Base(remote))+len(j.suffix()) > maxName {
 		mode, give, err := j.fileMode(ctx, remote, src, dst != nil)
 		if err != nil {
 			return err
@@ -124,11 +127,35 @@ func (j *job) serverSideMove(ctx context.Context, remote string, src fs.Object) 
 	return true, nil
 }
 
-// resumableCopy copies src to remote on fdst through remote+PartialSuffix, which it
+// suffix ends the name a file is written under until it is complete.
+func (j *job) suffix() string {
+	if j.partial == "" {
+		return PartialSuffix
+	}
+	return j.partial
+}
+
+// validSuffix says whether s can end the names of partial files: one path component of
+// ASCII letters, digits, ".", "_" and "-", as the Rust side takes.
+func validSuffix(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '.', c == '_', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// resumableCopy copies src to remote on fdst through remote+j.suffix(), which it
 // resumes when it is a prefix of src and leaves in place when stopped or failing.
 // replaced says whether fdst has a file at remote.
 func (j *job) resumableCopy(ctx context.Context, remote string, src fs.Object, sameConfig, replaced bool) (err error) {
-	part := remote + PartialSuffix
+	part := remote + j.suffix()
 	size := src.Size()
 	mode, give, err := j.fileMode(ctx, remote, src, replaced)
 	if err != nil {

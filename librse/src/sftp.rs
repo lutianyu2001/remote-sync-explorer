@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::librse::Failure;
-use crate::librse::shell::ShellDir;
+use crate::Failure;
+use crate::shell::ShellDir;
 
 /// How many requests are under way at once.
 pub const WINDOW: usize = 64;

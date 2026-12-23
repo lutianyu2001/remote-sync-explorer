@@ -1,8 +1,8 @@
-//! Deletes, moves and copies inside one machine by its own commands: [`crate::librse::command`],
+//! Deletes, moves and copies inside one machine by its own commands: [`librse::command`],
 //! with what a command that failed says in rse's words.
 
-pub use crate::librse::Failure;
-pub use crate::librse::command::*;
+pub use librse::Failure;
+pub use librse::command::*;
 
 /// Why a command of the machine's own did not succeed, as rse says it.
 pub fn said(failure: Failure) -> String {

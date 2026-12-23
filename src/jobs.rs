@@ -73,71 +73,32 @@ pub struct Transfer {
     pub keep_permissions: bool,
 }
 
-/// The program that carries out a job.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Engine {
-    Rclone,
-    Rsync,
-    /// The machine's own `rm`, `mv` and `cp` (see [`crate::hostops`]).
-    Host,
-    /// sftp spoken by rse itself, many requests at once, to remove what is on a server
-    /// that runs no command (see [`crate::librse::sftp`]).
-    Sftp,
-}
-
-impl Engine {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Rclone => "rclone",
-            Self::Rsync => "rsync",
-            Self::Host => "sh",
-            Self::Sftp => "sftp",
-        }
-    }
-}
+pub use librse::transfer::Engine;
 
 impl Transfer {
+    /// This transfer as librse knows one.
+    pub fn plain(&self) -> librse::transfer::Transfer {
+        librse::transfer::Transfer {
+            kind: match self.kind {
+                OpKind::Copy => librse::transfer::Kind::Copy,
+                OpKind::Move => librse::transfer::Kind::Move,
+                OpKind::Delete => librse::transfer::Kind::Delete,
+            },
+            src_dir: self.src_dir.place(),
+            name: self.name.clone(),
+            is_dir: self.is_dir,
+            dst_dir: self.dst_dir.as_ref().map(Location::place),
+            overwrite: self.overwrite,
+            keep_permissions: self.keep_permissions,
+        }
+    }
+
     /// The rc method and its parameters (without `_async`). A copy or move without a
     /// target is an error, never a fallback to something else.
     pub fn rc_call(&self) -> Result<(&'static str, Value), String> {
-        let src = self.src_dir.join(&self.name);
-        let dst = self.dst_dir.as_ref().map(|d| d.join(&self.name));
-        let moving = self.kind == OpKind::Move;
-        Ok(match (self.kind, self.is_dir, dst) {
-            (OpKind::Copy | OpKind::Move, false, Some(_)) => {
-                let dst_dir = self.dst_dir.as_ref().unwrap_or(&self.src_dir);
-                let (src_fs, dst_fs) = (self.src_dir.fs_string(), dst_dir.fs_string());
-                let p = api::copy_params(&src_fs, &self.name, &dst_fs, &self.name, false, moving);
-                (api::COPY, self.with_permissions(p))
-            }
-            (OpKind::Copy | OpKind::Move, true, Some(dst)) => {
-                let (src_fs, dst_fs) = (src.fs_string(), dst.fs_string());
-                (
-                    api::COPY,
-                    self.with_permissions(api::copy_params(&src_fs, "", &dst_fs, "", true, moving)),
-                )
-            }
-            (OpKind::Delete, false, _) => {
-                ("operations/deletefile", in_dir(&self.src_dir, &self.name))
-            }
-            (OpKind::Delete, true, _) => ("operations/purge", in_dir(&self.src_dir, &self.name)),
-            (OpKind::Copy | OpKind::Move, _, None) => {
-                return Err(format!(
-                    "internal error: {} of {} has no target",
-                    self.kind.verb(),
-                    self.name
-                ));
-            }
+        self.plain().rc_call().map_err(|_| {
+            format!("internal error: {} of {} has no target", self.kind.verb(), self.name)
         })
-    }
-
-    /// `params` of [`api::COPY`], asking it to keep the source's permissions when the
-    /// transfer does.
-    fn with_permissions(&self, mut params: Value) -> Value {
-        if self.keep_permissions {
-            params["keepPermissions"] = json!(true);
-        }
-        params
     }
 
     /// The endpoints the job needs shown to run, by [`endpoint_key`].
@@ -169,10 +130,6 @@ impl Transfer {
 /// drives) `Report.pdf` replaces `report.pdf`.
 pub fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
-}
-
-fn in_dir(dir: &Location, name: &str) -> Value {
-    json!({ "fs": dir.fs_string(), "remote": name })
 }
 
 /// The longest a job waits before it is tried again.

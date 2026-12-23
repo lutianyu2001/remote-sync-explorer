@@ -1,0 +1,69 @@
+[package]
+name = "librse"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Library of remote sync engine: copies, moves and deletes on servers and cloud storage, by rsync through the system ssh and a built-in rclone"
+license = "Apache-2.0"
+repository = "https://github.com/lutianyu2001/remote-sync-explorer"
+documentation = "https://docs.rs/librse"
+readme = "README.md"
+keywords = ["rsync", "rclone", "sftp", "ssh", "file-transfer"]
+categories = ["filesystem", "network-programming"]
+
+build = "build.rs"
+
+[lib]
+doctest = false
+
+# docs.rs builds without Go and without a network, so without the built-in rclone.
+[package.metadata.docs.rs]
+no-default-features = true
+features = ["rcd"]
+
+[features]
+default = ["rclone"]
+# rclone linked into the program as a static library (needs Go at build time).
+rclone = ["rclone-api", "dep:proc-macro2"]
+# An external `rclone rcd` reached over HTTP.
+rcd = ["rclone-api", "dep:ureq", "dep:base64"]
+# The calls both make, with no rclone to answer them.
+rclone-api = ["dep:serde", "dep:serde_json", "dep:thiserror"]
+
+[dependencies]
+base64 = { version = "0.23.1", optional = true }
+rustix = { version = "1.1.5", features = ["process"] }
+serde = { version = "1.0.229", features = ["derive"], optional = true }
+serde_json = { version = "1.0.154", optional = true }
+thiserror = { version = "2.0.21", optional = true }
+ureq = { version = "3.5.0", optional = true }
+
+[build-dependencies]
+# build.rs reads the hand-written C declarations as tokens.
+proc-macro2 = { version = "1.0.107", optional = true }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+# unsafe only where a function allows it by name: the calls into librclone.
+unsafe_code = "deny"
+improper_ctypes = "deny"
+improper_ctypes_definitions = "deny"
+clashing_extern_declarations = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"
+# Pedantic noise: #[must_use] on nearly every getter, and # Errors / # Panics doc sections
+# on every fallible function.
+must_use_candidate = "allow"
+return_self_not_must_use = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

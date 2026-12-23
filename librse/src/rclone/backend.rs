@@ -6,6 +6,35 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+/// What went wrong on this side of rclone, for a program that says it in its own words
+/// ([`word_with`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Local {
+    #[error("rclone has been shut down")]
+    ShutDown,
+    #[error("invalid rc call: {error}")]
+    BadCall { error: String },
+    #[error("invalid JSON from rclone: {error}")]
+    BadJson { error: String },
+    #[error("unexpected reply from {method}: {error}")]
+    UnexpectedReply { method: String, error: String },
+    #[error("{method} did not return a jobid")]
+    NoJobId { method: String },
+    #[error("cannot reach rclone rcd at {url}: {error}")]
+    Unreachable { url: String, error: String },
+    #[error("reading reply from rcd: {error}")]
+    BadReply { error: String },
+}
+
+/// How the program says a [`Local`] error.
+static WORDS: std::sync::OnceLock<fn(&Local) -> String> = std::sync::OnceLock::new();
+
+/// Has every [`Local`] error from now on said as `word` says it, in place of English: for
+/// a program whose messages are in its user's language. The first call counts.
+pub fn word_with(word: fn(&Local) -> String) {
+    let _ = WORDS.set(word);
+}
+
 /// An error returned by an rc call, or a failure to reach rclone at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
@@ -13,11 +42,19 @@ pub struct RpcError {
     /// HTTP-style status code from rclone; 0 when rclone could not be reached.
     pub status: i32,
     pub message: String,
+    /// Set when the error is not rclone's own words but made here.
+    pub local: Option<Local>,
 }
 
 impl RpcError {
     pub fn new(status: i32, message: impl Into<String>) -> Self {
-        Self { status, message: message.into() }
+        Self { status, message: message.into(), local: None }
+    }
+
+    /// An error made here, in the program's words for it ([`word_with`]), or in English.
+    pub fn local(status: i32, local: Local) -> Self {
+        let message = WORDS.get().map_or_else(|| local.to_string(), |word| word(&local));
+        Self { status, message, local: Some(local) }
     }
 
     /// Builds an error from rclone's error JSON (`{"error": "...", "status": 500, ...}`).
@@ -41,30 +78,52 @@ pub trait Backend: Send + Sync {
     /// Releases rclone. No call may follow.
     fn finalize(&self) {}
 
-    /// A short description for `--version`.
-    fn describe(&self) -> String;
+    /// Which rclone this is, for `--version`.
+    fn describe(&self) -> Description;
 }
 
-#[cfg(any(feature = "embedded", feature = "rcd", test))]
+/// Which rclone a [`Backend`] calls.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Description {
+    #[error("embedded librclone")]
+    Embedded,
+    #[error("rclone rcd at {url}")]
+    Rcd { url: String },
+    #[error("{0}")]
+    Other(String),
+}
+
+/// A plain `http://` address of an rcd on another machine, which [`Http::new`] refuses.
+#[cfg(feature = "rcd")]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "refusing {url}: plain http would send passwords readable over the network; use https, \
+     or http to localhost"
+)]
+pub struct PlainHttp {
+    pub url: String,
+}
+
+#[cfg(any(feature = "rclone", feature = "rcd", test))]
 fn parse_reply(status: i32, output: &str) -> Result<Value, RpcError> {
     if status == 200 {
         if output.trim().is_empty() {
             return Ok(Value::Object(serde_json::Map::new()));
         }
         serde_json::from_str(output)
-            .map_err(|e| RpcError::new(status, tr!("rclone-bad-json", error = e.to_string())))
+            .map_err(|e| RpcError::local(status, Local::BadJson { error: e.to_string() }))
     } else {
         Err(RpcError::from_output(status, output))
     }
 }
 
 /// rclone linked into this process through librclone.
-#[cfg(feature = "embedded")]
+#[cfg(feature = "rclone")]
 pub struct Embedded {
     finalized: std::sync::atomic::AtomicBool,
 }
 
-#[cfg(feature = "embedded")]
+#[cfg(feature = "rclone")]
 impl Embedded {
     /// Initializes the embedded rclone (once per process).
     pub fn new() -> Self {
@@ -73,26 +132,26 @@ impl Embedded {
     }
 }
 
-#[cfg(feature = "embedded")]
+#[cfg(feature = "rclone")]
 impl Default for Embedded {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(feature = "embedded")]
+#[cfg(feature = "rclone")]
 impl Backend for Embedded {
     fn rpc(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         use std::sync::atomic::Ordering;
         if self.finalized.load(Ordering::SeqCst) {
-            return Err(RpcError::new(0, tr!("rclone-shut-down")));
+            return Err(RpcError::local(0, Local::ShutDown));
         }
         let (status, output) =
             super::ffi::rpc(method, &input.to_string()).map_err(|e| match e {
                 super::ffi::CallError::Nul(e) => {
-                    RpcError::new(0, tr!("rclone-bad-call", error = e.to_string()))
+                    RpcError::local(0, Local::BadCall { error: e.to_string() })
                 }
-                super::ffi::CallError::ShutDown => RpcError::new(0, tr!("rclone-shut-down")),
+                super::ffi::CallError::ShutDown => RpcError::local(0, Local::ShutDown),
             })?;
         parse_reply(status, &output)
     }
@@ -104,8 +163,8 @@ impl Backend for Embedded {
         }
     }
 
-    fn describe(&self) -> String {
-        tr!("backend-embedded")
+    fn describe(&self) -> Description {
+        Description::Embedded
     }
 }
 
@@ -124,10 +183,10 @@ impl Http {
     /// # Errors
     /// Refuses plain `http://` to anything but this machine: the password, rclone.conf
     /// and every password typed into rse would cross the network readable by anyone.
-    pub fn new(url: &str, user: Option<&str>, pass: Option<&str>) -> Result<Self, String> {
+    pub fn new(url: &str, user: Option<&str>, pass: Option<&str>) -> Result<Self, PlainHttp> {
         use base64::Engine;
         if !private_url(url) {
-            return Err(tr!("rcd-plain-http", url = url));
+            return Err(PlainHttp { url: url.to_owned() });
         }
         let auth = user.map(|u| {
             let token = base64::engine::general_purpose::STANDARD
@@ -183,21 +242,18 @@ impl Backend for Http {
             req = req.header("Authorization", auth);
         }
         let mut resp = req.send(input.to_string()).map_err(|e| {
-            RpcError::new(
-                0,
-                tr!("rcd-unreachable", url = self.base.as_str(), error = e.to_string()),
-            )
+            RpcError::local(0, Local::Unreachable { url: self.base.clone(), error: e.to_string() })
         })?;
         let status = i32::from(resp.status().as_u16());
         let body = resp
             .body_mut()
             .read_to_string()
-            .map_err(|e| RpcError::new(status, tr!("rcd-bad-reply", error = e.to_string())))?;
+            .map_err(|e| RpcError::local(status, Local::BadReply { error: e.to_string() }))?;
         parse_reply(status, &body)
     }
 
-    fn describe(&self) -> String {
-        tr!("backend-rcd", url = self.base.as_str())
+    fn describe(&self) -> Description {
+        Description::Rcd { url: self.base.clone() }
     }
 }
 
@@ -304,8 +360,8 @@ impl Backend for FakeBackend {
         (self.handler)(method, &input)
     }
 
-    fn describe(&self) -> String {
-        "fake backend".to_owned()
+    fn describe(&self) -> Description {
+        Description::Other("fake backend".to_owned())
     }
 }
 

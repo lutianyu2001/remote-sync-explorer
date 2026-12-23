@@ -296,6 +296,7 @@ fn main() {
         std::process::exit(system_ssh::askpass_main(&socket));
     }
     set_language(language_before_parsing());
+    rse::rclone::use_own_words();
     let cli = parse_cli();
     // `rse help` is `rse --help`; a directory named help is opened as `./help`.
     if cli.left.as_deref() == Some("help") && cli.right.is_none() {
@@ -332,7 +333,9 @@ fn make_backend(cli: &Cli) -> Result<Arc<dyn Backend>> {
             let user = cli.rc_user.clone().or_else(|| env("RCLONE_RC_USER"));
             let pass = cli.rc_pass.clone().or_else(|| env("RCLONE_RC_PASS"));
             let http = rse::rclone::Http::new(url, user.as_deref(), pass.as_deref());
-            return Ok(Arc::new(http.map_err(anyhow::Error::msg)?));
+            return Ok(Arc::new(
+                http.map_err(|e| anyhow::anyhow!(tr!("rcd-plain-http", url = e.url.as_str())))?,
+            ));
         }
         #[cfg(not(feature = "rcd"))]
         bail!("{}", tr!("startup-no-rcd", url = url.as_str()));
@@ -348,9 +351,13 @@ fn print_version(backend: &dyn Backend) {
     print_out(&format!("rse {} (remote-sync-explorer)\n", env!("CARGO_PKG_VERSION")));
     let running =
         api::version(backend).unwrap_or_else(|e| tr!("version-unknown", error = e.to_string()));
-    let built = env!("RSE_RCLONE_VERSION");
-    let line =
-        tr!("version-rclone", running = running, backend = backend.describe(), built = built);
+    let built = librse::rclone::RCLONE_VERSION;
+    let line = tr!(
+        "version-rclone",
+        running = running,
+        backend = rse::rclone::described(&backend.describe()),
+        built = built
+    );
     print_out(&format!("{}\n", shown(&line)));
 }
 

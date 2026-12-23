@@ -67,7 +67,7 @@ fn version_names_both_versions() {
     let (ok, out, _) = rse(&["--version"], &[]);
     assert!(ok);
     assert!(out.starts_with("rse "), "{out}");
-    assert!(out.contains(&format!("rclone {}", env!("RSE_RCLONE_VERSION"))), "{out}");
+    assert!(out.contains(&format!("rclone {}", librse::rclone::RCLONE_VERSION)), "{out}");
 }
 
 #[test]

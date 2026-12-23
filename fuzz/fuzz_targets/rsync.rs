@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use libfuzzer_sys::arbitrary::{self, Arbitrary};
 use libfuzzer_sys::fuzz_target;
 use rse::fuzz::RsyncProgress;
-use rse::rsync::{Op, Relay, RsyncRemote, Side, args, server_args};
+use rse::rsync::{Op, Options, Relay, RsyncRemote, Side, args, server_args};
 
 #[derive(Arbitrary, Debug)]
 enum Input {
@@ -62,7 +62,7 @@ fuzz_target!(|input: Input| match input {
 fn other_server(handed: &[String], moving: bool, pull: bool, checksum: bool, path: &str) {
     let op = if moving { Op::Move } else { Op::Copy };
     let relay = if pull { Relay::Pull } else { Relay::Push };
-    let Some(args) = server_args(handed, op, relay, checksum, path) else { return };
+    let Some(args) = server_args(handed, op, relay, &Options { checksum, ..Options::default() }, path) else { return };
     let args: Vec<&str> = args.iter().map(|a| a.to_str().expect("UTF-8")).collect();
     let [server, options @ .., dot, last] = &args[..] else { panic!("{args:?}") };
     assert_eq!((*server, *dot), ("--server", "."), "{args:?}");
@@ -113,7 +113,7 @@ fn command_line(t: &Transfer) {
     let there = r.side(remote);
     let op = if moving { Op::Move } else { Op::Copy };
     let (src, dst) = if upload { (&here, &there) } else { (&there, &here) };
-    let a = args(op, src, dst, name, checksum);
+    let a = args(op, src, dst, name, &Options { checksum, ..Options::default() });
     let a: Vec<&[u8]> =
         a.iter().map(|a| std::os::unix::ffi::OsStrExt::as_bytes(a.as_os_str())).collect();
     let end = a.iter().position(|a| *a == b"--").expect("--");

@@ -64,7 +64,7 @@ func (j *job) sourceMode(ctx context.Context, remote string) (os.FileMode, error
 // away where read is.
 func (j *job) targetUmask(ctx context.Context) (os.FileMode, error) {
 	j.perms.once.Do(func() {
-		name := fmt.Sprintf(".rse-umask.%d%s", rand.Uint64(), PartialSuffix)
+		name := fmt.Sprintf(".rse-umask.%d%s", rand.Uint64(), j.suffix())
 		var got os.FileMode
 		got, j.perms.err = j.target.probe(ctx, name)
 		rw := 0o666 &^ got & 0o666

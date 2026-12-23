@@ -15,7 +15,7 @@ it shows an earlier listing instead of waiting. How to use rse is in the
 | Pane state | `src/app.rs` (`Pane`, `Shown`, `Refresh`) | what a pane shows, and how up to date it is |
 | Kept listings | `src/listings.rs` | the last 200 directories listed this session |
 | Browse workers | `src/exec.rs` (`browse_worker`, `list_entries`) | run listings as rclone jobs, stop those nobody waits for |
-| Listing jobs | `src/rclone/api.rs` (`list_job`, `listed`) | start `operations/list` as a job with its own timeouts |
+| Listing jobs | `librse/src/rclone/api.rs` (`list_job`, `listed`) | start `operations/list` as a job with its own timeouts |
 | Keepalive watch | `src/rclone/heartbeat.rs` | read ssh's log, tell unanswered keepalives |
 | ssh masters | `src/rclone/system_ssh.rs` (`open`, `keepalive_of`, `watch`) | start masters with keepalives, start and stop their watch |
 | Footer | `src/ui/panes.rs` (`refresh_note`, `with_wait`, `draw_list`) | the line under the list, and the rows while loading |

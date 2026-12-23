@@ -1,9 +1,9 @@
-//! Copies and moves with rsync: [`crate::librse::rsync`], with rse's own places, progress and
+//! Copies and moves with rsync: [`librse::rsync`], with rse's own places, progress and
 //! words.
 
 use std::path::PathBuf;
 
-pub use crate::librse::rsync::*;
+pub use librse::rsync::*;
 
 use crate::hostops::Failure;
 use crate::location::Location;
@@ -16,22 +16,7 @@ pub fn local(loc: &Location) -> Side {
 
 /// rsync's progress as a job reports its own.
 pub fn stats(stats: Stats) -> api::Stats {
-    let transferring = stats.transferring.into_iter().map(|t| api::Transferring {
-        name: t.name,
-        bytes: t.bytes,
-        size: t.size,
-    });
-    api::Stats {
-        bytes: stats.bytes,
-        total_bytes: stats.total_bytes,
-        speed: stats.speed,
-        eta: stats.eta,
-        transfers: stats.transfers,
-        errors: stats.errors,
-        last_error: stats.last_error,
-        transferring: transferring.collect(),
-        ..api::Stats::default()
-    }
+    librse::transfer::Stats::from(stats).into()
 }
 
 /// Why rsync did not succeed, as rse says it.

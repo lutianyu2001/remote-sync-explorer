@@ -31,7 +31,7 @@ pub const REVIEWS: &str = "audit/reviews";
 /// strings): read as tokens, where `unsafe` or `global_asm` brings them back. Here the
 /// message key `names-unsafe` (src/app.rs), and the declarations build.rs compares the
 /// files with.
-const ONLY_IN_COMMENTS: &[&str] = &["build.rs", "src/app.rs"];
+const ONLY_IN_COMMENTS: &[&str] = &["build.rs", "librse/build.rs", "src/app.rs"];
 
 /// What is never reviewed here: the dependencies' code, which their audits cover (see
 /// supply-chain/), the fuzz targets and the audit's own code.

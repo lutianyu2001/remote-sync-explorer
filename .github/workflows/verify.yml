@@ -174,7 +174,7 @@ jobs:
         id: rclone
         if: steps.go.outcome == 'success'
         run: |
-          version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' build.rs | grep -o 'v[0-9.]*')
+          version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' librse/build.rs | grep -o 'v[0-9.]*')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "RSE_LIBRCLONE_DIR=$HOME/librclone" >> "$GITHUB_ENV"
       # As the vendor/ cache above.
@@ -184,7 +184,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/librclone
-          key: librclone-${{ runner.os }}-${{ steps.rclone.outputs.version }}-${{ hashFiles('scripts/build-librclone.sh', 'librclone-rse/**') }}
+          key: librclone-${{ runner.os }}-${{ steps.rclone.outputs.version }}-${{ hashFiles('scripts/build-librclone.sh', 'librse/librclone-rse/**') }}
       - name: Build librclone
         if: steps.go.outcome == 'success' && steps.librclone.outputs.cache-hit != 'true'
         run: scripts/build-librclone.sh ~/librclone

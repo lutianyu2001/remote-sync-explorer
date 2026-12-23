@@ -10,7 +10,7 @@ readme = "README.md"
 # Only for working in this repository: the offline vendor/ setup does not apply to an
 # install from crates.io, which downloads the dependencies itself; the results of the
 # security audit in audit/, its records and documents are read in the repository, scripts/
-# and cargo-about's about.* are run by CI and the release job alone (build.rs builds
+# and cargo-about's about.* are run by CI and the release job alone (librse's build.rs builds
 # librclone itself), and the other files listed only by the repository's tools.
 exclude = [
     ".cargo/", ".github/", ".gitignore", "about.hbs", "about.toml", "audit/", "clippy.toml", "deny.toml",
@@ -25,7 +25,7 @@ build = "build.rs"
 # already depend on, and never built by cargo build or cargo test, which build rse alone. fuzz/ is a
 # workspace of its own (see SUPPLY_CHAIN.md): its tools stay out of this Cargo.lock and
 # out of what users build.
-members = [".", "xtask"]
+members = [".", "librse", "xtask"]
 exclude = ["fuzz"]
 
 [lib]
@@ -40,14 +40,13 @@ path = "src/main.rs"
 [features]
 default = ["embedded"]
 # Link rclone into the binary as a static library (needs Go at build time).
-embedded = ["dep:signal-hook-registry"]
+embedded = ["librse/rclone", "dep:signal-hook-registry"]
 # Talk to an external `rclone rcd` over HTTP.
-rcd = ["dep:ureq", "dep:base64"]
+rcd = ["librse/rcd"]
 
 [dependencies]
 aes = "0.8.4"
 anyhow = "1.0.104"
-base64 = { version = "0.23.1", optional = true }
 clap = { version = "4.6.7", features = ["derive", "string", "unicode"] }
 crossbeam-channel = "0.5.17"
 crossterm = "0.29.0"
@@ -56,6 +55,7 @@ jiff = "1.0.2"
 layeredcfg = "0.2.1"
 lazyui-ratatui = "0.3.0"
 libc = "0.2.191"
+librse = { version = "0.1.0", path = "librse", default-features = false, features = ["rclone-api"] }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 rpassword = "7.5.4"
 rustix = { version = "1.1.5", features = ["fs", "process", "pty", "stdio", "termios"] }
@@ -66,7 +66,6 @@ sys-locale = "0.3.2"
 thiserror = "2.0.21"
 toml = "1.1.8"
 unicode-segmentation = "1.13.3"
-ureq = { version = "3.5.0", optional = true }
 vt100 = "0.18.1"
 
 [build-dependencies]

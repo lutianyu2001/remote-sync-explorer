@@ -1,18 +1,14 @@
-//! A machine as a shell reaches it: the commands that open a terminal there and run a
-//! command line there, and its directories.
+//! A machine as a shell reaches it: the command that runs a command line there, and its
+//! directories.
 
-/// How to reach a shell on a server.
+/// How a command line is run on a machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellTarget {
-    /// The command that opens a terminal on the server; the remote command goes last.
-    pub open: Vec<String>,
-    /// A command that runs its last argument on the server, never asking anything.
+    /// A command that runs its last argument on the machine, never asking anything.
     pub run: Vec<String>,
-    /// The fs root on the server, as rclone's sftp backend reads it: absolute, or relative
-    /// to the login directory.
+    /// The fs root on the machine, as rclone's sftp backend reads it: absolute, or
+    /// relative to the login directory.
     pub root: String,
-    /// Environment for `open` beyond rse's own.
-    pub env: Vec<(String, String)>,
 }
 
 /// A directory on the server, as the shell reaches it.
@@ -26,8 +22,7 @@ pub enum ShellDir {
 impl ShellTarget {
     /// The local disk, from `root` (`/`).
     pub fn local(root: &str) -> Self {
-        let sh = vec!["/bin/sh".to_owned(), "-c".to_owned()];
-        Self { open: sh.clone(), run: sh, root: root.to_owned(), env: Vec::new() }
+        Self { run: vec!["/bin/sh".to_owned(), "-c".to_owned()], root: root.to_owned() }
     }
 
     /// The pane's path of the directory `cwd` on the server, whose login directory is

@@ -37,7 +37,45 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-pub use crate::librse::shell::{ShellDir, ShellTarget};
+pub use librse::shell::ShellDir;
+
+/// How to reach a shell on a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellTarget {
+    /// The command that opens a terminal on the server; the remote command goes last.
+    pub open: Vec<String>,
+    /// A command that runs its last argument on the server, never asking anything.
+    pub run: Vec<String>,
+    /// The fs root on the server, as rclone's sftp backend reads it: absolute, or relative
+    /// to the login directory.
+    pub root: String,
+    /// Environment for `open` beyond rse's own.
+    pub env: Vec<(String, String)>,
+}
+
+impl ShellTarget {
+    /// The local disk, from `root` (`/`).
+    pub fn local(root: &str) -> Self {
+        let run = librse::shell::ShellTarget::local(root).run;
+        Self { open: run.clone(), run, root: root.to_owned(), env: Vec::new() }
+    }
+
+    /// The part librse runs commands with.
+    pub fn reach(&self) -> librse::shell::ShellTarget {
+        librse::shell::ShellTarget { run: self.run.clone(), root: self.root.clone() }
+    }
+
+    /// The pane's path of the directory `cwd` on the server, whose login directory is
+    /// `home`: what [`Self::dir`] leads back from. `None` for a directory outside the root.
+    pub fn path_of(&self, cwd: &str, home: &str) -> Option<String> {
+        self.reach().path_of(cwd, home)
+    }
+
+    /// The directory of a path in the fs.
+    pub fn dir(&self, path: &str) -> ShellDir {
+        self.reach().dir(path)
+    }
+}
 
 use crate::event::Event;
 
@@ -790,7 +828,7 @@ mod tests {
             if let Some(path) = path {
                 let back = match t.dir(path) {
                     ShellDir::Absolute(p) => p,
-                    ShellDir::Home(p) => crate::librse::shell::join("/home/me/", &p),
+                    ShellDir::Home(p) => librse::shell::join("/home/me/", &p),
                 };
                 assert_eq!(back.trim_end_matches('/'), cwd.trim_end_matches('/'), "{root:?}");
             }

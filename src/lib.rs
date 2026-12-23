@@ -4,6 +4,7 @@
 #[macro_use]
 pub mod i18n;
 
+pub mod agent;
 pub mod app;
 pub mod bookmarks;
 pub mod config;
@@ -18,7 +19,6 @@ pub mod hitmap;
 pub mod hostops;
 pub mod jobs;
 pub mod keymap;
-pub mod librse;
 pub mod listings;
 pub mod location;
 pub mod rclone;

@@ -52,12 +52,14 @@ func init() {
 - chunkRetries - how many more times a failed chunk is sent (default 0)
 - chunkDelayMs - how long the first retry of a chunk waits, in milliseconds (default 2000)
 - chunkBackoff - true to double the wait of each further retry, up to 5 minutes (default true)
+- partialSuffix - what ends the name of a file not yet complete (default ".rse-partial"):
+  letters, digits, ".", "_" and "-"
 
 Files that are already the same on the destination are skipped. Files are written to
-their name plus ".rse-partial" and renamed when complete; a partial file left by a
+their name plus partialSuffix and renamed when complete; a partial file left by a
 stopped or failed job is resumed if its source has not changed since. A directory
-copy leaves out files whose names end in ".rse-partial" and directories named
-".rse-partial" (rsync's), whoever made them. Run with _async=true and stop with job/stop as any
+copy leaves out files whose names end in partialSuffix and directories named
+so (rsync's), whoever made them. Run with _async=true and stop with job/stop as any
 other job; core/stats for its group reports its progress.
 `,
 	})
@@ -162,6 +164,12 @@ func rcCopy(ctx context.Context, in rc.Params) (rc.Params, error) {
 			return nil, err
 		}
 	}
+	if j.partial, err = optionalString(in, "partialSuffix"); err != nil {
+		return nil, err
+	}
+	if j.partial != "" && !validSuffix(j.partial) {
+		return nil, rc.NewErrParamInvalid(errors.New("partialSuffix is not a plain name"))
+	}
 	if j.chunks, err = chunkingParams(in); err != nil {
 		return nil, err
 	}
@@ -221,11 +229,11 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 		for _, entry := range entries {
 			switch x := entry.(type) {
 			case fs.Object:
-				if !strings.HasSuffix(x.Remote(), PartialSuffix) && !inPartialDir(x.Remote()) {
+				if !strings.HasSuffix(x.Remote(), j.suffix()) && !j.inPartialDir(x.Remote()) {
 					files = append(files, x)
 				}
 			case fs.Directory:
-				if !inPartialDir(x.Remote()) {
+				if !j.inPartialDir(x.Remote()) {
 					dirs = append(dirs, x.Remote())
 				}
 			}
@@ -339,10 +347,10 @@ feed:
 	return first
 }
 
-// inPartialDir says whether remote is, or is in, a directory named PartialSuffix: where
-// rsync keeps its partial files.
-func inPartialDir(remote string) bool {
-	return slices.Contains(strings.Split(remote, "/"), PartialSuffix)
+// inPartialDir says whether remote is, or is in, a directory named as partial files end:
+// where rsync keeps its partial files.
+func (j *job) inPartialDir(remote string) bool {
+	return slices.Contains(strings.Split(remote, "/"), j.suffix())
 }
 
 // files copies or moves files to their target remotes, as many at once as rclone's

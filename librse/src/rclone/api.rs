@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::backend::{Backend, RpcError};
+use super::backend::{Backend, Local, RpcError};
 
 /// One entry of `operations/list`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -76,7 +76,8 @@ pub struct Stats {
 
 fn decode<T: for<'de> Deserialize<'de>>(method: &str, v: Value) -> Result<T, RpcError> {
     serde_json::from_value(v).map_err(|e| {
-        RpcError::new(0, tr!("rclone-unexpected-reply", method = method, error = e.to_string()))
+        let local = Local::UnexpectedReply { method: method.to_owned(), error: e.to_string() };
+        RpcError::local(0, local)
     })
 }
 
@@ -263,7 +264,7 @@ pub fn submit(b: &dyn Backend, method: &str, mut params: Value) -> Result<i64, R
     let v = b.rpc(method, params)?;
     v.get("jobid")
         .and_then(Value::as_i64)
-        .ok_or_else(|| RpcError::new(0, tr!("rclone-no-jobid", method = method)))
+        .ok_or_else(|| RpcError::local(0, Local::NoJobId { method: method.to_owned() }))
 }
 
 /// # Errors

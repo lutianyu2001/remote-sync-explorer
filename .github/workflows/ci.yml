@@ -46,7 +46,7 @@ jobs:
       - name: rclone version
         id: rclone
         run: |
-          version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' build.rs | grep -o 'v[0-9.]*')
+          version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' librse/build.rs | grep -o 'v[0-9.]*')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "RSE_LIBRCLONE_DIR=$HOME/librclone" >> "$GITHUB_ENV"
       # librclone takes minutes to compile; cache it per OS, rclone version, build script and
@@ -56,13 +56,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/librclone
-          key: librclone-${{ runner.os }}-${{ steps.rclone.outputs.version }}-${{ hashFiles('scripts/build-librclone.sh', 'librclone-rse/**') }}
+          key: librclone-${{ runner.os }}-${{ steps.rclone.outputs.version }}-${{ hashFiles('scripts/build-librclone.sh', 'librse/librclone-rse/**') }}
       - name: Build librclone
         if: steps.librclone.outputs.cache-hit != 'true'
         run: scripts/build-librclone.sh ~/librclone
       # rse's own rc calls, which the archive adds to rclone's.
       - name: Go checks and tests of librclone-rse
-        working-directory: librclone-rse
+        working-directory: librse/librclone-rse
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
@@ -73,8 +73,11 @@ jobs:
           path: target
           key: target-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: target-${{ runner.os }}-
-      - run: cargo fmt --check
+      - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked
+      - run: cargo clippy --all-targets --locked -p librse --features rcd
+      - run: cargo clippy --all-targets --locked -p librse --no-default-features
+      - run: cargo test --locked -p librse --features rcd
       - run: cargo clippy --locked -p xtask
       - run: cargo test --locked -p xtask
       - run: cargo clippy --all-targets --locked --no-default-features --features rcd

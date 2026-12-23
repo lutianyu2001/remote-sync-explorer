@@ -4,7 +4,7 @@
 //! file by file, each a round trip to the server, where `rm -rf` on the server takes one;
 //! and it would copy inside a server by downloading every file and uploading it again,
 //! since sftp has no copy of its own. A server with an rsync of its own copies with that
-//! instead of `cp` ([`rsync_command`], run and read by [`crate::librse::rsync::Running`]).
+//! instead of `cp` ([`rsync_command`], run and read by [`crate::rsync::Running`]).
 //!
 //! The command is an sh script handed to the login shell as `exec /bin/sh -c '…'`, which
 //! every common one (sh, bash, zsh, fish, tcsh) passes on unchanged: the script holds no
@@ -29,8 +29,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::librse::Failure;
-use crate::librse::shell::ShellDir;
+use crate::shell::ShellDir;
+use crate::{Failure, Names};
 
 /// How long a command asked to stop may take before it is killed.
 const STOP_TIME: Duration = Duration::from_secs(10);
@@ -42,7 +42,8 @@ const PROBE_TIME: Duration = Duration::from_secs(10);
 const PROBE: &str = "rse-sh";
 /// What is kept of what a command said.
 const SAID_MAX: usize = 16 * 1024;
-/// Starts the name a copy has, in its target's directory, until it is whole.
+/// Starts the name a copy has, in its target's directory, until it is whole, unless the
+/// [`Names`] given to [`command`] say otherwise.
 pub const COPY_TEMP: &str = ".rse-copy.";
 
 /// What the machine is asked to do.
@@ -56,6 +57,9 @@ pub enum Op {
     /// copied as links and times are kept; permissions are the source's, less the umask
     /// unless `keep_permissions`.
     Copy { from: ShellDir, to: ShellDir, keep_permissions: bool },
+    /// Remove the directory and the directories in it, each only when it is empty: what
+    /// rsync leaves of a directory it moved.
+    RemoveEmptyDirs(ShellDir),
 }
 
 /// Sets the shell variable `name` to the path of `dir`, spelt in octal. The `x` keeps a
@@ -82,7 +86,7 @@ fn assign_bytes(script: &mut String, name: &str, bytes: &[u8], before: &str) {
 }
 
 /// The command line, for a login shell, that runs the machine's own `rsync` with `args`
-/// ([`crate::librse::rsync::args`], both sides paths on that machine), each passed as it is. The
+/// ([`crate::rsync::args`], both sides paths on that machine), each passed as it is. The
 /// watcher ends rsync when standard input closes, as it ends `rm`; rsync then keeps the
 /// file it is in the middle of. Messages come as they are read here.
 pub fn rsync_command(args: &[OsString]) -> String {
@@ -98,7 +102,7 @@ pub fn rsync_command(args: &[OsString]) -> String {
 }
 
 /// The command line, for a login shell, that runs a server's own `rsync` with `args`
-/// ([`crate::librse::rsync::relay_args`]) for a transfer with another server, each passed
+/// ([`crate::rsync::relay_args`]) for a transfer with another server, each passed
 /// as it is. The two ends of the connection to this machine become descriptors 3 and 4,
 /// which rsync's remote shell joins to rsync, and what rsync prints goes with what it
 /// complains of, the one output left. No watcher: standard input carries the transfer, and
@@ -108,14 +112,14 @@ pub fn relay_command(args: &[OsString]) -> String {
 }
 
 /// The command line, for a login shell, that runs a server's own `rsync` with `args`
-/// ([`crate::librse::rsync::server_args`]) as the other end of such a transfer, each
+/// ([`crate::rsync::server_args`]) as the other end of such a transfer, each
 /// passed as it is.
 pub fn relayed_command(args: &[OsString]) -> String {
     plain_rsync("", args, "")
 }
 
 /// The command line that says what the rsync of a server would hand its remote shell:
-/// rsync with `args` ([`crate::librse::rsync::show_handed_args`]), all it writes on
+/// rsync with `args` ([`crate::rsync::show_handed_args`]), all it writes on
 /// standard output.
 fn show_handed_command(args: &[OsString]) -> String {
     plain_rsync("", args, " </dev/null 2>&1")
@@ -134,10 +138,11 @@ fn plain_rsync(before: &str, args: &[OsString], after: &str) -> String {
     format!("exec /bin/sh -c '{script}{after}'")
 }
 
-/// The command line that carries `op` out, for a login shell. `None` for a path that names
+/// The command line that carries `op` out, for a login shell, a copy made under `names`'
+/// name for one. `None` for a path that names
 /// nothing, which `rm -rf` must never be given.
-pub fn command(op: &Op) -> Option<String> {
-    let named = |dir: &ShellDir| match dir {
+pub fn command(op: &Op, names: &Names) -> Option<String> {
+    let has_name = |dir: &ShellDir| match dir {
         ShellDir::Absolute(path) => !path.trim_matches('/').is_empty(),
         ShellDir::Home(path) => !path.is_empty(),
     };
@@ -147,14 +152,22 @@ pub fn command(op: &Op) -> Option<String> {
     let mut script = String::from(r"exec 3<&0; ( read x <&3; kill $$ ) >/dev/null 2>&1 & ");
     match op {
         Op::Delete(entry) => {
-            if !named(entry) {
+            if !has_name(entry) {
                 return None;
             }
             assign(&mut script, "s", entry);
             script.push_str(r#"exec rm -rf -- "$s""#);
         }
+        Op::RemoveEmptyDirs(dir) => {
+            if !has_name(dir) {
+                return None;
+            }
+            assign(&mut script, "s", dir);
+            // `rmdir` refuses a directory that holds something, which is no failure here.
+            script.push_str(r#"find "$s" -depth -type d -exec rmdir {} \; 2>/dev/null; exit 0"#);
+        }
         Op::Move { from, to } => {
-            if !named(from) || !named(to) {
+            if !has_name(from) || !has_name(to) {
                 return None;
             }
             assign(&mut script, "s", from);
@@ -165,7 +178,7 @@ pub fn command(op: &Op) -> Option<String> {
             );
         }
         Op::Copy { from, to, keep_permissions } => {
-            if !named(from) || !named(to) {
+            if !has_name(from) || !has_name(to) {
                 return None;
             }
             // Not the watcher of the others: `cp` cannot take this shell's place, which
@@ -189,7 +202,7 @@ pub fn command(op: &Op) -> Option<String> {
                     r#"else mv -- "$t" "$d"; r=$?; fi; fi; "#,
                     r#"test $r -eq 0 || rm -rf -- "$t"; exit $r"#,
                 ),
-                temp = COPY_TEMP,
+                temp = names.copy(),
                 umask = if *keep_permissions { "" } else { LESS_UMASK },
             );
         }
@@ -251,7 +264,7 @@ impl Hosts {
     }
 
     /// Whether the machine that `run` reaches has sh and an `rsync` that takes the options
-    /// [`crate::librse::rsync::args`] passes ([`crate::librse::rsync::supported`]), asked once. A machine
+    /// [`crate::rsync::args`] passes ([`crate::rsync::supported`]), asked once. A machine
     /// that does not answer is asked again the next time.
     pub fn has_rsync(&self, run: &[String]) -> bool {
         if let Some(known) = self.rsync.lock().ok().and_then(|known| known.get(run).copied()) {
@@ -261,7 +274,7 @@ impl Hosts {
             return false;
         }
         let Some(version) = probe(run, "rsync --version") else { return false };
-        let answer = crate::librse::rsync::supported(version.as_bytes());
+        let answer = crate::rsync::supported(version.as_bytes());
         if let Ok(mut known) = self.rsync.lock() {
             known.insert(run.to_vec(), answer);
         }
@@ -271,8 +284,8 @@ impl Hosts {
 
 impl Hosts {
     /// What the rsync of the machine that `run` reaches, given `args`
-    /// ([`crate::librse::rsync::show_handed_args`]), would hand its remote shell
-    /// ([`crate::librse::rsync::handed`]), asked once for each `args`. Empty from a
+    /// ([`crate::rsync::show_handed_args`]), would hand its remote shell
+    /// ([`crate::rsync::handed`]), asked once for each `args`. Empty from a
     /// machine that does not answer, which is asked again the next time.
     pub fn handed(&self, run: &[String], args: &[OsString]) -> Vec<String> {
         let key = (run.to_vec(), args.to_vec());
@@ -282,7 +295,7 @@ impl Hosts {
         let Some(output) = probe_command(run, show_handed_command(args)) else {
             return Vec::new();
         };
-        let handed = crate::librse::rsync::handed(&output);
+        let handed = crate::rsync::handed(&output);
         if let Ok(mut known) = self.handed.lock() {
             known.insert(key, handed.clone());
         }
@@ -500,7 +513,8 @@ mod tests {
     }
 
     fn run(op: &Op) -> Result<(), String> {
-        finish(Running::spawn(&sh(), &command(op).unwrap()).unwrap()).map_err(|f| f.to_string())
+        finish(Running::spawn(&sh(), &command(op, &Names::default()).unwrap()).unwrap())
+            .map_err(|f| f.to_string())
     }
 
     /// Names a shell would read otherwise than as they are.
@@ -525,19 +539,19 @@ mod tests {
             Op::Move { from: dir.clone(), to: dir.clone() },
             Op::Copy { from: dir.clone(), to: dir.clone(), keep_permissions: true },
         ] {
-            let command = command(&op).unwrap();
+            let command = command(&op, &Names::default()).unwrap();
             keeps_to_the_rules(&command);
         }
         let args = ["-rlt", "--", "it's a \\ ! name", "$HOME `id`\n"].map(OsString::from);
         keeps_to_the_rules(&rsync_command(&args));
         // Between two servers: rsync's remote shell is an argument like any other.
-        let relay = crate::librse::rsync::relay_args(
-            crate::librse::rsync::Op::Copy,
-            crate::librse::rsync::Relay::Pull,
+        let relay = crate::rsync::relay_args(
+            crate::rsync::Op::Copy,
+            crate::rsync::Relay::Pull,
             "it's a \\ ! name",
             "$HOME `id`\n",
             "-rf",
-            crate::librse::rsync::Options::default(),
+            &crate::rsync::Options::default(),
         );
         for command in [relay_command(&relay), relayed_command(&args), show_handed_command(&relay)]
         {
@@ -557,18 +571,34 @@ mod tests {
     #[test]
     fn a_path_that_names_nothing_gets_no_command() {
         for dir in ["", "/", "//"] {
-            assert_eq!(command(&Op::Delete(ShellDir::Absolute(dir.to_owned()))), None, "{dir:?}");
+            assert_eq!(
+                command(&Op::Delete(ShellDir::Absolute(dir.to_owned())), &Names::default()),
+                None,
+                "{dir:?}"
+            );
         }
-        assert_eq!(command(&Op::Delete(ShellDir::Home(String::new()))), None);
+        assert_eq!(command(&Op::Delete(ShellDir::Home(String::new())), &Names::default()), None);
         let named = ShellDir::Absolute("/a".to_owned());
         let home = ShellDir::Home(String::new());
-        assert_eq!(command(&Op::Move { from: named.clone(), to: home.clone() }), None);
-        assert_eq!(command(&Op::Move { from: home.clone(), to: named.clone() }), None);
         assert_eq!(
-            command(&Op::Copy { from: named.clone(), to: home.clone(), keep_permissions: true }),
+            command(&Op::Move { from: named.clone(), to: home.clone() }, &Names::default()),
             None
         );
-        assert_eq!(command(&Op::Copy { from: home, to: named, keep_permissions: true }), None);
+        assert_eq!(
+            command(&Op::Move { from: home.clone(), to: named.clone() }, &Names::default()),
+            None
+        );
+        assert_eq!(
+            command(
+                &Op::Copy { from: named.clone(), to: home.clone(), keep_permissions: true },
+                &Names::default()
+            ),
+            None
+        );
+        assert_eq!(
+            command(&Op::Copy { from: home, to: named, keep_permissions: true }, &Names::default()),
+            None
+        );
     }
 
     #[test]
@@ -760,7 +790,7 @@ mod tests {
             to: absolute(&tmp.join("b/dir")),
             keep_permissions: true,
         };
-        let command = command(&op).unwrap();
+        let command = command(&op, &Names::default()).unwrap();
         let cp = r#"cp -RPp -- "$s" "$t""#;
         assert!(command.contains(cp));
         command.replace(cp, r#"{ mkdir "$t"; sleep 60; }"#)
@@ -815,7 +845,8 @@ mod tests {
     fn a_path_in_the_login_directory_starts_there() {
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir_all(tmp.path().join("old/in")).unwrap();
-        let command = command(&Op::Delete(ShellDir::Home("old".to_owned()))).unwrap();
+        let command =
+            command(&Op::Delete(ShellDir::Home("old".to_owned())), &Names::default()).unwrap();
         // Its input held open, as `Running` holds it.
         let mut child = Command::new("/bin/sh")
             .arg("-c")
@@ -847,9 +878,12 @@ mod tests {
     /// ends the command there.
     #[test]
     fn a_command_ends_when_its_input_closes() {
-        let script = command(&Op::Delete(ShellDir::Absolute("/nonexistent/x".to_owned())))
-            .unwrap()
-            .replace(r#"exec rm -rf -- "$s""#, "exec sleep 60");
+        let script = command(
+            &Op::Delete(ShellDir::Absolute("/nonexistent/x".to_owned())),
+            &Names::default(),
+        )
+        .unwrap()
+        .replace(r#"exec rm -rf -- "$s""#, "exec sleep 60");
         let mut child = Command::new("/bin/sh")
             .arg("-c")
             .arg(script)
@@ -890,12 +924,12 @@ mod tests {
         for name in NAMES {
             fs::create_dir_all(a.join(name)).unwrap();
             fs::write(a.join(name).join("file"), *name).unwrap();
-            let args = crate::librse::rsync::args(
-                crate::librse::rsync::Op::Copy,
-                &crate::librse::rsync::Side::Local(a.clone()),
-                &crate::librse::rsync::Side::Local(b.clone()),
+            let args = crate::rsync::args(
+                crate::rsync::Op::Copy,
+                &crate::rsync::Side::Local(a.clone()),
+                &crate::rsync::Side::Local(b.clone()),
                 name,
-                crate::librse::rsync::Options::default(),
+                &crate::rsync::Options::default(),
             );
             finish(Running::spawn(&sh(), &rsync_command(&args)).unwrap()).unwrap();
             assert_eq!(fs::read_to_string(b.join(name).join("file")).unwrap(), *name);

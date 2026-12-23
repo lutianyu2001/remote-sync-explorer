@@ -203,6 +203,33 @@ func TestLocalResumesAPrefix(t *testing.T) {
 	assertFile(t, filepath.Join(dst, "big"), data)
 }
 
+// A call that names another suffix resumes the partial file of that name, leaves one of
+// the default name alone, and takes no suffix that is not a plain name.
+func TestPartialSuffixIsTheCallers(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	name := filepath.Join(src, "big")
+	data := randomFile(t, name, 4*mib)
+	stat, err := os.Stat(name)
+	require.NoError(t, err)
+	theirs := filepath.Join(dst, "big.zap-partial")
+	require.NoError(t, os.WriteFile(theirs, data[:3*mib], 0o644))
+	require.NoError(t, os.Chtimes(theirs, stat.ModTime(), stat.ModTime()))
+	leavePartial(t, filepath.Join(dst, "big"), data[:mib], name)
+	in := copyParams(src, "big", dst, "big")
+	in["partialSuffix"] = ".zap-partial"
+	n, err := call(t, "rse/copy", in)
+	require.NoError(t, err)
+	assert.Equal(t, int64(mib), n, "only what the partial file lacked is sent")
+	got, err := os.ReadFile(filepath.Join(dst, "big"))
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got), "the file is whole")
+	assert.NoFileExists(t, theirs)
+	assert.FileExists(t, filepath.Join(dst, "big"+PartialSuffix))
+	in["partialSuffix"] = "a/b"
+	_, err = call(t, "rse/copy", in)
+	require.Error(t, err)
+}
+
 func TestLocalStartsOverWhenThePartialDiffers(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
 	data := randomFile(t, filepath.Join(src, "big"), 3*mib)

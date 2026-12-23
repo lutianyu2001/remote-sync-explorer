@@ -27,7 +27,7 @@
   cp Cargo.lock fuzz/ && cargo --config net.offline=false vendor --versioned-dirs --sync fuzz/Cargo.toml vendor
   ```
 - The Rust side ends there. The default build also compiles rclone with Go, from the
-  module in `librclone-rse/`: librclone's four C functions, as rclone builds them, and rse's
+  module in `librse/librclone-rse/`: librclone's four C functions, as rclone builds them, and rse's
   own rc calls (see SECURITY.md). Its `go.mod` pins rclone (build.rs checks that it is
   the version build.rs names) and its committed `go.sum` holds the checksums of every
   module, so Go downloads exactly those from the Go module proxy on the first build,
@@ -48,16 +48,16 @@
   The GPL-3.0's text comes from `scripts/license-texts/`, kept in the repository so
   that the release downloads nothing.
 - A release archive also holds them in `third-party/` (`licenses.txt`,
-  `rust-licenses.html`, `GPL-3.0.txt`, `go/librclone-rse/` and the list `go-licenses.csv`).
+  `rust-licenses.html`, `GPL-3.0.txt`, `go/librse_librclone-rse/` and the list `go-licenses.csv`).
 - Go links everything statically, and a few of the modules rclone brings in ask more of a
   binary than their license texts:
   - `github.com/cloudsoda/sddl`, under LGPL-3.0, comes in through rclone's SMB backend.
     The LGPL lets users run rse with a modified version of it: its source is in
-    `third-party/go/librclone-rse/github.com/cloudsoda/sddl/`, and rse's own source is public,
+    `third-party/go/librse_librclone-rse/github.com/cloudsoda/sddl/`, and rse's own source is public,
     so rse can be rebuilt with a modified copy, for example through a `replace`
-    directive in `librclone-rse/go.mod`.
+    directive in `librse/librclone-rse/go.mod`.
   - `github.com/hashicorp/errwrap`, `go-cleanhttp`, `go-multierror`, `go-retryablehttp`
-    and `go-uuid`, under MPL-2.0: their source is in `third-party/go/librclone-rse/` as well.
+    and `go-uuid`, under MPL-2.0: their source is in `third-party/go/librse_librclone-rse/` as well.
 
 ## Audit
 
@@ -104,7 +104,7 @@ full table to `audit/geiger/geiger.txt`):
 - In all: 199 unsafe functions, 14,623 expressions, 220 impls, 28 traits and 494
   methods used by the build.
 - rse itself has 9 `unsafe` blocks (18 expressions to geiger), each in a function that
-  allows it by name: the calls into librclone (`src/rclone/ffi.rs`), `setlocale` and its
+  allows it by name: the calls into librclone (`librse/src/rclone/ffi.rs`), `setlocale` and its
   text domain (`src/i18n.rs`), `pre_exec` to start ssh in a session of its own
   (`src/rclone/system_ssh.rs`), and `pre_exec` to start the terminal's shell in a
   session whose controlling terminal is its pseudo-terminal (`src/terminal.rs`). File

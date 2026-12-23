@@ -204,6 +204,11 @@ impl Location {
         self.fs == "/"
     }
 
+    /// This place as librse knows one.
+    pub fn place(&self) -> librse::transfer::Place {
+        librse::transfer::Place::new(self.fs.clone(), self.path.clone())
+    }
+
     pub fn is_root(&self) -> bool {
         self.path.is_empty() || self.path == "/"
     }

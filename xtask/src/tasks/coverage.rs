@@ -13,7 +13,10 @@ pub fn run(root: &Path, dir: &Path) -> Result<(), String> {
     own_target(root, "llvm-cov-target")?;
     status(nightly(root, &["llvm-cov", "clean", "--workspace"]))?;
     status(capped(
-        nightly(root, &["llvm-cov", "--locked", "--branch", "--no-report"]),
+        nightly(
+            root,
+            &["llvm-cov", "--locked", "--branch", "--no-report", "-p", "rse", "-p", "librse"],
+        ),
         &limit("coverage"),
     ))?;
     status(nightly(root, &["llvm-cov", "report", "--html"]))?;
