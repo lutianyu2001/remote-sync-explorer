@@ -1,25 +1,26 @@
 # Review of rse's unsafe code
 
-- file: src/i18n.rs sha256:22c013a782b04eae3eeabc207ace92aabe9a3323eb6ad1178db95a216d2d9e55
-- file: src/main.rs sha256:cee093d18eff128f46deacefb003a840f2d11a2445cea0364dc617f423646e7a
-- file: librse/src/rclone/ffi.rs sha256:c09893dfa8bce79aa12cf13f6272717ea1444a966d15ee2ced8cc58f90aa2cff
-- file: src/rclone/system_ssh.rs sha256:fc7557e09a71fa0ee3b0ba42498e8a982289381bf339e58a2591888b7fc0f7e6
+- file: src/i18n.rs sha256:84a80bc42cdedf75ec5236855174a29fc7919a2a6eace9145a85dcd1383dfa63
+- file: src/main.rs sha256:a62504b07c9a83cf659c27194d18389f8a31366f09126d7c31dc9ac39e5c1dc8
+- file: librse/src/rclone/ffi.rs sha256:ec085a652191f2fc3e4d5cf1c09ea03ee8360a25b85c4f6873f854d4443d63a9
+- file: src/rclone/system_ssh.rs sha256:cbf0b1419d5bc795f6ce565bceff72b7899b3ee4a7811182217e34c0a839befb
 - file: src/signals.rs sha256:e5614d52a244e3a5d8afc7111ba5268da002566d414211731bfac0c041bb8809
-- file: src/terminal.rs sha256:70bfb2dbfea1f51b3eaca3c37b1f1960ca4ffec6d1ecfc676821d17ef0c3f026
-- reviewer: ten independent reviewers, each given the code alone, without the findings of the others: three of the code as it was, then one of it changed and one of it as committed; later two of the `SIGWINCH` handler installed before Go's runtime, as written and as committed, and one of the check of the Rust declarations in `build.rs`; last one of the compiler's check of those declarations, and one of the pseudo-terminal opened close-on-exec on macOS and of the `SIGWINCH` handler in every mode; then, on 2026-11-23, the maintainer reviewed the five files changed since, whose `unsafe` blocks were the same but for `wait_for_go` built on glibc alone and the Go module's new name in two `// SAFETY:` comments; and on 2026-12-07 `src/main.rs`, changed since by the bookmarks file, the key mode and output that ends quietly on a closed pipe: its call of the `unsafe fn` and its two constructors are the same, and nothing new starts a thread before that call; and on 2026-12-16 `src/main.rs` and `src/rclone/system_ssh.rs`, changed since by changing a server's host, login scripts, the login's terminal and the keepalives of master connections: their `unsafe` blocks and `// SAFETY:` comments are the same, and the `pre_exec` closure of `in_a_session_of_its_own` also starts login scripts, in a session of their own as it does ssh
-- date: 2026-12-16
-- commit: 946ce31
+- file: src/terminal.rs sha256:e320628d6a60ee286a0b6480d9e2e3ca4e86d4d068979ee085327f67bc75ff2f
+- reviewer: ten independent reviewers, each given the code alone, without the findings of the others: three of the code as it was, then one of it changed and one of it as committed; later two of the `SIGWINCH` handler installed before Go's runtime, as written and as committed, and one of the check of the Rust declarations in `build.rs`; last one of the compiler's check of those declarations, and one of the pseudo-terminal opened close-on-exec on macOS and of the `SIGWINCH` handler in every mode; then, on 2026-11-23, the maintainer reviewed the five files changed since, whose `unsafe` blocks were the same but for `wait_for_go` built on glibc alone and the Go module's new name in two `// SAFETY:` comments; and on 2026-12-07 `src/main.rs`, changed since by the bookmarks file, the key mode and output that ends quietly on a closed pipe: its call of the `unsafe fn` and its two constructors are the same, and nothing new starts a thread before that call; and on 2026-12-16 `src/main.rs` and `src/rclone/system_ssh.rs`, changed since by changing a server's host, login scripts, the login's terminal and the keepalives of master connections: their `unsafe` blocks and `// SAFETY:` comments are the same, and the `pre_exec` closure of `in_a_session_of_its_own` also starts login scripts, in a session of their own as it does ssh; and on 2026-12-23 an eleventh independent reviewer `ffi::open`, new in `librse/src/rclone/ffi.rs`, and `src/rclone/system_ssh.rs`, changed since by handing reads on to the inner backend: its `unsafe` blocks are the same, as they are after the parameter added to that safe code on 2026-12-24; and on 2026-12-24 a twelfth `src/i18n.rs`, `src/main.rs` and `src/terminal.rs`, changed since by librse becoming a crate, `rse help` and the version atop the help, and all of `src/rclone/system_ssh.rs` and `ffi::open` again, with the length `rse/open` now takes
+- date: 2026-12-24
+- commit: a72a0e2
 
-rse's `unsafe` code is calls with no safe form: into librclone (`librse/src/rclone/ffi.rs`), `setlocale` and glibc's
-`bind_textdomain_codeset` (`src/i18n.rs`), `sigaction` and signal-hook-registry's `register` (`src/signals.rs`), and
-two `CommandExt::pre_exec` closures (`src/rclone/system_ssh.rs`, `src/terminal.rs`); `src/main.rs` calls the one
-`unsafe fn`, and places a constructor with `#[unsafe(link_section)]`. Each reviewer checked every block and
-`// SAFETY:` comment against the sources: librse/librclone-rse/main.go and rclone v1.75.2's librclone, the Go 1.27.3 runtime (cgo
-calls, package initialisation, signal handling), glibc 2.39's headers and manual pages, POSIX, std's process code
-and the vendored rustix 1.1.5, crossterm 0.29.0, signal-hook-registry 1.4.8, rpassword 7.5.4 and ureq 3.5.0, and
-for macOS Apple's Libc-1752.120.2 and xnu-12377.121.6; and the build's checks of the hand-written declarations.
-They also traced the program under strace and gdb, and the integration tests, which all call into librclone, ran
-under AddressSanitizer without an error.
+rse's `unsafe` code is calls with no safe form: into librclone, and `File::from_raw_fd` for a descriptor it opened
+(`librse/src/rclone/ffi.rs`), `setlocale` and glibc's `bind_textdomain_codeset` (`src/i18n.rs`), `sigaction` and
+signal-hook-registry's `register` (`src/signals.rs`), and two `CommandExt::pre_exec` closures
+(`src/rclone/system_ssh.rs`, `src/terminal.rs`); `src/main.rs` calls the one `unsafe fn`, and places a constructor
+with `#[unsafe(link_section)]`. Each reviewer checked every block and `// SAFETY:` comment against the sources:
+librse/librclone-rse/main.go and rclone v1.75.2's librclone, the Go 1.27.3 runtime (cgo calls, package initialisation,
+signal handling), glibc 2.39's headers and manual pages, POSIX, std's process code and the vendored rustix 1.1.5
+(1.1.6 in the eleventh and twelfth reviews), crossterm 0.29.0, signal-hook-registry 1.4.8, rpassword 7.5.4 and ureq
+3.5.0, and for macOS Apple's Libc-1752.120.2 and xnu-12377.121.6; and the build's checks of the hand-written
+declarations. They also traced the program under strace and gdb, and the integration tests, which all call into
+librclone, ran under AddressSanitizer without an error.
 
 ## Verdict
 
@@ -89,6 +90,17 @@ limits below.
   why the `pre_exec` closures are async-signal-safe (raw system calls through rustix on Linux; nothing allocated, the
   errors included), and that rclone's first config access calls C's `setenv`, which is why it comes before rse starts
   threads.
+- **A descriptor that rclone opened becomes a `File`** (eleventh review): `ffi::open` sends `rse/open` itself and
+  takes over the descriptor of the reply, so no caller can pass one in. The Go side makes it for that call alone
+  (`F_DUPFD_CLOEXEC`) and neither uses nor closes it. The comment now says that the finished job keeps the number in
+  its output until it expires.
+- **rclone's mount calls could close a descriptor that is not theirs** (eleventh review): nothing used the mounts,
+  and they are no longer built in.
+- **rclone reads its configuration at the first call, not at start-up** (eleventh review), which calls C's `setenv`:
+  the documentation of `Embedded::new` says so to other programs that use librse.
+- **`rse/open` was said to send at most `len` bytes** (twelfth review): rclone drops the limit for a file whose size
+  the remote does not tell. No unsoundness, and librse's own copy stops at `len` itself; the documentation of
+  `rse/open` and `Backend::open` says so now.
 - **A musl cross build defaulted to a glibc compiler for cgo**: it uses `<arch>-linux-musl-gcc` now.
 
 ## Known limits
@@ -102,5 +114,11 @@ What the reviews pointed out and is left as it is, and why; none of it is work s
   close-on-exec and set so right after. Left so: rse is built for Linux and macOS only.
 - An embedded build for musl is untested: Go's library start-up reads argc and argv from the constructor's
   registers, which musl may not pass. Left so: rse is not built for musl, by decision.
+- `Embedded::rpc` called with `rse/open` directly leaks the descriptor. Left so: it is no unsoundness, and
+  `Backend::open` is the way to read a file.
+- The `# Safety` of `set_system_messages` names the locale alone, while setlocale(3) also excludes a concurrent change
+  of the environment. Left so: rse has no other thread then, and no Go package was found that sets a variable as it
+  initialises (twelfth review).
+- The twelfth review read the code for Linux; what it says of macOS rests on the earlier reviews.
 - `LANGUAGE`, when set, decides glibc's message language over the one rse sets. Left so: that is how gettext
   works, for every program.
