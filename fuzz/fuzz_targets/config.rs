@@ -11,7 +11,7 @@ fuzz_target!(|text: &str| {
         let _ = Key::parse(line);
     }
     let Ok(config) = Config::parse(text) else { return };
-    let _ = Keymap::new(&config.keys);
+    let _ = Keymap::new(&config.keys, config.ui.key_mode);
     let written = toml::to_string_pretty(&config).expect("a config writes as TOML");
     assert_eq!(Config::parse(&written).expect("written config reads back"), config);
 });
