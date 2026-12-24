@@ -250,6 +250,8 @@ pub struct Http {
     agent: ureq::Agent,
     /// Found to run here and to serve its files ([`Backend::reads`]).
     serves: std::sync::atomic::AtomicBool,
+    /// Whether it also serves what is not in its config ([`unconfigured`]), once asked.
+    serves_unconfigured: std::sync::OnceLock<bool>,
     /// The reads under way, by group: set, they end.
     reads: Mutex<HashMap<String, Vec<std::sync::Weak<std::sync::atomic::AtomicBool>>>>,
 }
@@ -290,6 +292,7 @@ impl Http {
             auth,
             agent,
             serves: std::sync::atomic::AtomicBool::new(false),
+            serves_unconfigured: std::sync::OnceLock::new(),
             reads: Mutex::default(),
         })
     }
@@ -312,6 +315,18 @@ fn loopback(url: &str) -> bool {
         None => hostport.split(':').next().unwrap_or_default(),
     };
     host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Whether `fs` holds settings of its own rather than those of rclone's config: a remote
+/// made on the spot (`:sftp,host=box:`) or one with options (`nas,ssh=x:`). rclone 1.76.1
+/// and newer serves no files of these.
+fn unconfigured(fs: &str) -> bool {
+    if fs.starts_with('/') {
+        return false;
+    }
+    let (inline, rest) = fs.strip_prefix(':').map_or((false, fs), |rest| (true, rest));
+    let name = rest.split(':').next().unwrap_or_default();
+    name.contains(',') || (inline && name != "local")
 }
 
 impl Backend for Http {
@@ -348,6 +363,8 @@ impl Backend for Http {
             self.serves.store(true, Ordering::Relaxed);
         }
         self.serves.load(Ordering::Relaxed)
+            && (!unconfigured(fs)
+                || *self.serves_unconfigured.get_or_init(|| self.asked_unconfigured()))
     }
 
     fn open(
@@ -516,6 +533,12 @@ impl Http {
         });
         let _ = std::fs::remove_file(&path);
         Some(same)
+    }
+
+    /// Whether a file of a remote not in the config would be served: one that is not
+    /// there is then not found, and not refused.
+    fn asked_unconfigured(&self) -> bool {
+        self.open(":memory:", "none", 0, None, "").err().is_none_or(|e| e.status == 404)
     }
 
     /// The address of the file `remote` of `fs`, as `--rc-serve` has it. `None` for what
@@ -756,6 +779,16 @@ mod tests {
     fn error_json_is_unwrapped() {
         let e = RpcError::from_output(404, r#"{"error":"directory not found","status":404}"#);
         assert_eq!(e, RpcError::new(404, "directory not found"));
+    }
+
+    #[test]
+    fn remotes_with_settings_of_their_own_are_told_from_configured_ones() {
+        for fs in ["/a,b:c", "nas:", "nas:a,b", ":local:/a", "my remote:x"] {
+            assert!(!unconfigured(fs), "{fs}");
+        }
+        for fs in [":memory:", ":sftp,host=box:", "nas,ssh='a:b':x", ":local,links=true:/a"] {
+            assert!(unconfigured(fs), "{fs}");
+        }
     }
 
     #[test]

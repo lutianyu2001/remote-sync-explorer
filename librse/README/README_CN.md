@@ -56,7 +56,7 @@ cargo add librse
 cargo add librse --no-default-features
 ```
 
-`rclone::Rcd::start` 在后台运行它，直到程序结束；没有安装或版本太旧时会返回相应的错误。`rclone::Http` 则调用已在运行的 `rclone rcd`。只有内置的 rclone 才会分块发送文件。
+`rclone::Rcd::start` 在后台运行它，直到程序结束；没有安装或版本太旧时会返回相应的错误。`rclone::Http` 则调用已在运行的 `rclone rcd`。只有内置的 rclone 才会分块发送文件。从 rclone v1.76.1 起，外部 rclone 只能续传来自本机路径的复制，以及来自其配置文件中远端且不附加选项的复制。
 
 ## 用法
 

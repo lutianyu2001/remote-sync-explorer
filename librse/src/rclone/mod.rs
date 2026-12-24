@@ -19,6 +19,10 @@ pub use rcd::{NoRclone, OLDEST_RCLONE, Rcd};
 /// The rclone version the `librclone` feature builds in.
 pub const RCLONE_VERSION: &str = env!("RSE_RCLONE_VERSION");
 
+/// The encoding under which every rclone's sftp names files as the server does. rclone 1.76
+/// and newer has another when none is given.
+pub const SFTP_ENCODING: &str = "Slash,Del,Ctl,Dot";
+
 /// The release `version` is of: `v1.60.1-DEV` → (1, 60). What is no version sorts first.
 pub(crate) fn release(version: &str) -> (u32, u32) {
     let mut parts = version.trim_start_matches('v').split(['.', '-']).map(str::parse);

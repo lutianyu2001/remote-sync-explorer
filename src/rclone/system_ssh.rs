@@ -2011,6 +2011,13 @@ pub(crate) fn ssh_fs_name(name: &str, params: &BTreeMap<String, String>, cmd: &s
             let _ = write!(out, ",{key}={blank}");
         }
     }
+    // rsync and the server's shell are given names as rclone lists them, so rclone has to
+    // list them as they are on the server.
+    if params.get("encoding").is_none_or(String::is_empty)
+        && !parts.iter().any(|(k, _)| k == "encoding")
+    {
+        let _ = write!(out, ",encoding={}", conn_quote(librse::rclone::SFTP_ENCODING));
+    }
     let _ = write!(out, ",ssh={}", conn_quote(cmd));
     out
 }
@@ -2894,7 +2901,7 @@ mod tests {
         ]);
         assert_eq!(
             ssh_fs_name("nas,shell_type=unix,user=x", &conf, "ssh box"),
-            "nas,shell_type=unix,host='',key_file='',key_pem='',ssh='ssh box'"
+            "nas,shell_type=unix,host='',key_file='',key_pem='',encoding='Slash,Del,Ctl,Dot',ssh='ssh box'"
         );
         let typed = params(&[("host", "box"), ("key_use_agent", "true"), ("shell_type", "unix")]);
         assert_eq!(
@@ -2903,12 +2910,14 @@ mod tests {
                 &typed,
                 "ssh -p 2 box"
             ),
-            ":sftp,shell_type=unix,ssh='ssh -p 2 box'"
+            ":sftp,shell_type=unix,encoding='Slash,Del,Ctl,Dot',ssh='ssh -p 2 box'"
         );
         assert_eq!(
             ssh_fs_name(":sftp,host=box,ssh=''", &params(&[("host", "box")]), "ssh box"),
-            ":sftp,ssh='ssh box'"
+            ":sftp,encoding='Slash,Del,Ctl,Dot',ssh='ssh box'"
         );
+        let own = params(&[("host", "box"), ("encoding", "Slash")]);
+        assert_eq!(ssh_fs_name("nas", &own, "ssh box"), "nas,host='',ssh='ssh box'");
     }
 
     #[test]

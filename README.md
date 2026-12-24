@@ -350,7 +350,9 @@ background, and stops it on exit:
 cargo build --release --locked --no-default-features
 ```
 
-It resumes stopped files, but does not retry in chunks.
+It resumes stopped files, but does not retry in chunks. With rclone v1.76.1 or newer, two
+kinds of source start over instead: a server without rsync, and an address such as
+`ftp://me@box/pub`.
 
 ### An rclone Already Running
 

@@ -178,6 +178,22 @@ fn a_large_file_is_read_over_several_connections_and_resumed() {
     assert!(fs::read(tmp.path().join("disk/big")).unwrap() == content);
 }
 
+/// A remote that is not in the config is read only through an rclone that serves it.
+#[test]
+fn what_rclone_refuses_to_serve_is_not_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("src")).unwrap();
+    fs::write(tmp.path().join("src/file"), b"text").unwrap();
+    let Some(rcd) = started(&["--config", &config(tmp.path())]) else { return };
+    let opens = |fs: &str| rcd.open(fs, "file", 0, None, "").is_ok();
+    let dir = tmp.path().join("src");
+    assert!(rcd.reads("src:") && opens("src:"));
+    assert!(rcd.reads(text(&dir)) && opens(text(&dir)));
+    for fs in [format!(":alias,remote='{}':", dir.display()), "src,description=x:".to_owned()] {
+        assert_eq!(rcd.reads(&fs), opens(&fs), "{fs}");
+    }
+}
+
 /// Without `--rc-serve` the rcd gives no file to read: the copy is rclone's own.
 #[test]
 fn an_rcd_that_serves_no_files_is_not_read_from() {

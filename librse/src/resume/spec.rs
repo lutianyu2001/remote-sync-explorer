@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use serde_json::{Value, json};
 
 use super::{Local, Sftp, Target};
-use crate::rclone::Backend;
+use crate::rclone::{Backend, SFTP_ENCODING, api, release};
 use crate::sftp;
 use crate::shell::join;
 
@@ -33,6 +33,9 @@ pub enum Spec {
         window: usize,
         /// The remote and its options: two fs of one server have the same.
         server: String,
+        /// Names on the server are spelt as on a local disk, control characters as they
+        /// are; else a name is on the server as rclone gives it.
+        as_on_disk: bool,
         /// Hashes may be had from the server's own shell, which names files as sftp does.
         sums: bool,
     },
@@ -57,11 +60,11 @@ impl Spec {
     }
 
     /// The path of `remote`, spelt as rclone spells it, under `root` on this target. An
-    /// sftp server's names are rclone's.
+    /// sftp server's names are rclone's, or a disk's too (`as_on_disk`).
     pub fn path(&self, root: &str, remote: &str) -> String {
         match self {
-            Self::Local { .. } => join(root, &on_disk(remote, false)),
-            Self::Sftp { .. } => join(root, remote),
+            Self::Sftp { as_on_disk: false, .. } => join(root, remote),
+            Self::Local { .. } | Self::Sftp { .. } => join(root, &on_disk(remote, false)),
         }
     }
 
@@ -227,7 +230,8 @@ pub fn resolve(backend: &dyn Backend, fs: &str) -> Option<Spec> {
     let get = |key: &str| options.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
     // Another spelling of names, and links as files of another name.
     let on = |key: &str| get(key).is_some_and(|value| value != "false");
-    if get("encoding").is_some() || on("links") || on("unicode_normalization") {
+    let encoding = get("encoding").filter(|e| kind != "sftp" || *e != SFTP_ENCODING);
+    if encoding.is_some() || on("links") || on("unicode_normalization") {
         return None;
     }
     match kind.as_str() {
@@ -261,20 +265,28 @@ pub fn resolve(backend: &dyn Backend, fs: &str) -> Option<Spec> {
                 && usual("shell_type", &["unix"])
                 && usual("md5sum_command", &["md5sum", "md5 -r"])
                 && usual("sha1sum_command", &["sha1sum", "sha1 -r"]);
+            let as_on_disk = get("encoding").is_none() && spells_as_on_disk(backend);
             let mut said = parsed.options.clone();
             said.sort();
             Some(Spec::Sftp {
                 ssh,
                 session,
-                root: parsed.path,
+                root: if as_on_disk { on_disk(&parsed.path, true) } else { parsed.path },
                 chunk,
                 window,
                 server: format!("{name},{said:?}"),
+                as_on_disk,
                 sums,
             })
         }
         _ => None,
     }
+}
+
+/// Whether this rclone's sftp, told no encoding, spells names as on a local disk: 1.76.0
+/// and newer do.
+fn spells_as_on_disk(backend: &dyn Backend) -> bool {
+    api::version(backend).is_ok_and(|v| release(&v) >= (1, 76))
 }
 
 /// rclone's mark before a character of a name that stands for itself.
@@ -388,7 +400,7 @@ mod tests {
         assert_eq!(resolve(&backend, ":local,no_clone=true:/srv"), no_clone);
         // Where rclone runs is not known here.
         assert_eq!(resolve(&backend, "relative/x"), None);
-        let Some(Spec::Sftp { ssh, session, root, chunk, window, server, sums }) =
+        let Some(Spec::Sftp { ssh, session, root, chunk, window, server, sums, .. }) =
             resolve(&backend, "box:dir")
         else {
             panic!("an sftp remote with an ssh command")
@@ -440,7 +452,15 @@ mod tests {
             assert_eq!(on_disk(listed, false), disk, "{listed}");
         }
         assert_eq!(on_disk("a\u{201B}\u{201B}b", true), "a\u{201B}\u{201B}b");
-        let sftp = resolve(&FakeBackend::new(|_, _| Ok(json!({}))), ":sftp,ssh=ssh:/x").unwrap();
-        assert_eq!(sftp.path("/x", "a\u{240A}b"), "/x/a\u{240A}b");
+        // On a server too, with rclone 1.76 and newer and no encoding given.
+        for (version, encoding, on_server) in [
+            ("v1.75.2", "", "/x/a\u{240A}b"),
+            ("v1.76.0", "", "/x/a\nb"),
+            ("v1.76.0", ",encoding='Slash,Del,Ctl,Dot'", "/x/a\u{240A}b"),
+        ] {
+            let backend = FakeBackend::new(move |_, _| Ok(json!({ "version": version })));
+            let sftp = resolve(&backend, &format!(":sftp,ssh=ssh{encoding}:/x")).unwrap();
+            assert_eq!(sftp.path("/x", "a\u{240A}b"), on_server, "{version}{encoding}");
+        }
     }
 }

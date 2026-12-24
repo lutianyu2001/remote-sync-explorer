@@ -62,7 +62,8 @@ cargo add librse --no-default-features
 
 `rclone::Rcd::start` runs it in the background until the program ends, and tells when it is
 missing or too old. `rclone::Http` calls an `rclone rcd` that is already running. Only the
-built-in rclone sends files in chunks.
+built-in rclone sends files in chunks. From rclone v1.76.1 on, an external one resumes copies
+only from local paths and from remotes in its config, named without options.
 
 ## Usage
 

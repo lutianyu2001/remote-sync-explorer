@@ -237,7 +237,7 @@ lipo -create -output rse <x86_64 rse> <arm64 rse>
 cargo build --release --locked --no-default-features
 ```
 
-它可以续传中途停止的文件，但不提供分块重试。
+它可以续传中途停止的文件，但不提供分块重试。使用 rclone v1.76.1 或更高版本时，有两种来源会从头开始传输：没有 rsync 的服务器，以及 `ftp://me@box/pub` 这样的地址。
 
 ### 已在运行的 rclone
 
