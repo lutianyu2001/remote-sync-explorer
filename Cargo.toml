@@ -54,7 +54,7 @@ jiff = "1.0.2"
 layeredcfg = "0.2.1"
 lazyui-ratatui = "0.3.0"
 libc = "0.2.191"
-librse = { version = "0.2.0", path = "librse", default-features = false }
+librse = { version = "0.3.0", path = "librse", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 rpassword = "7.5.4"
 rustix = { version = "1.1.5", features = ["fs", "process", "pty", "stdio", "termios"] }
