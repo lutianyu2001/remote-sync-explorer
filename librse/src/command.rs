@@ -184,7 +184,9 @@ pub fn command(op: &Op, names: &Names) -> Option<String> {
             // Not the watcher of the others: `cp` cannot take this shell's place, which
             // has the copy to rename or remove after it. Here the watcher ends the whole
             // process group, which this shell leads, started by sshd or by `Running`: `cp`
-            // ends, and the shell's `stop` removes what it copied.
+            // ends, and the shell's `stop` removes what it copied. It goes on until this shell
+            // has ended: a signal that comes just as the shell starts a program is lost on
+            // that program, which the shell then waits for.
             script.clear();
             script.push_str("exec 3<&0; ");
             assign(&mut script, "s", from);
@@ -195,7 +197,8 @@ pub fn command(op: &Op, names: &Names) -> Option<String> {
                     r#"if test -e "$d" || test -L "$d"; then echo "cp: the target exists" >&2; exit 1; fi; "#,
                     r#"t="${{d%/*}}/{temp}$$"; "#,
                     r#"stop() {{ trap "" TERM HUP INT; rm -rf -- "$t"; exit 143; }}; trap stop TERM HUP INT; "#,
-                    r"( read x <&3; kill -s TERM -- -$$ || kill $$ ) >/dev/null 2>&1 & ",
+                    r#"( trap "" TERM; read x <&3; "#,
+                    r"while kill -0 $$; do kill -s TERM -- -$$ || kill $$; sleep 1; done ) >/dev/null 2>&1 & ",
                     r#"cp -RPp -- "$s" "$t"; r=$?; {umask}"#,
                     // Again, as `mv` would put the copy inside a directory that came since.
                     r#"if test $r -eq 0; then if test -e "$d" || test -L "$d"; then echo "cp: the target exists" >&2; r=1; "#,
@@ -783,6 +786,11 @@ mod tests {
     /// The command of a copy of `a/dir` to `b/dir` under `tmp`, with a `cp` that makes the
     /// copy's first directory and then takes a minute.
     fn slow_copy(tmp: &Path) -> String {
+        copy_by(tmp, "sleep 60")
+    }
+
+    /// The same, with `then` after the copy's first directory.
+    fn copy_by(tmp: &Path, then: &str) -> String {
         fs::create_dir_all(tmp.join("a/dir")).unwrap();
         fs::create_dir_all(tmp.join("b")).unwrap();
         let op = Op::Copy {
@@ -793,7 +801,7 @@ mod tests {
         let command = command(&op, &Names::default()).unwrap();
         let cp = r#"cp -RPp -- "$s" "$t""#;
         assert!(command.contains(cp));
-        command.replace(cp, r#"{ mkdir "$t"; sleep 60; }"#)
+        command.replace(cp, &format!(r#"{{ mkdir "$t"; {then}; }}"#))
     }
 
     fn until(what: &str, mut done: impl FnMut() -> bool) {
@@ -823,11 +831,23 @@ mod tests {
     #[test]
     fn a_copy_ends_and_is_taken_away_when_its_input_closes() {
         let tmp = tempfile::tempdir().unwrap();
-        let b = tmp.path().join("b");
+        ends_when_its_input_closes(tmp.path(), &slow_copy(tmp.path()));
+    }
+
+    /// Also when the first signal is lost on what the copy runs.
+    #[test]
+    fn a_copy_that_outlives_a_signal_ends_all_the_same() {
+        let tmp = tempfile::tempdir().unwrap();
+        let copy = copy_by(tmp.path(), "( trap : TERM; sleep 60; sleep 60 )");
+        ends_when_its_input_closes(tmp.path(), &copy);
+    }
+
+    fn ends_when_its_input_closes(tmp: &Path, copy: &str) {
+        let b = tmp.join("b");
         // The leader of its process group, as sshd starts a command.
         let mut child = Command::new("/bin/sh")
             .arg("-c")
-            .arg(slow_copy(tmp.path()))
+            .arg(copy)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
