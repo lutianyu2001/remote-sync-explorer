@@ -386,6 +386,8 @@ fn help_text(app: &App) -> Vec<(String, Style)> {
         (tr!("mouse-scrollbar"), tr!("mouse-scrollbar-does")),
         (tr!("mouse-arrows"), tr!("mouse-arrows-does")),
         (tr!("mouse-address"), tr!("mouse-address-does")),
+        (tr!("mouse-star"), tr!("mouse-star-does")),
+        (tr!("mouse-star-menu"), tr!("mouse-star-menu-does")),
         (tr!("mouse-button"), tr!("mouse-button-does")),
         (tr!("mouse-sync"), tr!("mouse-sync-does")),
         (tr!("mouse-drag"), tr!("mouse-drag-does")),

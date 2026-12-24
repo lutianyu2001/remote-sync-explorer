@@ -1,11 +1,16 @@
 //! Bookmarks in the interface: the star beside each address bar, which bookmarks the
 //! pane's address for its side or takes the bookmark away, and the menu, one half under
-//! each address bar, which lists the bookmarks of the server that pane is on.
+//! each address bar, which lists the bookmarks of the server that pane is on. Holding the
+//! star, or a right click on it, opens the menu.
+
+use std::time::Instant;
 
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::{App, Dialog, Focus};
+use super::{App, Dialog, Drag, Focus, LONG_PRESS};
 use crate::event::PaneId;
+use crate::hitmap::Target;
+use crate::keymap::Action;
 use crate::location::{Destination, Location};
 
 impl App {
@@ -25,6 +30,31 @@ impl App {
     /// Opens the menu, its cursor in the active pane's half.
     pub(super) fn open_bookmarks(&mut self) {
         self.dialog = Some(Dialog::Bookmarks { side: self.active, cursor: [0, 0] });
+    }
+
+    /// Opens the menu from the star of `pane`, its cursor in that pane's half.
+    pub(super) fn open_star_menu(&mut self, pane: PaneId) {
+        self.active = pane;
+        self.focus = Focus::Panes;
+        self.open_bookmarks();
+    }
+
+    /// Whether `at` is on the star of `pane`.
+    pub(super) fn on_star(&self, pane: PaneId, at: (u16, u16)) -> bool {
+        self.hitmap.hit(at.0, at.1) == Target::PaneButton { pane, action: Action::Bookmark }
+    }
+
+    /// Opens the menu once the button has been held on a star long enough. A dialog that
+    /// came up meanwhile keeps its place.
+    pub(super) fn hold_star(&mut self, now: Instant) {
+        let Drag::Star { pane, since } = self.drag else { return };
+        if now.saturating_duration_since(since) < LONG_PRESS {
+            return;
+        }
+        self.drag = Drag::Idle;
+        if self.dialog.is_none() {
+            self.open_star_menu(pane);
+        }
     }
 
     /// The bookmarks the menu lists for `pane`: those of the server it is on.

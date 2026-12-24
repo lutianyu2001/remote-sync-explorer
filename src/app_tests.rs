@@ -4455,6 +4455,55 @@ fn the_star_bookmarks_the_address_for_its_pane() {
 }
 
 #[test]
+fn a_right_click_on_the_star_opens_the_menu_in_its_half() {
+    let mut h = standard();
+    let (x, y) = right_star(&h);
+    h.mouse_at(MouseEventKind::Down(MouseButton::Right), x, y, KeyModifiers::NONE, Instant::now());
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 1, .. })));
+    assert_eq!(h.app.active, 1);
+    assert!(!h.app.bookmarks.contains(&nas(), 1), "the address is not bookmarked");
+}
+
+#[test]
+fn holding_the_star_opens_the_menu_and_bookmarks_nothing() {
+    let (down, up) =
+        (MouseEventKind::Down(MouseButton::Left), MouseEventKind::Up(MouseButton::Left));
+    let mut h = standard();
+    let (x, y) = right_star(&h);
+    let t = Instant::now();
+    h.mouse_at(down, x, y, KeyModifiers::NONE, t);
+    h.app.handle(Event::Tick, t + Duration::from_millis(400));
+    assert!(h.app.dialog.is_none(), "not held long enough");
+    h.app.handle(Event::Tick, t + Duration::from_millis(500));
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 1, .. })));
+    // The release leaves the menu open.
+    h.mouse_at(up, x, y, KeyModifiers::NONE, t + Duration::from_millis(900));
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 1, .. })));
+    assert!(!h.app.bookmarks.contains(&nas(), 1));
+
+    // Held as long with no tick in between, the release opens it.
+    h.press(KeyCode::Esc);
+    let t = t + Duration::from_secs(5);
+    h.mouse_at(down, x, y, KeyModifiers::NONE, t);
+    h.mouse_at(up, x, y, KeyModifiers::NONE, t + Duration::from_millis(600));
+    assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 1, .. })));
+    assert!(!h.app.bookmarks.contains(&nas(), 1));
+}
+
+#[test]
+fn leaving_the_star_with_the_button_down_does_nothing() {
+    let mut h = standard();
+    let (x, y) = h.find("☆");
+    let t = Instant::now();
+    h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, t);
+    h.mouse_at(MouseEventKind::Drag(MouseButton::Left), x, y + 4, KeyModifiers::NONE, t);
+    h.app.handle(Event::Tick, t + Duration::from_secs(1));
+    h.mouse_at(MouseEventKind::Up(MouseButton::Left), x, y, KeyModifiers::NONE, t);
+    assert!(h.app.dialog.is_none());
+    assert!(!h.app.bookmarks.contains(&home(), 0));
+}
+
+#[test]
 fn the_menu_lists_each_panes_server_and_opens_in_that_pane() {
     let mut h = standard();
     let projects = Location::new("/", "home/sky/projects");

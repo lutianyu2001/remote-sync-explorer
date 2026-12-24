@@ -541,11 +541,12 @@ it is, `☆` if not. Clicking it bookmarks the address, or takes the bookmark aw
 bookmark belongs to the pane it was made in, as the address bar does: one made in the
 left pane is listed for the left pane.
 
-`b` opens the bookmarks menu (`:bmarks` in [vi mode](#vi-mode)). It has two halves, one
-under each address bar, and each half lists the bookmarks of the server its pane is on
-now: on the local disk, the local ones; on `sftp://me@box`, those made there. The cursor
-starts in the active pane's half; Tab, or ← and →, moves it to the other half. Enter or a
-click opens a bookmark in that half's pane, Delete or `d` removes it, Esc closes the menu.
+`b` opens the bookmarks menu (`:bmarks` in [vi mode](#vi-mode)), as does a right click
+on a star or holding the button on it. It has two halves, one under each address bar,
+and each half lists the bookmarks of the server its pane is on now: on the local disk,
+the local ones; on `sftp://me@box`, those made there. The cursor starts in the active
+pane's half; Tab, or ← and →, moves it to the other half. Enter or a click opens a
+bookmark in that half's pane, Delete or `d` removes it, Esc closes the menu.
 
 Bookmarks are saved at once in `~/.config/rse/bookmarks.toml`, a table for each server
 (`local`, a remote such as `nas:`, or a server address with its login such as
@@ -697,6 +698,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click blank space in a pane | Clear marks, focus that pane |
 | Click the address bar | Edit the address |
 | Click the ☆ / ★ left of the address | Bookmark the address / take the bookmark away |
+| Right click it, or hold the button on it | Open the bookmarks menu, in that pane's half |
 | Click the ↻ / > button right of the address | Reload that pane / go to the edited address |
 | Click the host under the error of a server that cannot be reached / the ↻ / > button beside it | Edit the host / try again, or go to the edited host |
 | Click the ⇅ button left of it (there while the pane has a terminal) | Keep the pane and its terminal in the same directory, or stop; the keys stay where they are |

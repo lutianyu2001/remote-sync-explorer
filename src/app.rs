@@ -33,6 +33,8 @@ pub use vi::LineKind;
 use vi::ViState;
 
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// How long the button is held on a bookmark star before the menu opens.
+const LONG_PRESS: Duration = Duration::from_millis(500);
 const QUIT_GRACE: Duration = Duration::from_secs(5);
 /// How often the unfinished jobs are saved at most while they change.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
@@ -788,6 +790,12 @@ pub enum Drag {
     Scrollbar {
         pane: PaneId,
         grab: u16,
+    },
+    /// Left button down on a pane's bookmark star since `since`: released there soon, a
+    /// click; held for [`LONG_PRESS`], it opens the bookmarks menu.
+    Star {
+        pane: PaneId,
+        since: Instant,
     },
 }
 
@@ -3080,6 +3088,7 @@ impl App {
         if let Drag::Dragging { at, .. } = self.drag {
             self.autoscroll(at);
         }
+        self.hold_star(now);
     }
 
     // ----- mouse ------------------------------------------------------------------
@@ -3120,20 +3129,28 @@ impl App {
         let at = (m.column, m.row);
         match m.kind {
             MouseEventKind::Down(MouseButton::Left) => self.left_down(at, m.modifiers, now),
-            // As a multi-select click: the cursor goes to the row, which is marked or unmarked.
-            MouseEventKind::Down(MouseButton::Right) => {
-                if self.dialog.is_none()
-                    && let Target::Item { pane, row } = self.hitmap.hit(m.column, m.row)
-                {
-                    self.focus = Focus::Panes;
-                    self.panes[pane].set_cursor(row);
-                    self.toggle_mark(pane, row);
-                }
-            }
+            MouseEventKind::Down(MouseButton::Right) => self.right_down(at),
             MouseEventKind::Drag(MouseButton::Left) => self.left_drag(at),
-            MouseEventKind::Up(MouseButton::Left) => self.left_up(at),
+            MouseEventKind::Up(MouseButton::Left) => self.left_up(at, now),
             MouseEventKind::ScrollDown => self.wheel(at, true),
             MouseEventKind::ScrollUp => self.wheel(at, false),
+            _ => {}
+        }
+    }
+
+    /// On an entry, a multi-select click: the cursor goes to the row, which is marked or
+    /// unmarked. On a bookmark star, the bookmarks menu.
+    fn right_down(&mut self, at: (u16, u16)) {
+        if self.dialog.is_some() {
+            return;
+        }
+        match self.hitmap.hit(at.0, at.1) {
+            Target::Item { pane, row } => {
+                self.focus = Focus::Panes;
+                self.panes[pane].set_cursor(row);
+                self.toggle_mark(pane, row);
+            }
+            Target::PaneButton { pane, action: Action::Bookmark } => self.open_star_menu(pane),
             _ => {}
         }
     }
@@ -3239,6 +3256,12 @@ impl App {
             // The focus stays where it is: in the terminal, perhaps.
             Target::PaneButton { pane, action: Action::TerminalSync } => {
                 self.toggle_terminal_sync(pane, now);
+            }
+            // Acts once the button is released, or held long enough.
+            Target::PaneButton { pane, action: Action::Bookmark } => {
+                self.active = pane;
+                self.focus = Focus::Panes;
+                self.drag = Drag::Star { pane, since: now };
             }
             Target::PaneButton { pane, action } => {
                 self.active = pane;
@@ -3357,6 +3380,11 @@ impl App {
                 let (pane, grab) = (*pane, *grab);
                 self.drag_thumb(pane, at.1, grab);
             }
+            Drag::Star { pane, .. } => {
+                if !self.on_star(*pane, at) {
+                    self.drag = Drag::Idle;
+                }
+            }
             Drag::Idle => {}
         }
     }
@@ -3459,7 +3487,7 @@ impl App {
         self.update_drop_target(at);
     }
 
-    fn left_up(&mut self, at: (u16, u16)) {
+    fn left_up(&mut self, at: (u16, u16), now: Instant) {
         if let Some(sel) = self.selection {
             // A click alone selects nothing; what was selected stays shown, copied.
             if sel.from == sel.to {
@@ -3470,6 +3498,8 @@ impl App {
             }
             return;
         }
+        // Held long enough, though no tick came since.
+        self.hold_star(now);
         match std::mem::replace(&mut self.drag, Drag::Idle) {
             Drag::Pressed { pane, row, mark, .. } => {
                 // A plain click: move the cursor there and drop other marks.
@@ -3490,6 +3520,12 @@ impl App {
                 match self.ui.drop_action {
                     DropAction::Copy => self.confirmed(plan),
                     DropAction::Ask => self.dialog = Some(Dialog::Drop { plan, focus: 0, at }),
+                }
+            }
+            Drag::Star { pane, .. } => {
+                if self.dialog.is_none() && self.on_star(pane, at) {
+                    self.active = pane;
+                    self.bookmark(None);
                 }
             }
             Drag::Scrollbar { .. } | Drag::Idle => {}
