@@ -22,9 +22,6 @@ env:
   # Per project: the library crate CRATE depends on, published before it, and its directory.
   LIBRARY: librse
   LIBRARY_DIR: librse
-  # Per project: true where .cargo/config.toml replaces crates.io with vendor/. cargo publish then
-  # needs --registry crates-io, and the network that net.offline turns off (cargo 1.99.1).
-  VENDOR: true
 
 jobs:
   # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
@@ -180,16 +177,21 @@ jobs:
       # Before the build, which embeds licenses.txt for rse --licenses to print.
       - name: License texts
         run: PATH="$(go env GOPATH)/bin:$PATH" scripts/third-party-licenses.sh "$RUNNER_TEMP/third-party"
-      # The package as crates.io will build it, before the checkout is written into. cargo
-      # refuses to publish a crates-io that .cargo/config.toml replaces with vendor/ without
-      # --registry crates-io, and needs the network that net.offline turns off.
-      # Per project: not for a pre-release that needs a library version not yet on crates.io,
-      # which a pre-release does not publish.
+      # The package as crates.io will build it, before the checkout is written into. Per project:
+      # it takes LIBRARY from crates.io, and vendor/, which .cargo/config.toml puts in place of
+      # crates.io, never holds it. cargo reads that file from the directory it is started in, not
+      # the manifest's, so it is started outside the checkout, where rustup no longer sees
+      # rust-toolchain.toml and is told the toolchain. Not for a pre-release that needs a library
+      # version not yet on crates.io, which a pre-release does not publish.
       - name: Check the crate
         if: >-
           matrix.name == 'linux-x86_64' &&
           !(needs.kind.outputs.prerelease == 'true' && needs.library-check.outputs.new == 'true')
-        run: cargo --config net.offline=false publish --dry-run --locked --registry crates-io -p "$CRATE"
+        run: |
+          RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          export RUSTUP_TOOLCHAIN
+          cd "$RUNNER_TEMP"
+          cargo publish --dry-run --locked --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -p "$CRATE"
       # A pre-release is built with the tag's version, which .github/scripts/release-version.py
       # writes into this checkout alone, after the dry run, which wants the tree as committed: the
       # repository's manifest keeps the version of the release the pre-release leads to. For a
@@ -239,28 +241,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # Per project: as in the build job. Packaging reads vendor/ even without verifying (cargo
-      # 1.99.1, on rse); downloading runs no code.
-      - name: Download the dependencies into vendor/
-        if: env.VENDOR == 'true'
-        run: >
-          cargo --config net.offline=false vendor --locked --versioned-dirs
-          --sync fuzz/Cargo.toml vendor
-
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
 
       # The build job's dry run built this package from the same tag and Cargo.lock, so this one
-      # only packages and uploads, and runs no build script with the token at hand.
+      # only packages and uploads, and runs no build script with the token at hand. Per project:
+      # started outside the checkout, as there.
       - name: Publish the crate
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          if [ "$VENDOR" = true ]; then
-            cargo --config net.offline=false publish --locked --no-verify --registry crates-io -p "$CRATE"
-          else
-            cargo publish --locked --no-verify -p "$CRATE"
-          fi
+          RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          export RUSTUP_TOOLCHAIN
+          cd "$RUNNER_TEMP"
+          cargo publish --locked --no-verify --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -p "$CRATE"
 
   # Creates the release from the archives build made, and runs none of the project's code.
   github-release:
