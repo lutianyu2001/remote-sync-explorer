@@ -753,7 +753,10 @@ mod tests {
         assert!(client.lstat(bytes(&tmp.path().join("dir"))).unwrap().unwrap().is_dir());
         client.chmod(bytes(&new), 0o600).unwrap();
         assert_eq!(fs::metadata(&new).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(client.realpath(bytes(&tmp.path().join("dir/../new"))).unwrap(), bytes(&new));
+        // The directory of temporary files may itself be reached through a link (macOS).
+        let resolved = fs::canonicalize(&new).unwrap();
+        let dotted = tmp.path().join("dir/../new");
+        assert_eq!(client.realpath(bytes(&dotted)).unwrap(), bytes(&resolved));
     }
 
     #[test]
