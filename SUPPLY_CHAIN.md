@@ -35,7 +35,7 @@
   builds another rclone version from a copy of `go.mod` in the build directory, whose
   new checksums Go takes from its checksum database. To build with no network at all,
   build librclone once with `scripts/build-librclone.sh <dir>` and point
-  `RSE_LIBRCLONE_DIR` at it, or build the `rcd` feature, which needs no Go.
+  `RSE_LIBRCLONE_DIR` at it, or build with `--no-default-features`, which needs no Go.
 
 ## Licenses in a Release
 

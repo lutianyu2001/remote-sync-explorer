@@ -454,7 +454,7 @@ cli-path-value = PATH
 cli-ask-password = Ask for the rclone config password before starting
 cli-forget-password = Forget the ssh password remembered for LOGIN (user@host) and exit
 cli-login-value = LOGIN
-cli-rcd = Use an external `rclone rcd` instead of the embedded rclone (needs the rcd feature)
+cli-rcd = Use an `rclone rcd` that is already running
 cli-url-value = URL
 cli-rc-user = User for --rcd
 cli-user-value = USER
@@ -483,8 +483,6 @@ cli-try-help = For more information, try '{ $flag }'.
 
 ## Start-up (`rse --version`, the config files, rclone and ssh)
 
-startup-no-rcd = --rcd { $url }: this rse was built without the `rcd` feature
-startup-no-embedded = this rse was built without embedded rclone; use --rcd <url>
 startup-keys = in the config file
 startup-bookmarks = in the bookmarks file
 startup-config-path = setting the rclone config path
@@ -509,9 +507,12 @@ keys-unknown-key = unknown key `{ $key }`
 keys-unknown-action = [keys]: unknown action `{ $name }`
 keys-bad-key = [keys] { $name }: { $error }
 keys-bound-twice = [keys]: `{ $key }` is bound to both `{ $first }` and `{ $second }`
+rclone-not-installed = rclone not found. Install it first: https://rclone.org/install/
+rclone-too-old = { $program } is rclone { $version }; rse needs { $oldest } or newer. Upgrade: https://rclone.org/install/
+rclone-not-started = cannot start { $program }: { $error }
 backend-embedded = embedded librclone
 backend-rcd = rclone rcd at { $url }
-rcd-unreachable = cannot reach rclone rcd at { $url }: { $error }
+rcd-unreachable = cannot reach rclone rcd at { $url } (is it running?): { $error }
 rcd-plain-http = refusing { $url }: plain http would send passwords readable over the network; use https, or http to localhost
 rcd-bad-reply = reading reply from rcd: { $error }
 rclone-shut-down = rclone has been shut down

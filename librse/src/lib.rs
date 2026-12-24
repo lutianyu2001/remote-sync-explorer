@@ -10,8 +10,8 @@
 //!   where it happens, and what cannot be done by any handed back or given to rclone.
 //! - [`shell`]: a machine as a shell reaches it, and its directories.
 //! - [`command`]: the command lines, and one at work.
-//! - `rclone`: rclone's rc calls, with rclone built in or reached over HTTP (the features
-//!   `rclone` and `rcd`).
+//! - [`rclone`]: rclone's rc calls, answered by the rclone built in (the feature `librclone`) or by
+//!   an `rclone rcd` reached over HTTP.
 //! - [`rsync`]: rsync's command line, and rsync at work with its progress read.
 //! - [`sftp`]: removing a tree over sftp alone, many requests under way at once, for a
 //!   server that runs no command.
@@ -19,7 +19,6 @@
 use std::fmt;
 
 pub mod command;
-#[cfg(feature = "rclone-api")]
 pub mod rclone;
 pub mod resume;
 pub mod rsync;

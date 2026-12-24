@@ -19,24 +19,21 @@ doctest = false
 # docs.rs builds without Go and without a network, so without the built-in rclone.
 [package.metadata.docs.rs]
 no-default-features = true
-features = ["rcd"]
 
 [features]
-default = ["rclone"]
-# rclone linked into the program as a static library (needs Go at build time).
-rclone = ["rclone-api", "dep:proc-macro2"]
-# An external `rclone rcd` reached over HTTP.
-rcd = ["rclone-api", "dep:ureq", "dep:base64"]
-# The calls both make, with no rclone to answer them.
-rclone-api = ["dep:serde", "dep:serde_json", "dep:thiserror"]
+default = ["librclone"]
+# rclone linked into the program as a static library (needs Go at build time). Without it
+# rclone is the one installed on the machine, or an `rclone rcd` reached over HTTP; every
+# build can call these.
+librclone = ["dep:proc-macro2"]
 
 [dependencies]
-base64 = { version = "0.23.1", optional = true }
+base64 = "0.23.1"
 rustix = { version = "1.1.5", features = ["fs", "process"] }
-serde = { version = "1.0.229", features = ["derive"], optional = true }
-serde_json = { version = "1.0.154", optional = true }
-thiserror = { version = "2.0.21", optional = true }
-ureq = { version = "3.5.0", optional = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+ureq = "3.5.0"
 
 [build-dependencies]
 # build.rs reads the hand-written C declarations as tokens.
@@ -47,11 +44,7 @@ tempfile = "3.27.0"
 
 [[test]]
 name = "copy"
-required-features = ["rclone"]
-
-[[test]]
-name = "rcd"
-required-features = ["rcd"]
+required-features = ["librclone"]
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

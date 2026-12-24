@@ -274,6 +274,9 @@ names.
   which other users cannot read in `ps`. Plain http to this machine still trusts every
   local user: one who takes the port before rclone does gets the password, so use
   https, or a port only rclone can have, on a shared machine.
+- **The installed rclone** that a build without the embedded one starts listens on a free
+  port of the loopback interface, with a random password it gets through its environment,
+  not its command line. It is stopped when rse ends, also when rse is killed.
 - **Obscured passwords** are read only from text exactly as `rclone obscure` writes it.
   rclone itself also reads text whose last base64 bits are not zero, or with line breaks in
   it; rse refuses such a value, which rclone never writes. From rclone.conf, it asks for

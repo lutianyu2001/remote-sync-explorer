@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)<br>
 [![CI](https://github.com/lutianyu2001/remote-sync-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/lutianyu2001/remote-sync-explorer/actions/workflows/ci.yml)
 
-Library of remote sync engine（librse）是一个远程同步引擎库，用于在服务器和云存储上复制、移动和删除文件。服务器装有 rsync 时，它通过系统的 `ssh` 调用 [rsync](https://rsync.samba.org)；其他情况则使用内置的 [rclone](https://rclone.org)。
+Library of remote sync engine（librse）是一个远程同步引擎库，用于在服务器和云存储上复制、移动和删除文件。服务器装有 rsync 时，它通过系统的 `ssh` 调用 [rsync](https://rsync.samba.org)；其他情况则使用 [rclone](https://rclone.org)，内置的或已安装的均可。
 
 终端文件管理器 [rse](https://github.com/lutianyu2001/remote-sync-explorer) 通过它完成传输。
 
@@ -34,8 +34,7 @@ Library of remote sync engine（librse）是一个远程同步引擎库，用于
 - 在不运行任何命令的服务器上，仅通过 sftp 删除目录，同时进行 64 个请求。
 - 在本机停止传输时，会停止服务器上的工作。
 - 无论服务器的登录 shell 是什么，都能处理任意文件名。
-- 其余一切交给内置的 rclone，覆盖 rclone 支持的所有存储。
-- 无需 rclone 和 Go 即可构建，并将这些传输交回调用方处理。
+- 其余一切交给 rclone（内置的或已安装的），覆盖 rclone 支持的所有存储。
 
 ## 前置要求
 
@@ -43,7 +42,7 @@ Library of remote sync engine（librse）是一个远程同步引擎库，用于
 - Rust ≥1.88
 - OpenSSH 的 `ssh`
 - 本机和服务器均需安装 rsync ≥3.1
-- Go 和 C 工具链，用于构建 rclone
+- 用于构建内置 rclone 的 Go 和 C 工具链，或已安装的 rclone ≥1.72
 
 ## 安装
 
@@ -51,19 +50,13 @@ Library of remote sync engine（librse）是一个远程同步引擎库，用于
 cargo add librse
 ```
 
-首次构建会编译 rclone，耗时一分钟或更久。如果不需要 rclone，也没有 Go：
+`librclone` 特性默认启用，它将 rclone 编译进来，首次构建耗时一分钟或更久。关掉它就不需要 Go，librse 改为使用机器上已安装的 rclone：
 
 ```bash
 cargo add librse --no-default-features
 ```
 
-`rcd` 特性则通过 HTTP 调用正在运行的 `rclone rcd`。如果它在本机上运行，并且启动时带有 `--rc-serve`，被中断的复制同样可以续传：
-
-```bash
-rclone rcd --rc-serve --rc-user <USER> --rc-pass <PASSWORD>
-```
-
-只有内置的 rclone 才会分块发送文件。
+`rclone::Rcd::start` 在后台运行它，直到程序结束；没有安装或版本太旧时会返回相应的错误。`rclone::Http` 则调用已在运行的 `rclone rcd`。只有内置的 rclone 才会分块发送文件。
 
 ## 用法
 

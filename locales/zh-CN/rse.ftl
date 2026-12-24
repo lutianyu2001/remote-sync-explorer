@@ -420,7 +420,7 @@ cli-path-value = 路径
 cli-ask-password = 启动前先询问 rclone 配置文件的密码
 cli-forget-password = 删除为该登录（user@host）记住的 ssh 密码，然后退出
 cli-login-value = 登录
-cli-rcd = 使用外部的 `rclone rcd`，不用内置的 rclone（需要编译时启用 rcd 功能）
+cli-rcd = 使用已在运行的 `rclone rcd`
 cli-url-value = URL
 cli-rc-user = --rcd 的用户名
 cli-user-value = 用户名
@@ -446,8 +446,6 @@ cli-try-help = 想了解更多，请运行 rse { $flag }。
 
 ## 启动（`rse --version`、配置文件、rclone 与 ssh）
 
-startup-no-rcd = --rcd { $url }：这个 rse 编译时没有启用 `rcd` 功能
-startup-no-embedded = 这个 rse 编译时没有内置 rclone；请用 --rcd <URL>
 startup-keys = 配置文件有误
 startup-bookmarks = 书签文件有误
 startup-config-path = 设置 rclone 配置文件路径失败
@@ -472,9 +470,12 @@ keys-unknown-key = 未知的按键 `{ $key }`
 keys-unknown-action = [keys]：未知的动作 `{ $name }`
 keys-bad-key = [keys] { $name }：{ $error }
 keys-bound-twice = [keys]：`{ $key }` 同时绑定给了 `{ $first }` 和 `{ $second }`
+rclone-not-installed = 没有找到 rclone，请先安装：https://rclone.org/install/
+rclone-too-old = { $program } 是 rclone { $version }，rse 需要 { $oldest } 或更高版本，请升级：https://rclone.org/install/
+rclone-not-started = 无法启动 { $program }：{ $error }
 backend-embedded = 内置的 librclone
 backend-rcd = { $url } 上的 rclone rcd
-rcd-unreachable = 无法连接 { $url } 上的 rclone rcd：{ $error }
+rcd-unreachable = 无法连接 { $url } 上的 rclone rcd，请确认它已启动：{ $error }
 rcd-plain-http = 拒绝连接 { $url }：明文 http 会让密码在网络上被人读到；请用 https，或用 http 连接 localhost
 rcd-bad-reply = 读取 rcd 的回复失败：{ $error }
 rclone-shut-down = rclone 已关闭

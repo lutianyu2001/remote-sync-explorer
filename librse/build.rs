@@ -16,7 +16,7 @@
 //! cross-compiles librclone too. For macOS, `MACOSX_DEPLOYMENT_TARGET` (set in
 //! `.cargo/config.toml`) is passed to cgo's clang as `-mmacosx-version-min`.
 //!
-//! Without the `rclone` feature nothing is built: only the version is told to the crate.
+//! Without the `librclone` feature nothing is built: only the version is told to the crate.
 
 use std::env;
 
@@ -29,12 +29,12 @@ fn main() {
     println!("cargo:rerun-if-env-changed=RSE_RCLONE_VERSION");
     let version = env::var("RSE_RCLONE_VERSION").unwrap_or_else(|_| RCLONE_VERSION.to_owned());
     println!("cargo:rustc-env=RSE_RCLONE_VERSION={version}");
-    #[cfg(feature = "rclone")]
+    #[cfg(feature = "librclone")]
     embedded::build(&version);
 }
 
 /// The build of librclone and the checks of the declarations that call into it.
-#[cfg(feature = "rclone")]
+#[cfg(feature = "librclone")]
 mod embedded {
     use std::env;
     use std::fs;

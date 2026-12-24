@@ -127,7 +127,7 @@ rse 会处理密码、ssh 登录以及远程服务器上的文件，因此其代
 
 | 领域 | 审计内容 | 范围 |
 |---|---|---|
-| 威胁模型 | 人工审查外部输入或机密进入 rse 的每一处，并记录每项决策 | SECURITY.md 记录了 23 项决策：密码的去向、主机密钥（也包括回退到 rclone 内置 ssh 之后的主机密钥）、服务器能让 ssh 执行哪些操作、混入 ssh 的选项、固定的主机密钥、私有 ssh-agent 中的内联密钥、明文 http 上的 `--rcd`、文件权限、屏幕上显示的来自服务器的名称和文本、覆盖写入、rsync 的命令行、本机自带的 `rm`、`mv` 和 `cp`、续传文件、保存的队列 |
+| 威胁模型 | 人工审查外部输入或机密进入 rse 的每一处，并记录每项决策 | SECURITY.md 记录了 24 项决策：密码的去向、主机密钥（也包括回退到 rclone 内置 ssh 之后的主机密钥）、服务器能让 ssh 执行哪些操作、混入 ssh 的选项、固定的主机密钥、私有 ssh-agent 中的内联密钥、明文 http 上的 `--rcd`、文件权限、屏幕上显示的来自服务器的名称和文本、覆盖写入、rsync 的命令行、本机自带的 `rm`、`mv` 和 `cp`、续传文件、保存的队列 |
 | `unsafe` 代码 | rse 禁止 `unsafe`，只有按名称允许使用 `unsafe` 的函数除外；每个包含 `unsafe` 的文件都有审查，文件每次改动后都会重新审查 | 15 个代码块，每块都是一个没有安全写法的调用（涉及 librclone、`setlocale`、`sigaction`、signal-hook-registry、`pre_exec`），每块都注明了其健全性依据；由十位独立审查者审查（[`audit/reviews/`](../audit/reviews)），未发现未定义行为 |
 | AddressSanitizer | 调用 librclone 的集成测试使用 AddressSanitizer 构建，后者能在运行时检测无效内存访问和内存泄漏 | 8 个测试程序，未发现错误（2026-11-09） |
 | 依赖项 | 来源、许可证、已知漏洞、已停止维护和被撤回的 crate（cargo-deny）；对每个 crate 的审计（cargo-vet）；使用带校验和的源码离线构建 | 已审计 205 个 crate，所使用的审计包括从 Mozilla、Google 和 Bytecode Alliance 导入的审计，以及我们自己的 194 份；没有豁免项。漏洞每天都会重新查询 |
@@ -223,18 +223,27 @@ cargo build --release --locked --target aarch64-apple-darwin
 # → target/aarch64-apple-darwin/release/rse
 ```
 
-在 macOS 的两种架构之间不需要别的设置：cgo 会使用 `clang -arch <arch>`。编译到其他 Linux 架构时，cgo 使用 `<arch>-linux-gnu-gcc`（x86 用 `i686`，arm 在后面加上 ABI，例如 `arm-linux-gnueabihf-gcc`），除非用 `CC_<target>` 另行指定，rustc 也需要用同一个编译器作为链接器（`CARGO_TARGET_<TRIPLE>_LINKER`）。musl 目标请用 [`rcd` 特性](#不用-gorcd-特性)：内嵌 rclone 的 rse 在 musl 上无法启动，因为以 C 静态库链接进来的 Go 运行时要从初始化函数的参数里读取命令行参数，而 musl 不传这些参数。两个 macOS 构建可以合并成一个通用二进制文件：
+在 macOS 的两种架构之间不需要别的设置：cgo 会使用 `clang -arch <arch>`。编译到其他 Linux 架构时，cgo 使用 `<arch>-linux-gnu-gcc`（x86 用 `i686`，arm 在后面加上 ABI，例如 `arm-linux-gnueabihf-gcc`），除非用 `CC_<target>` 另行指定，rustc 也需要用同一个编译器作为链接器（`CARGO_TARGET_<TRIPLE>_LINKER`）。musl 目标请用[不需要 Go 的构建](#不用-go已安装的-rclone)：内嵌 rclone 的 rse 在 musl 上无法启动，因为以 C 静态库链接进来的 Go 运行时要从初始化函数的参数里读取命令行参数，而 musl 不传这些参数。两个 macOS 构建可以合并成一个通用二进制文件：
 
 ```bash
 lipo -create -output rse <x86_64 rse> <arm64 rse>
 ```
 
-### 不用 Go：`rcd` 特性
+### 不用 Go：已安装的 rclone
 
-这种构建不内置 rclone，而是连接你自己运行的 `rclone rcd`：
+这种构建不内置 rclone，而是在后台启动 `PATH` 中的 rclone（v1.72 或更高版本），退出时将其停止：
 
 ```bash
-cargo build --release --locked --no-default-features --features rcd
+cargo build --release --locked --no-default-features
+```
+
+它可以续传中途停止的文件，但不提供分块重试。
+
+### 已在运行的 rclone
+
+任何构建都可以使用你自己运行的 `rclone rcd`，无论它在本机还是在其他机器上：
+
+```bash
 rclone rcd --rc-serve --rc-user <user> --rc-pass <password> &
 RCLONE_RC_PASS=<password> rse --rcd http://localhost:5572 --rc-user <user>
 ```
@@ -279,7 +288,7 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config 
 - `--forget-password <LOGIN>`
     - 忘记为 `LOGIN`（`user@host`）记住的 ssh 密码并退出
 - `--rcd <URL>`
-    - 使用外部 `rclone rcd`，而不是内置 rclone（需要启用 `rcd` 功能）
+    - 使用已在运行的 `rclone rcd`
 - `--rc-user <USER>`、`--rc-pass <PASS>`
     - `--rcd` 的用户名和密码；未给出时会读取 `RCLONE_RC_USER` 和 `RCLONE_RC_PASS`，这样密码不会出现在 `ps` 中
 - `-T`, `--no-terminal`

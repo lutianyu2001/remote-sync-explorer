@@ -196,7 +196,7 @@ of 2026-11-02.
 
 | Area | What was audited | Extent |
 |---|---|---|
-| Threat model | Every place where input from outside, or a secret, reaches rse, reviewed by hand, with each decision written down | 23 decisions in SECURITY.md: where passwords go, host keys (also after falling back to rclone's built-in ssh), what a server can make ssh do, options slipped into ssh, pinned host keys, inline keys in a private ssh-agent, `--rcd` over plain http, file permissions, names and text from servers on screen, overwrites, rsync's command line, the machine's own `rm`, `mv` and `cp`, resumed files, the saved queue |
+| Threat model | Every place where input from outside, or a secret, reaches rse, reviewed by hand, with each decision written down | 24 decisions in SECURITY.md: where passwords go, host keys (also after falling back to rclone's built-in ssh), what a server can make ssh do, options slipped into ssh, pinned host keys, inline keys in a private ssh-agent, `--rcd` over plain http, file permissions, names and text from servers on screen, overwrites, rsync's command line, the machine's own `rm`, `mv` and `cp`, resumed files, the saved queue |
 | `unsafe` code | rse forbids `unsafe` except in functions that allow it by name; each file with `unsafe` has a review, done again whenever the file changes | 15 blocks, each a call that has no safe form (into librclone, `setlocale`, `sigaction`, signal-hook-registry, `pre_exec`), each with the reason it is sound; reviewed by ten independent reviewers ([`audit/reviews/`](audit/reviews/)), no undefined behaviour found |
 | AddressSanitizer | The integration tests, which call into librclone, built with AddressSanitizer, which detects invalid memory accesses and leaks at run time | 8 test programs, no error (2026-11-09) |
 | Dependencies | Sources, licenses, known vulnerabilities, abandoned and yanked crates (cargo-deny); an audit of every crate (cargo-vet); builds offline from checksummed sources | 205 crates audited: audits imported from Mozilla, Google and the Bytecode Alliance, and 194 of our own; no exemptions. Vulnerabilities are looked up again daily |
@@ -332,7 +332,7 @@ Between macOS architectures nothing else is needed: cgo uses `clang -arch <arch>
 another Linux architecture, cgo uses `<arch>-linux-gnu-gcc` (`i686` for x86, and arm's ABI
 after it, as in `arm-linux-gnueabihf-gcc`) unless `CC_<target>` says otherwise, and rustc
 needs the same compiler as its linker (`CARGO_TARGET_<TRIPLE>_LINKER`). A musl target
-takes the [`rcd` feature](#without-go-the-rcd-feature): with rclone embedded, rse cannot
+takes the [build without Go](#without-go-an-installed-rclone): with rclone embedded, rse cannot
 start on musl, since Go's runtime, linked in as a C archive, reads its arguments from those
 of its initialiser, which musl does not pass. Two macOS builds can be joined into one
 universal binary:
@@ -341,12 +341,22 @@ universal binary:
 lipo -create -output rse <x86_64 rse> <arm64 rse>
 ```
 
-### Without Go: The `rcd` Feature
+### Without Go: An Installed rclone
 
-This build talks to an `rclone rcd` you run yourself instead of embedding rclone:
+This build embeds no rclone. It starts the one on your `PATH`, v1.72 or newer, in the
+background, and stops it on exit:
 
 ```bash
-cargo build --release --locked --no-default-features --features rcd
+cargo build --release --locked --no-default-features
+```
+
+It resumes stopped files, but does not retry in chunks.
+
+### An rclone Already Running
+
+Any build can use an `rclone rcd` you run yourself, here or on another machine:
+
+```bash
 rclone rcd --rc-serve --rc-user <user> --rc-pass <password> &
 RCLONE_RC_PASS=<password> rse --rcd http://localhost:5572 --rc-user <user>
 ```
@@ -398,8 +408,7 @@ rse [--config <PATH>] [-c <KEY=VALUE>]... [--bookmarks <FILE>] [--rclone-config 
 - `--forget-password <LOGIN>`
     - Forget the ssh password remembered for `LOGIN` (`user@host`) and exit
 - `--rcd <URL>`
-    - Use an external `rclone rcd` instead of the embedded rclone (needs the `rcd`
-      feature)
+    - Use an `rclone rcd` that is already running
 - `--rc-user <USER>`, `--rc-pass <PASS>`
     - User and password for `--rcd`; `RCLONE_RC_USER` and `RCLONE_RC_PASS` are read when
       they are not given, and keep the password out of `ps`

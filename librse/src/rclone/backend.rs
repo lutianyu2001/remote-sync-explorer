@@ -122,6 +122,9 @@ pub trait Backend: Send + Sync {
 pub enum Description {
     #[error("embedded librclone")]
     Embedded,
+    /// The rclone installed on this machine ([`super::Rcd`]).
+    #[error("{program}")]
+    Installed { program: String },
     #[error("rclone rcd at {url}")]
     Rcd { url: String },
     #[error("{0}")]
@@ -129,7 +132,6 @@ pub enum Description {
 }
 
 /// A plain `http://` address of an rcd on another machine, which [`Http::new`] refuses.
-#[cfg(feature = "rcd")]
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "refusing {url}: plain http would send passwords readable over the network; use https, \
@@ -139,7 +141,6 @@ pub struct PlainHttp {
     pub url: String,
 }
 
-#[cfg(any(feature = "rclone", feature = "rcd", test))]
 fn parse_reply(status: i32, output: &str) -> Result<Value, RpcError> {
     if status == 200 {
         if output.trim().is_empty() {
@@ -153,12 +154,12 @@ fn parse_reply(status: i32, output: &str) -> Result<Value, RpcError> {
 }
 
 /// rclone linked into this process through librclone.
-#[cfg(feature = "rclone")]
+#[cfg(feature = "librclone")]
 pub struct Embedded {
     finalized: std::sync::atomic::AtomicBool,
 }
 
-#[cfg(feature = "rclone")]
+#[cfg(feature = "librclone")]
 impl Embedded {
     /// Initializes the embedded rclone (once per process).
     ///
@@ -186,14 +187,14 @@ impl Embedded {
     }
 }
 
-#[cfg(feature = "rclone")]
+#[cfg(feature = "librclone")]
 impl Default for Embedded {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(feature = "rclone")]
+#[cfg(feature = "librclone")]
 impl Backend for Embedded {
     fn rpc(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         let (status, output) = self.call(|| super::ffi::rpc(method, &input.to_string()))?;
@@ -243,7 +244,6 @@ impl Backend for Embedded {
 }
 
 /// An external `rclone rcd` reached over HTTP.
-#[cfg(feature = "rcd")]
 pub struct Http {
     base: String,
     auth: Option<String>,
@@ -254,7 +254,6 @@ pub struct Http {
     reads: Mutex<HashMap<String, Vec<std::sync::Weak<std::sync::atomic::AtomicBool>>>>,
 }
 
-#[cfg(feature = "rcd")]
 impl Http {
     /// `url` is the rcd address, e.g. `http://localhost:5572`.
     ///
@@ -297,14 +296,12 @@ impl Http {
 }
 
 /// Whether `url` is `https://`, or `http://` to the loopback interface.
-#[cfg(feature = "rcd")]
 fn private_url(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     lower.starts_with("https://") || (lower.starts_with("http://") && loopback(&lower))
 }
 
 /// Whether `url` names this machine: `localhost` or a loopback address.
-#[cfg(feature = "rcd")]
 fn loopback(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     let Some((_, rest)) = lower.split_once("://") else { return false };
@@ -317,7 +314,6 @@ fn loopback(url: &str) -> bool {
     host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-#[cfg(feature = "rcd")]
 impl Backend for Http {
     fn rpc(&self, method: &str, input: Value) -> Result<Value, RpcError> {
         let url = format!("{}/{method}", self.base);
@@ -408,7 +404,6 @@ impl Backend for Http {
 }
 
 /// Asks for a file and sends an empty part once the server has it, then its bytes.
-#[cfg(feature = "rcd")]
 fn pump(
     req: ureq::RequestBuilder<ureq::typestate::WithoutBody>,
     base: &str,
@@ -451,7 +446,6 @@ fn pump(
 }
 
 /// The reading end of [`pump`].
-#[cfg(feature = "rcd")]
 struct Pumped {
     parts: std::sync::mpsc::Receiver<Result<Vec<u8>, RpcError>>,
     cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -460,7 +454,6 @@ struct Pumped {
     ended: bool,
 }
 
-#[cfg(feature = "rcd")]
 impl Pumped {
     /// The next part; `None` at the end, or once cancelled.
     fn next(&mut self) -> Option<Result<Vec<u8>, RpcError>> {
@@ -478,7 +471,6 @@ impl Pumped {
     }
 }
 
-#[cfg(feature = "rcd")]
 impl std::io::Read for Pumped {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         while self.at == self.part.len() {
@@ -501,7 +493,6 @@ impl std::io::Read for Pumped {
     }
 }
 
-#[cfg(feature = "rcd")]
 impl Http {
     /// Whether a file made on this machine is read through the rcd as it is; `None` when
     /// no file could be made.
@@ -779,7 +770,6 @@ mod tests {
     }
 
     /// Serves one HTTP request with `status` and `body`, returning what was received.
-    #[cfg(feature = "rcd")]
     fn one_shot_server(
         status: u16,
         body: &'static str,
@@ -819,7 +809,6 @@ mod tests {
         (url, handle)
     }
 
-    #[cfg(feature = "rcd")]
     #[test]
     fn plain_http_only_to_this_machine() {
         for url in [
@@ -842,7 +831,6 @@ mod tests {
         assert!(Http::new("http://nas:5572", None, None).is_err());
     }
 
-    #[cfg(feature = "rcd")]
     #[test]
     fn requests_to_this_machine_skip_proxies_and_redirects() {
         let local = Http::new("http://localhost:5572", None, None).unwrap();
@@ -852,7 +840,6 @@ mod tests {
         assert!(!loopback("https://nas:5572") && !loopback("http://localhost@nas"));
     }
 
-    #[cfg(feature = "rcd")]
     #[test]
     fn http_backend_posts_json_with_basic_auth() {
         let (url, server) = one_shot_server(200, r#"{"a":1}"#);
@@ -865,7 +852,6 @@ mod tests {
         assert!(req.ends_with(r#"{"a":1}"#), "{req}");
     }
 
-    #[cfg(feature = "rcd")]
     #[test]
     fn http_backend_maps_errors() {
         let (url, server) =

@@ -39,10 +39,9 @@ path = "src/main.rs"
 
 [features]
 default = ["embedded"]
-# Link rclone into the binary as a static library (needs Go at build time).
-embedded = ["librse/rclone", "dep:signal-hook-registry"]
-# Talk to an external `rclone rcd` over HTTP.
-rcd = ["librse/rcd"]
+# Link rclone into the binary as a static library (needs Go at build time). Without it rse
+# runs the rclone installed on the machine.
+embedded = ["librse/librclone", "dep:signal-hook-registry"]
 
 [dependencies]
 aes = "0.8.4"
@@ -55,7 +54,7 @@ jiff = "1.0.2"
 layeredcfg = "0.2.1"
 lazyui-ratatui = "0.3.0"
 libc = "0.2.191"
-librse = { version = "0.2.0", path = "librse", default-features = false, features = ["rclone-api"] }
+librse = { version = "0.2.0", path = "librse", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 rpassword = "7.5.4"
 rustix = { version = "1.1.5", features = ["fs", "process", "pty", "stdio", "termios"] }

@@ -473,7 +473,6 @@ pub enum NotStarted {
     /// A copy or move without a target.
     NoTarget,
     /// rclone refused the call.
-    #[cfg(feature = "rclone-api")]
     Rclone(crate::rclone::RpcError),
 }
 
@@ -484,7 +483,6 @@ impl fmt::Display for NotStarted {
             Self::Command(e) => write!(f, "the command could not be started: {e}"),
             Self::NoEntry(entry) => write!(f, "the command could not be started: {entry}"),
             Self::NoTarget => f.write_str("a copy or move without a target"),
-            #[cfg(feature = "rclone-api")]
             Self::Rclone(e) => write!(f, "{e}"),
         }
     }
@@ -537,10 +535,8 @@ pub enum Failed {
     /// A command of the machine's own, or the sftp removal.
     Command(Failure),
     /// What rclone said of its job; empty when it said nothing.
-    #[cfg(feature = "rclone-api")]
     Rclone(String),
     /// rclone no longer knows the job.
-    #[cfg(feature = "rclone-api")]
     Lost {
         id: i64,
         error: String,
@@ -552,11 +548,8 @@ impl fmt::Display for Failed {
         match self {
             Self::Rsync(failure) => write!(f, "rsync: {failure}"),
             Self::Command(failure) => write!(f, "{failure}"),
-            #[cfg(feature = "rclone-api")]
             Self::Rclone(said) if said.is_empty() => f.write_str("job failed"),
-            #[cfg(feature = "rclone-api")]
             Self::Rclone(said) => f.write_str(said),
-            #[cfg(feature = "rclone-api")]
             Self::Lost { id, error } => write!(f, "lost track of rclone job {id}: {error}"),
         }
     }
@@ -598,7 +591,6 @@ pub enum Active {
     /// rsync has moved a directory's files; the server removes the directories it left.
     Tidying(Box<command::Running>, Stats),
     /// librse's own copy, read through rclone.
-    #[cfg(feature = "rclone-api")]
     Copy(Box<crate::resume::copy::Running>),
 }
 
@@ -642,7 +634,6 @@ impl Active {
             Self::Tidying(run, stats) => {
                 (stats.clone(), run.poll().map(|end| end.map_err(Failed::Command)))
             }
-            #[cfg(feature = "rclone-api")]
             Self::Copy(run) => {
                 let (stats, end) = run.poll();
                 (stats, end.map(|end| end.map_err(|e| Failed::Rclone(e.to_string()))))
@@ -656,7 +647,6 @@ impl Active {
             Self::Host(run) | Self::Tidying(run, _) => run.terminate(),
             Self::Sftp(run) => run.terminate(),
             Self::Rsync { run, .. } => run.terminate(),
-            #[cfg(feature = "rclone-api")]
             Self::Copy(run) => run.terminate(),
         }
     }
@@ -667,16 +657,13 @@ impl Active {
             Self::Host(run) | Self::Tidying(run, _) => run.stop(),
             Self::Sftp(run) => run.stop(),
             Self::Rsync { run, .. } => run.stop(),
-            #[cfg(feature = "rclone-api")]
             Self::Copy(run) => run.stop(),
         }
     }
 }
 
-#[cfg(feature = "rclone-api")]
 pub use with_rclone::{Job, JobStarted};
 
-#[cfg(feature = "rclone-api")]
 mod with_rclone {
     use std::sync::Arc;
 

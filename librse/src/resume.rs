@@ -16,19 +16,13 @@ use std::time::{Duration, UNIX_EPOCH};
 use crate::Failure;
 use crate::sftp;
 
-#[cfg(feature = "rclone-api")]
 mod apart;
-#[cfg(feature = "rclone-api")]
 pub mod copy;
-#[cfg(feature = "rclone-api")]
 mod lanes;
-#[cfg(feature = "rclone-api")]
 pub mod spec;
-#[cfg(feature = "rclone-api")]
 mod sums;
 
 /// A number no other copy of this program has, nor one of another likely.
-#[cfg(feature = "rclone-api")]
 fn unique() -> u64 {
     static COPIES: AtomicU64 = AtomicU64::new(0);
     let now = std::time::SystemTime::now()

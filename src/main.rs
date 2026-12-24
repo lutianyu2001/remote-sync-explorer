@@ -323,32 +323,34 @@ fn main() {
     }
 }
 
-#[allow(clippy::unnecessary_wraps, reason = "fails when a backend feature is compiled out")]
 fn make_backend(cli: &Cli) -> Result<Arc<dyn Backend>> {
     if let Some(url) = &cli.rcd {
-        #[cfg(feature = "rcd")]
-        {
-            // As `rclone rc` reads them; unlike --rc-pass, others cannot see them in `ps`.
-            let env = |name| std::env::var(name).ok();
-            let user = cli.rc_user.clone().or_else(|| env("RCLONE_RC_USER"));
-            let pass = cli.rc_pass.clone().or_else(|| env("RCLONE_RC_PASS"));
-            let http = rse::rclone::Http::new(url, user.as_deref(), pass.as_deref());
-            return Ok(Arc::new(
-                http.map_err(|e| anyhow::anyhow!(tr!("rcd-plain-http", url = e.url.as_str())))?,
-            ));
-        }
-        #[cfg(not(feature = "rcd"))]
-        bail!("{}", tr!("startup-no-rcd", url = url.as_str()));
+        // As `rclone rc` reads them; unlike --rc-pass, others cannot see them in `ps`.
+        let env = |name| std::env::var(name).ok();
+        let user = cli.rc_user.clone().or_else(|| env("RCLONE_RC_USER"));
+        let pass = cli.rc_pass.clone().or_else(|| env("RCLONE_RC_PASS"));
+        let http = rse::rclone::Http::new(url, user.as_deref(), pass.as_deref());
+        return Ok(Arc::new(
+            http.map_err(|e| anyhow::anyhow!(tr!("rcd-plain-http", url = e.url.as_str())))?,
+        ));
     }
     #[cfg(feature = "embedded")]
     return Ok(Arc::new(rse::rclone::Embedded::new()));
     #[cfg(not(feature = "embedded"))]
-    bail!("{}", tr!("startup-no-embedded"));
+    match rse::rclone::Rcd::start(&[]) {
+        Ok(rcd) => Ok(Arc::new(rcd)),
+        Err(why) => bail!("{}", rse::rclone::missing(&why)),
+    }
 }
 
-/// What `--version` prints: rse's version, and the rclone's it runs and was built with.
-fn print_version(backend: &dyn Backend) {
+/// What `--version` prints: rse's version, and the rclone's it runs and was built with, or
+/// why there is none.
+fn print_version(backend: &Result<Arc<dyn Backend>>) {
     print_out(&format!("rse {} (remote-sync-explorer)\n", env!("CARGO_PKG_VERSION")));
+    let backend = match backend {
+        Ok(backend) => backend.as_ref(),
+        Err(why) => return print_out(&format!("{}\n", shown(&why.to_string()))),
+    };
     let running =
         api::version(backend).unwrap_or_else(|e| tr!("version-unknown", error = e.to_string()));
     let built = librse::rclone::RCLONE_VERSION;
@@ -375,12 +377,15 @@ fn run(cli: &Cli) -> Result<()> {
         None => Bookmarks::in_memory(),
     };
 
-    let mut backend = make_backend(cli)?;
+    let backend = make_backend(cli);
     if cli.version {
-        print_version(backend.as_ref());
-        backend.finalize();
+        print_version(&backend);
+        if let Ok(backend) = backend {
+            backend.finalize();
+        }
         return Ok(());
     }
+    let mut backend = backend?;
 
     // An external rcd runs its own ssh, on its own machine.
     let mut ssh = None;

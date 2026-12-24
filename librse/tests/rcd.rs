@@ -1,66 +1,69 @@
-//! librse's own copies read through a stock rclone (`rclone rcd --rc-serve`), started here
-//! for the tests. Skipped without an `rclone` on the `PATH`.
+//! The rclone installed on this machine, started by librse: how it starts and ends, with
+//! scripts standing for it, and librse's own copies read through it. The tests that need
+//! rclone itself are skipped without one on the `PATH`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::manual_assert_eq)]
 
 use std::fs;
-use std::io::{BufRead, BufReader};
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use librse::Failure;
-use librse::rclone::{Backend, Http};
+use librse::rclone::{Backend, NoRclone, Rcd};
 use librse::resume::copy::{Request, Running};
 use serde_json::json;
 
 const MIB: usize = 1 << 20;
 
-/// An rcd of its own, on a free port of this machine, stopped when dropped.
-struct Rcd {
-    process: Child,
-    url: String,
-}
-
-impl Rcd {
-    fn start(options: &[&str]) -> Option<Self> {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        if !std::env::split_paths(&path).any(|dir| dir.join("rclone").is_file()) {
+/// The rclone on the `PATH`, started for a test; `None` where there is none.
+fn started(options: &[&str]) -> Option<Rcd> {
+    // No remotes, whatever this machine's are.
+    match Rcd::start(&[&["--config", "/dev/null"], options].concat()) {
+        Err(NoRclone::NotInstalled) => {
             eprintln!("skipped: no rclone");
-            return None;
+            None
         }
-        let mut process = Command::new("rclone")
-            .args(["rcd", "--rc-addr", "127.0.0.1:0", "--rc-user", "me", "--rc-pass", "secret"])
-            .args(["--config", "/dev/null"])
-            .args(options)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        // It says where it listens.
-        let mut said = BufReader::new(process.stderr.take().unwrap());
-        let url = loop {
-            let mut line = String::new();
-            assert!(said.read_line(&mut line).unwrap() > 0, "rclone rcd ended");
-            if let Some(at) = line.find("http://") {
-                break line[at..].trim_end().trim_end_matches('/').to_owned();
-            }
-        };
-        std::thread::spawn(move || std::io::copy(&mut said, &mut std::io::sink()));
-        Some(Self { process, url })
-    }
-
-    fn backend(&self) -> Arc<dyn Backend> {
-        Arc::new(Http::new(&self.url, Some("me"), Some("secret")).unwrap())
+        rcd => Some(rcd.unwrap()),
     }
 }
 
-impl Drop for Rcd {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
+/// Writes a config whose remote `src:` is the directory `src` of `dir`: not files of this
+/// machine to librse, which would read them itself.
+fn config(dir: &Path) -> String {
+    let file = dir.join("rclone.conf");
+    fs::write(&file, format!("[src]\ntype = alias\nremote = {}\n", dir.join("src").display()))
+        .unwrap();
+    text(&file).to_owned()
+}
+
+/// A program that stands for rclone, doing what `script` says.
+fn stand_in(dir: &Path, script: &str) -> PathBuf {
+    let program = dir.join("rclone");
+    fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+/// Answers one call with `version` as rclone's, and tells how it was asked.
+fn one_answer(version: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let asked = std::thread::spawn(move || {
+        let (mut call, _) = server.accept().unwrap();
+        let mut head = String::new();
+        let mut lines = BufReader::new(call.try_clone().unwrap());
+        while !head.ends_with("\r\n\r\n") {
+            assert!(lines.read_line(&mut head).unwrap() > 0);
+        }
+        let body = json!({ "version": version }).to_string();
+        write!(call, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        head
+    });
+    (port, asked)
 }
 
 fn text(path: &Path) -> &str {
@@ -93,9 +96,9 @@ fn finish(mut run: Running) -> (i64, Result<(), Failure>) {
 
 #[test]
 fn a_stock_rclone_reads_for_copies_that_resume() {
-    let Some(rcd) = Rcd::start(&["--rc-serve"]) else { return };
-    let b = rcd.backend();
     let tmp = tempfile::tempdir().unwrap();
+    let Some(rcd) = started(&["--config", &config(tmp.path())]) else { return };
+    let b: Arc<dyn Backend> = Arc::new(rcd);
     let src = tmp.path().join("src");
     fs::create_dir_all(src.join("d/empty dir")).unwrap();
     let content = data(16 * MIB);
@@ -110,12 +113,10 @@ fn a_stock_rclone_reads_for_copies_that_resume() {
         let fs = format!(":sftp,ssh='sh -c',server_command={server}:");
         targets.push((tmp.path().join("server"), fs, 2 * MIB));
     }
-    // Not files of this machine to librse, which would read them itself.
-    let from = format!(":alias,remote='{}':", src.display());
     for (dir, fs, slack) in targets {
         let dst = format!("{fs}{}", text(&dir));
         let req = || {
-            let req = Request::new(&*b, &from, &dst).expect("a target that is appended to");
+            let req = Request::new(&*b, "src:", &dst).expect("a target that is appended to");
             Request { is_dir: true, ..req }
         };
         b.rpc("core/bwlimit", json!({ "rate": "20M" })).unwrap();
@@ -137,9 +138,10 @@ fn a_stock_rclone_reads_for_copies_that_resume() {
         assert!(fs::read(dir.join("big")).unwrap() == content);
         assert_eq!(fs::read(dir.join("d/empty")).unwrap(), b"");
         assert!(dir.join("d/empty dir").is_dir());
-        // On the server a newline is rclone's symbol for one.
-        let name = if slack == 0 { "d/a 100%?#[x]\nü" } else { "d/a 100%?#[x]\u{240A}ü" };
-        assert_eq!(fs::read(dir.join(name)).unwrap(), b"odd");
+        // rclone finds the file under the name it has at the source.
+        let listed = b.rpc("operations/list", json!({ "fs": dst, "remote": "d" })).unwrap();
+        let names: Vec<_> = listed["list"].as_array().unwrap().iter().map(|f| &f["Name"]).collect();
+        assert!(names.contains(&&json!("a 100%?#[x]\u{240A}ü")), "{names:?}");
     }
 }
 
@@ -147,16 +149,16 @@ fn a_stock_rclone_reads_for_copies_that_resume() {
 /// it is whole, and goes on from there.
 #[test]
 fn a_large_file_is_read_over_several_connections_and_resumed() {
-    let Some(rcd) = Rcd::start(&["--rc-serve", "--multi-thread-cutoff", "20M"]) else { return };
-    let b = rcd.backend();
     let tmp = tempfile::tempdir().unwrap();
+    let options = ["--config", &config(tmp.path()), "--multi-thread-cutoff", "20M"];
+    let Some(rcd) = started(&options) else { return };
+    let b: Arc<dyn Backend> = Arc::new(rcd);
     let content = data(70 * MIB + 9);
     fs::create_dir(tmp.path().join("src")).unwrap();
     fs::write(tmp.path().join("src/big"), &content).unwrap();
-    let from = format!(":alias,remote='{}':", tmp.path().join("src").display());
     let to = format!(":local,no_clone=true:{}", text(&tmp.path().join("disk")));
     let req = || {
-        let req = Request::new(&*b, &from, &to).expect("a target that is appended to");
+        let req = Request::new(&*b, "src:", &to).expect("a target that is appended to");
         Request { is_dir: true, ..req }
     };
     b.rpc("core/bwlimit", json!({ "rate": "40M" })).unwrap();
@@ -179,6 +181,58 @@ fn a_large_file_is_read_over_several_connections_and_resumed() {
 /// Without `--rc-serve` the rcd gives no file to read: the copy is rclone's own.
 #[test]
 fn an_rcd_that_serves_no_files_is_not_read_from() {
-    let Some(rcd) = Rcd::start(&[]) else { return };
-    assert!(Request::new(&*rcd.backend(), "/", "/tmp").is_none());
+    let Some(rcd) = started(&["--rc-serve=false"]) else { return };
+    assert!(Request::new(&rcd, "/", "/tmp").is_none());
+}
+
+/// It has the password librse made, which its command line does not show, and is gone once
+/// dropped.
+#[test]
+fn it_is_started_with_a_password_and_stopped_when_dropped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, asked) = one_answer("v1.75.2");
+    let told = tmp.path().join("told");
+    let script = format!(
+        "echo \"$$ $RCLONE_RC_USER $RCLONE_RC_PASS $*\" >'{}'\n\
+         echo '2026/01/01 NOTICE: Serving remote control on http://127.0.0.1:{port}/' >&2\n\
+         exec sleep 60",
+        text(&told)
+    );
+    let rcd = Rcd::start_program(&stand_in(tmp.path(), &script), &["--extra"]).unwrap();
+    let told = fs::read_to_string(told).unwrap();
+    let [pid, user, password, args] = told.trim().splitn(4, ' ').collect::<Vec<_>>()[..] else {
+        panic!("{told}");
+    };
+    assert_eq!((user, password.len()), ("librse", 64));
+    assert!(args.starts_with("rcd --rc-addr 127.0.0.1:0 ") && args.ends_with(" --extra"), "{args}");
+    assert!(!args.contains(password));
+    assert!(asked.join().unwrap().to_ascii_lowercase().contains("authorization: basic "));
+
+    let runs = || Command::new("kill").args(["-0", pid]).output().unwrap().status.success();
+    assert!(runs());
+    drop(rcd);
+    assert!(!runs());
+}
+
+#[test]
+fn an_rclone_too_old_is_told_and_stopped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, _asked) = one_answer("v1.50.2");
+    let script = format!("echo 'on http://127.0.0.1:{port}/' >&2; exec sleep 60");
+    let program = stand_in(tmp.path(), &script);
+    let begun = Instant::now();
+    let end = Rcd::start_program(&program, &[]).err();
+    let program = text(&program).to_owned();
+    assert_eq!(end, Some(NoRclone::TooOld { program, version: "v1.50.2".to_owned() }));
+    assert!(begun.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn an_rclone_that_does_not_start_says_why() {
+    let tmp = tempfile::tempdir().unwrap();
+    let program = stand_in(tmp.path(), "echo usage >&2; echo 'Fatal error: no' >&2; exit 1");
+    match Rcd::start_program(&program, &[]).err() {
+        Some(NoRclone::NotStarted { error, .. }) => assert_eq!(error, "Fatal error: no"),
+        other => panic!("{other:?}"),
+    }
 }

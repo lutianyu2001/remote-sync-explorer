@@ -106,13 +106,10 @@ fn bad_config_file_is_an_error() {
 }
 
 #[test]
-fn rcd_flag_without_the_feature_is_explained() {
-    if cfg!(feature = "rcd") {
-        return;
-    }
-    let (ok, _, err) = rse(&["--rcd", "http://localhost:5572"], &[]);
+fn an_rcd_elsewhere_over_plain_http_is_refused() {
+    let (ok, _, err) = rse(&["--rcd", "http://nas:5572"], &[]);
     assert!(!ok);
-    assert!(err.contains("without the `rcd` feature"), "{err}");
+    assert!(err.contains("refusing http://nas:5572"), "{err}");
 }
 
 #[test]

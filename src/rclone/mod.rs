@@ -10,9 +10,9 @@ pub mod system_ssh;
 #[cfg(feature = "embedded")]
 pub use librse::rclone::Embedded;
 pub use librse::rclone::api;
-pub use librse::rclone::{Backend, Description, FakeBackend, Local, RpcError};
-#[cfg(feature = "rcd")]
-pub use librse::rclone::{Http, PlainHttp};
+pub use librse::rclone::{
+    Backend, Description, FakeBackend, Http, Local, NoRclone, PlainHttp, Rcd, RpcError,
+};
 
 /// What librse reports of rclone, as rse says it.
 pub fn said(local: &Local) -> String {
@@ -31,10 +31,27 @@ pub fn said(local: &Local) -> String {
     }
 }
 
+/// Why there is no rclone to start, as rse says it.
+pub fn missing(why: &NoRclone) -> String {
+    match why {
+        NoRclone::NotInstalled => tr!("rclone-not-installed"),
+        NoRclone::TooOld { program, version } => tr!(
+            "rclone-too-old",
+            program = program.as_str(),
+            version = version.as_str(),
+            oldest = librse::rclone::OLDEST_RCLONE
+        ),
+        NoRclone::NotStarted { program, error } => {
+            tr!("rclone-not-started", program = program.as_str(), error = error.as_str())
+        }
+    }
+}
+
 /// Which rclone a backend calls, as rse says it.
 pub fn described(description: &Description) -> String {
     match description {
         Description::Embedded => tr!("backend-embedded"),
+        Description::Installed { program } => program.clone(),
         Description::Rcd { url } => tr!("backend-rcd", url = url.as_str()),
         Description::Other(other) => other.clone(),
     }

@@ -9,7 +9,7 @@
 
 Library of remote sync engine (librse) copies, moves and deletes files on servers and
 cloud storage: with [rsync](https://rsync.samba.org) through the system `ssh` where a
-server has it, and with a built-in [rclone](https://rclone.org) everywhere else.
+server has it, and with [rclone](https://rclone.org), built in or installed, everywhere else.
 
 The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-explorer) transfers with it.
 
@@ -37,8 +37,7 @@ The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-expl
 - Removes a directory over sftp alone, 64 requests at a time, on a server that runs no command
 - Stops the work on the server when a transfer is stopped here
 - Takes any file name, whatever the server's login shell
-- Hands everything else to the rclone built into it: every storage rclone knows
-- Builds without rclone and Go, handing those transfers back to the caller
+- Hands everything else to rclone, built in or installed: every storage rclone knows
 
 ## Prerequisites
 
@@ -46,7 +45,7 @@ The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-expl
 - Rust ≥1.88
 - OpenSSH's `ssh`
 - rsync ≥3.1, here and on the server
-- Go and a C toolchain, to build rclone in
+- Go and a C toolchain to build rclone in, or rclone ≥1.72 installed
 
 ## Installation
 
@@ -54,21 +53,16 @@ The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-expl
 cargo add librse
 ```
 
-The first build compiles rclone, which takes a minute or more. Without rclone, and
-without Go:
+The feature `librclone`, on by default, builds rclone in, which takes a minute or more the
+first time. Without it librse needs no Go, and uses the rclone installed on the machine:
 
 ```bash
 cargo add librse --no-default-features
 ```
 
-The feature `rcd` calls a running `rclone rcd` over HTTP instead. On this machine and
-with `--rc-serve`, interrupted copies resume with it too:
-
-```bash
-rclone rcd --rc-serve --rc-user <USER> --rc-pass <PASSWORD>
-```
-
-Only the built-in rclone sends files in chunks.
+`rclone::Rcd::start` runs it in the background until the program ends, and tells when it is
+missing or too old. `rclone::Http` calls an `rclone rcd` that is already running. Only the
+built-in rclone sends files in chunks.
 
 ## Usage
 
