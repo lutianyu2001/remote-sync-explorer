@@ -17,6 +17,7 @@ Library of remote sync engine（librse）是一个远程同步引擎库，用于
 - [前置要求](#前置要求)
 - [安装](#安装)
 - [用法](#用法)
+- [性能](#性能)
 - [测试](#测试)
 - [兼容性](#兼容性)
 - [免责声明](#免责声明)
@@ -25,7 +26,8 @@ Library of remote sync engine（librse）是一个远程同步引擎库，用于
 ## 特性
 
 - 在本地磁盘与服务器之间复制和移动文件，只发送发生变化的部分。
-- 传输中断后可以从断点继续。
+- 传输中断后可以从断点继续：使用 rsync 时可以续传；不使用 rsync 时，从 rclone 能读取的任何存储传到本地磁盘或 sftp 服务器也可以续传。
+- 下载大文件时最多同时使用 4 个连接。
 - 报告任务的字节数、速度、剩余时间和当前正在处理的文件。
 - 通过本机在两台服务器之间复制和移动文件。
 - 在服务器内部用该服务器自身的一条命令完成删除、移动和复制。
@@ -55,7 +57,13 @@ cargo add librse
 cargo add librse --no-default-features
 ```
 
-`rcd` 特性则通过 HTTP 调用正在运行的 `rclone rcd`。
+`rcd` 特性则通过 HTTP 调用正在运行的 `rclone rcd`。如果它在本机上运行，并且启动时带有 `--rc-serve`，被中断的复制同样可以续传：
+
+```bash
+rclone rcd --rc-serve --rc-user <USER> --rc-pass <PASSWORD>
+```
+
+只有内置的 rclone 才会分块发送文件。
 
 ## 用法
 
@@ -126,9 +134,10 @@ cargo run --example upload -- <LOCAL_DIR> <NAME> <REMOTE_DIR> ssh -o BatchMode=y
 | --- | --- |
 | `transfer` | 一次复制、移动或删除，由下列模块中合适的一个执行 |
 | `rclone` | rclone 的 rc 调用，内置或通过 HTTP 发起 |
+| `resume` | 从 rclone 能读取的任何位置复制到本地磁盘或 sftp 服务器，支持续传 |
 | `rsync` | rsync 的命令行、正在运行的 rsync 及其进度 |
 | `command` | 在服务器上运行 `rm`、`mv`、`cp` 和 rsync，以及检查服务器是否装有 `sh` 和 rsync |
-| `sftp` | 通过 sftp 删除目录 |
+| `sftp` | 通过 sftp 删除目录、读写文件 |
 | `shell` | 通过 shell 访问服务器上的目录 |
 
 ### 登录
@@ -156,10 +165,26 @@ ssh -S <SOCKET> -O exit <USER>@<HOST>
 在文件完整之前，它会以另一个名称保存在目标旁边：
 
 - `.rse-partial/`：rsync 传输到一半时被停止的文件
-- `<NAME>.rse-partial`：rclone 正在写入的文件
+- `<NAME>.rse-partial`：不经 rsync 复制的文件
 - `.rse-copy.<number>`：服务器内部的副本
 
 `Names::new` 用于设置其他名称。使用相同名称的两个程序，会从对方留下的内容继续下去。
+
+## 性能
+
+下表是不使用 rsync 时的复制耗时（单位为秒），与 rclone 自带的复制对比，后者不支持断点续传：
+
+| 复制场景 | librse | rclone |
+| --- | --- | --- |
+| 单机，2 GiB | 1.466 | 3.579 |
+| 复制到 sftp，5000 个 4 KiB 文件 | 2.632 | 4.060 |
+| 从 sftp 复制，5000 个 4 KiB 文件 | 2.578 | 3.983 |
+| 从延迟 20 ms 的 sftp 复制，256 MiB | 1.211 | 1.143 |
+| 从延迟 20 ms 的 FTP 复制，2 GiB | 4.880 | 5.245 |
+| 从延迟 20 ms 的 WebDAV 复制，2 GiB | 3.345 | 3.318 |
+| 从延迟 20 ms 的 S3 复制，2 GiB | 6.675 | 6.078 |
+
+全部 23 项测量结果及其条件见 [performance.md](https://github.com/lutianyu2001/remote-sync-explorer/blob/main/docs/zh_CN/performance.md)。
 
 ## 测试
 

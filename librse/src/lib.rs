@@ -21,6 +21,7 @@ use std::fmt;
 pub mod command;
 #[cfg(feature = "rclone-api")]
 pub mod rclone;
+pub mod resume;
 pub mod rsync;
 pub mod sftp;
 pub mod shell;

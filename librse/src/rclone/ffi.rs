@@ -10,6 +10,8 @@
 //! runtime/cgocall.go, go1.27.3: it waits on `mainInitDoneChan` while `ncgo` is 0).
 
 use std::ffi::{CStr, CString, NulError, c_char, c_int};
+use std::fs::File;
+use std::os::fd::FromRawFd;
 use std::sync::{OnceLock, PoisonError, RwLock, TryLockError};
 
 #[repr(C)]
@@ -143,4 +145,25 @@ pub fn rpc(method: &str, input: &str) -> Result<(i32, String), CallError> {
         s
     };
     Ok((ret.status, output))
+}
+
+/// Opens a file of a remote for reading, by `rse/open` (librclone-rse/read/read.go) with
+/// the JSON `input`: what [`rpc`] returns, and the file where rclone opened one.
+///
+/// # Errors
+/// As [`rpc`].
+#[allow(unsafe_code)]
+pub fn open(input: &str) -> Result<(i32, String, Option<File>), CallError> {
+    let (status, output) = rpc("rse/open", input)?;
+    let fd = serde_json::from_str::<serde_json::Value>(&output)
+        .ok()
+        .filter(|_| status == 200)
+        .and_then(|reply| reply.get("fd")?.as_i64())
+        .and_then(|fd| i32::try_from(fd).ok())
+        .filter(|fd| *fd >= 0);
+    // SAFETY: the descriptor is the one rse/open has just made for this call
+    // (F_DUPFD_CLOEXEC): it is open, and Go never uses or closes it, though the finished
+    // job keeps its number in its output until it expires.
+    let file = fd.map(|fd| unsafe { File::from_raw_fd(fd) });
+    Ok((status, output, file))
 }

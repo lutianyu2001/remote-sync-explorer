@@ -19,6 +19,7 @@ The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-expl
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Performance](#performance)
 - [Testing](#testing)
 - [Compatibility](#compatibility)
 - [Disclaimer](#disclaimer)
@@ -27,7 +28,9 @@ The terminal file manager [rse](https://github.com/lutianyu2001/remote-sync-expl
 ## Features
 
 - Copies and moves between the local disk and a server, sending only what changed
-- Goes on from where an interrupted transfer stopped
+- Goes on from where an interrupted transfer stopped: with rsync, and without it from any
+  storage rclone reads onto the local disk or an sftp server
+- Downloads a large file over up to 4 connections at once
 - Reports a job's bytes, speed, time left and the file under way
 - Copies and moves between two servers through this machine
 - Deletes, moves and copies inside a server with one command of the server's own
@@ -58,7 +61,14 @@ without Go:
 cargo add librse --no-default-features
 ```
 
-The feature `rcd` calls a running `rclone rcd` over HTTP instead.
+The feature `rcd` calls a running `rclone rcd` over HTTP instead. On this machine and
+with `--rc-serve`, interrupted copies resume with it too:
+
+```bash
+rclone rcd --rc-serve --rc-user <USER> --rc-pass <PASSWORD>
+```
+
+Only the built-in rclone sends files in chunks.
 
 ## Usage
 
@@ -129,9 +139,10 @@ cargo run --example upload -- <LOCAL_DIR> <NAME> <REMOTE_DIR> ssh -o BatchMode=y
 | --- | --- |
 | `transfer` | One copy, move or delete, by whichever of the modules below fits it |
 | `rclone` | rclone's rc calls, built in or over HTTP |
+| `resume` | Resumable copies onto the local disk or an sftp server, from anything rclone reads |
 | `rsync` | rsync's command line, a running rsync and its progress |
 | `command` | `rm`, `mv`, `cp` and rsync run on a server, and whether a server has `sh` and rsync |
-| `sftp` | Removing a directory over sftp |
+| `sftp` | Removing a directory, and reading and writing files over sftp |
 | `shell` | A server's directories as a shell reaches them |
 
 ### Logging In
@@ -161,11 +172,28 @@ ssh -S <SOCKET> -O exit <USER>@<HOST>
 Until a file is whole, it is kept beside its target under another name:
 
 - `.rse-partial/`: a file rsync was stopped in the middle of
-- `<NAME>.rse-partial`: a file rclone is writing
+- `<NAME>.rse-partial`: a file copied without rsync
 - `.rse-copy.<number>`: a copy inside a server
 
 `Names::new` sets other names. Two programs that use the same names go on from what the
 other left.
+
+## Performance
+
+Copies without rsync, in seconds, beside rclone's own copy, which does not resume:
+
+| Copy | librse | rclone |
+| --- | --- | --- |
+| On one machine, 2 GiB | 1.466 | 3.579 |
+| To sftp, 5000 files of 4 KiB | 2.632 | 4.060 |
+| From sftp, 5000 files of 4 KiB | 2.578 | 3.983 |
+| From sftp 20 ms away, 256 MiB | 1.211 | 1.143 |
+| From FTP 20 ms away, 2 GiB | 4.880 | 5.245 |
+| From WebDAV 20 ms away, 2 GiB | 3.345 | 3.318 |
+| From S3 20 ms away, 2 GiB | 6.675 | 6.078 |
+
+All 23 measurements and their conditions are in
+[performance.md](https://github.com/lutianyu2001/remote-sync-explorer/blob/main/docs/performance.md).
 
 ## Testing
 

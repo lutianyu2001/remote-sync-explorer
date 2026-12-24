@@ -2,8 +2,8 @@
 //
 // It builds into the same C archive as github.com/rclone/rclone/librclone, with the same
 // four exported functions, which wrap the same internal package; package main cannot be
-// imported, so this file repeats its cgo shims. The rc calls in package resume register
-// themselves when it is imported.
+// imported, so this file repeats its cgo shims. The rc calls in packages read and
+// transfer register themselves when it is imported.
 //
 //	go build -buildmode=c-archive -o librclone.a .
 package main
@@ -23,13 +23,11 @@ import (
 
 	"github.com/rclone/rclone/librclone/librclone"
 
-	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/resume" // rse/* rc calls
-	_ "github.com/rclone/rclone/backend/all"                              // all backends
-	_ "github.com/rclone/rclone/cmd/cmount"                               // as librclone imports them
-	_ "github.com/rclone/rclone/cmd/mount"
-	_ "github.com/rclone/rclone/cmd/mount2"
-	_ "github.com/rclone/rclone/fs/operations" // operations/* rc calls
-	_ "github.com/rclone/rclone/fs/sync"       // sync/* rc calls
+	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/read"     // rse/list, rse/open, rse/hash, rse/cancel
+	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/transfer" // rse/copy, rse/chunkable
+	_ "github.com/rclone/rclone/backend/all"                                // all backends
+	_ "github.com/rclone/rclone/fs/operations"                              // operations/* rc calls
+	_ "github.com/rclone/rclone/fs/sync"                                    // sync/* rc calls
 	_ "github.com/rclone/rclone/lib/plugin"
 )
 

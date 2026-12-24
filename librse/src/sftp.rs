@@ -11,7 +11,7 @@
 //! and never what it leads to; and a name that is not one path component is refused, so
 //! nothing outside the entry is reached.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -23,6 +23,10 @@ use std::time::{Duration, Instant};
 
 use crate::Failure;
 use crate::shell::ShellDir;
+
+mod file;
+
+pub use file::{Attrs, CHUNK, Client, Handle, Lane, Reader, STRIPE, WriteEnd};
 
 /// How many requests are under way at once.
 pub const WINDOW: usize = 64;
@@ -141,6 +145,10 @@ struct Session {
     answers: Receiver<io::Result<Packet>>,
     reader: Option<JoinHandle<()>>,
     next_id: u32,
+    /// The extensions the server said it has, by name.
+    extensions: Vec<Vec<u8>>,
+    /// Requests whose answers nobody waits for.
+    unheeded: HashSet<u32>,
 }
 
 impl Session {
@@ -173,12 +181,26 @@ impl Session {
                 })
                 .ok()
         });
-        let mut session = Self { child, stdin, answers, reader, next_id: 0 };
+        let mut session = Self {
+            child,
+            stdin,
+            answers,
+            reader,
+            next_id: 0,
+            extensions: Vec::new(),
+            unheeded: HashSet::new(),
+        };
         session.write(FXP_INIT, &3u32.to_be_bytes(), &[])?;
         let deadline = Instant::now() + HELLO_TIME;
         let hello = session.answer(stop, Some(deadline))?;
         if hello.kind != FXP_VERSION {
             return Err(Failure::Said("the server does not speak sftp".to_owned()));
+        }
+        // The version came where a request's number does; then name and data of each
+        // extension.
+        let mut fields = Fields(&hello.body);
+        while let (Some(name), Some(_)) = (fields.string(), fields.string()) {
+            session.extensions.push(name.to_vec());
         }
         Ok(session)
     }
@@ -208,12 +230,13 @@ impl Session {
 
     /// The next answer, waited for until `deadline` if there is one; `Stopped` once
     /// `stop` is set.
-    fn answer(&self, stop: &AtomicBool, deadline: Option<Instant>) -> Result<Packet, Failure> {
+    fn answer(&mut self, stop: &AtomicBool, deadline: Option<Instant>) -> Result<Packet, Failure> {
         loop {
             if stop.load(Ordering::Relaxed) {
                 return Err(Failure::Stopped);
             }
             match self.answers.recv_timeout(TICK) {
+                Ok(Ok(packet)) if self.unheeded.remove(&packet.id) => {}
                 Ok(Ok(packet)) => return Ok(packet),
                 Ok(Err(e)) => return Err(lost(&e)),
                 Err(RecvTimeoutError::Disconnected) => {

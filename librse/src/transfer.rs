@@ -597,6 +597,9 @@ pub enum Active {
     },
     /// rsync has moved a directory's files; the server removes the directories it left.
     Tidying(Box<command::Running>, Stats),
+    /// librse's own copy, read through rclone.
+    #[cfg(feature = "rclone-api")]
+    Copy(Box<crate::resume::copy::Running>),
 }
 
 impl Active {
@@ -639,6 +642,11 @@ impl Active {
             Self::Tidying(run, stats) => {
                 (stats.clone(), run.poll().map(|end| end.map_err(Failed::Command)))
             }
+            #[cfg(feature = "rclone-api")]
+            Self::Copy(run) => {
+                let (stats, end) = run.poll();
+                (stats, end.map(|end| end.map_err(|e| Failed::Rclone(e.to_string()))))
+            }
         }
     }
 
@@ -648,6 +656,8 @@ impl Active {
             Self::Host(run) | Self::Tidying(run, _) => run.terminate(),
             Self::Sftp(run) => run.terminate(),
             Self::Rsync { run, .. } => run.terminate(),
+            #[cfg(feature = "rclone-api")]
+            Self::Copy(run) => run.terminate(),
         }
     }
 
@@ -657,6 +667,8 @@ impl Active {
             Self::Host(run) | Self::Tidying(run, _) => run.stop(),
             Self::Sftp(run) => run.stop(),
             Self::Rsync { run, .. } => run.stop(),
+            #[cfg(feature = "rclone-api")]
+            Self::Copy(run) => run.stop(),
         }
     }
 }
@@ -666,11 +678,14 @@ pub use with_rclone::{Job, JobStarted};
 
 #[cfg(feature = "rclone-api")]
 mod with_rclone {
+    use std::sync::Arc;
+
     use serde_json::{Value, json};
 
     use super::{Active, Engine, Engines, Failed, Kind, NotStarted, Stats, Transfer};
-    use crate::rclone::Backend;
-    use crate::rclone::api::{self, CopyTarget};
+    use crate::rclone::api;
+    use crate::rclone::{Backend, RpcError};
+    use crate::resume::copy;
     use crate::rsync;
 
     impl From<api::Stats> for Stats {
@@ -755,7 +770,7 @@ mod with_rclone {
         pub job: Job,
         pub engine: Engine,
         /// Whether a stop keeps the file under way: as [`super::Started::resumable`], and
-        /// for rclone's copy where the target allows it.
+        /// not for a copy that rclone carries out.
         pub resumable: bool,
         /// Whether files can be sent in chunks: rclone's copy, onto a target that takes
         /// them.
@@ -771,13 +786,15 @@ mod with_rclone {
     impl Engines {
         /// Starts `t` with the first of librse's own ways that fits it, and with rclone
         /// otherwise, by the rc call `method` with `params` ([`Transfer::rc_call`], or
-        /// the caller's own).
+        /// the caller's own). A copy or move ([`api::COPY`]) onto a target that can be
+        /// appended to is librse's own, which rclone reads the source for
+        /// ([`copy::Request::new`]).
         ///
         /// # Errors
         /// Fails when the program could not be run or rclone refused the call.
         pub fn start_with(
             &self,
-            backend: &dyn Backend,
+            backend: &Arc<dyn Backend>,
             t: &Transfer,
             method: &str,
             mut params: Value,
@@ -791,20 +808,32 @@ mod with_rclone {
                     chunkable: false,
                 });
             }
-            let whole = |resumable| CopyTarget { resumable, chunked: false };
-            let mut target = whole(true);
+            if method == api::COPY
+                && let Some(req) = self.own_copy(&**backend, &params)
+            {
+                let run = copy::Running::spawn(backend.clone(), req)
+                    .map_err(|e| NotStarted::Rclone(RpcError::new(0, e.to_string())))?;
+                return Ok(JobStarted {
+                    job: Job::Own(Active::Copy(Box::new(run))),
+                    engine: Engine::Rclone,
+                    resumable: true,
+                    chunkable: false,
+                });
+            }
+            let backend = &**backend;
             let mut method = method;
+            let resumable = method != api::COPY;
+            let mut chunkable = false;
             if method == api::COPY {
-                let fs = |key: &str| params[key].as_str().unwrap_or_default().to_owned();
-                match api::resumable(backend, &fs("srcFs"), &fs("dstFs")) {
-                    Ok(t) => target = t,
+                match api::chunkable(backend, params["dstFs"].as_str().unwrap_or_default()) {
+                    Ok(yes) => chunkable = yes,
                     // An rclone without librse's additions (an external rcd) copies as
                     // rclone does.
                     Err(e) if api::is_unknown_method(&e) => {
                         (method, params) = api::plain_copy(&params);
-                        target = whole(false);
                     }
-                    Err(_) => target = whole(false),
+                    // The copy says what is wrong.
+                    Err(_) => {}
                 }
             }
             if method == api::COPY && self.checksum {
@@ -817,9 +846,27 @@ mod with_rclone {
             Ok(JobStarted {
                 job: Job::Rclone { rc_id, stop_sent: false },
                 engine: Engine::Rclone,
-                resumable: target.resumable,
-                chunkable: target.chunked,
+                resumable,
+                chunkable,
             })
+        }
+    }
+
+    impl Engines {
+        /// The copy `params` of [`api::COPY`] ask for, when librse can carry it out. It
+        /// resumes files, so it sends none in chunks, `chunked` or not.
+        fn own_copy(&self, backend: &dyn Backend, params: &Value) -> Option<copy::Request> {
+            let text = |key: &str| params[key].as_str().unwrap_or_default();
+            let on = |key: &str| params[key].as_bool().unwrap_or(false);
+            let mut req = copy::Request::new(backend, text("srcFs"), text("dstFs"))?;
+            text("srcRemote").clone_into(&mut req.src_remote);
+            text("dstRemote").clone_into(&mut req.dst_remote);
+            req.is_dir = on("isDir");
+            req.moving = on("move");
+            req.checksum = self.checksum || on("checksum");
+            req.keep_permissions = on("keepPermissions");
+            req.names = self.names.clone();
+            Some(req)
         }
     }
 

@@ -1,4 +1,4 @@
-package resume
+package transfer
 
 import (
 	"bytes"
@@ -140,15 +140,15 @@ func TestChunkedCopyToATargetThatWritesAtOffsets(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrorObjectNotFound)
 }
 
-// Files no larger than a chunk, targets that resume partial files, and targets that
-// cannot take chunks are copied as without chunked.
+// Files no larger than a chunk, and targets that cannot take chunks, are copied as
+// without chunked.
 func TestChunkedFallsBackWhereChunksDoNotApply(t *testing.T) {
 	src := t.TempDir()
 	data := randomFile(t, filepath.Join(src, "f"), 100*1024)
-	for _, dst := range []string{t.TempDir(), ":memory:chunked"} {
+	for dst, chunkSize := range map[string]int{t.TempDir(): len(data), ":memory:chunked": 8 * 1024} {
 		in := copyParams(src, "f", dst, "f")
 		in["chunked"] = true
-		in["chunkSize"] = 8 * 1024
+		in["chunkSize"] = chunkSize
 		n, err := call(t, "rse/copy", in)
 		require.NoError(t, err, dst)
 		assert.Equal(t, int64(len(data)), n, dst)

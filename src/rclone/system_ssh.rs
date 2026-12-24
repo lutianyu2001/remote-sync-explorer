@@ -1370,6 +1370,31 @@ impl Backend for SystemSsh {
         self.inner.rpc(method, input)
     }
 
+    /// Where the system ssh cannot be had, the fs as it is: the calls on it tell why.
+    fn fs_string(&self, fs: &str) -> String {
+        self.route(fs).ok().flatten().unwrap_or_else(|| fs.to_owned())
+    }
+
+    fn reads(&self, fs: &str) -> bool {
+        self.inner.reads(&self.fs_string(fs))
+    }
+
+    fn open(
+        &self,
+        fs: &str,
+        remote: &str,
+        offset: u64,
+        len: Option<u64>,
+        group: &str,
+    ) -> Result<Box<dyn std::io::Read + Send>, RpcError> {
+        let routed = self.route(fs)?;
+        self.inner.open(routed.as_deref().unwrap_or(fs), remote, offset, len, group)
+    }
+
+    fn cancel_reads(&self, group: &str) {
+        self.inner.cancel_reads(group);
+    }
+
     fn finalize(&self) {
         self.close_masters();
         if let Ok(mut agents) = self.agents.lock() {

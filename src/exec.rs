@@ -141,7 +141,7 @@ impl Exec {
         }
         let (job_engines, job_load) = (engines.clone(), load.clone());
         handles.push(thread::spawn(move || {
-            job_worker(&*backend, &job_engines, &jobs_rx, &events, poll, &job_load);
+            job_worker(&backend, &job_engines, &jobs_rx, &events, poll, &job_load);
         }));
         let (browse, jobs, events) = (Some(browse_tx), Some(jobs_tx), events_out);
         Self { load, browse, jobs, wanted, handles, events, engines }
@@ -383,7 +383,7 @@ fn is_not_found(e: &RpcError) -> bool {
 }
 
 fn job_worker(
-    backend: &dyn Backend,
+    backend: &Arc<dyn Backend>,
     engines: &Engines,
     rx: &Receiver<JobCmd>,
     events: &Sender<Event>,
@@ -414,7 +414,7 @@ fn job_worker(
             }
             Ok(JobCmd::Stop { id }) => {
                 if let Some(job) = active.get_mut(&id) {
-                    job.terminate(backend);
+                    job.terminate(&**backend);
                 }
                 load.commands.fetch_sub(1, Ordering::SeqCst);
             }
@@ -423,7 +423,7 @@ fn job_worker(
                 if active.is_empty() {
                     continue;
                 }
-                let snaps = poll_jobs(backend, &mut active);
+                let snaps = poll_jobs(&**backend, &mut active);
                 let sent = events.send(Event::Jobs(snaps));
                 load.running.store(active.len(), Ordering::SeqCst);
                 load.polls.fetch_add(1, Ordering::SeqCst);
@@ -434,7 +434,7 @@ fn job_worker(
             Err(RecvTimeoutError::Disconnected) => {
                 // Shutting down: stop whatever is still running.
                 for job in active.values_mut() {
-                    job.stop(backend);
+                    job.stop(&**backend);
                 }
                 return;
             }
@@ -669,7 +669,7 @@ mod tests {
     #[test]
     fn without_rse_copy_rclone_copies_by_itself() {
         let b = Arc::new(FakeBackend::new(|m, _| match m {
-            "rse/resumable" => Err(RpcError::new(404, "couldn't find method \"rse/resumable\"")),
+            "rse/chunkable" => Err(RpcError::new(404, "couldn't find method \"rse/chunkable\"")),
             "operations/copyfile" => Ok(json!({"jobid": 4})),
             "job/status" => Ok(json!({"id": 4, "finished": true, "success": true})),
             _ => Ok(json!({})),

@@ -4138,7 +4138,7 @@ fn failing_once() -> Harness {
     let backend = Arc::new(FakeBackend::new(move |m, input| match m {
         "operations/list" if input["fs"] == "nas:backup" => Ok(json!({"list": []})),
         "operations/list" => Ok(json!({"list": [file("a", 1)]})),
-        "rse/resumable" => Ok(json!({"resumable": false, "chunked": true})),
+        "rse/chunkable" => Ok(json!({"chunkable": true})),
         "job/status" => {
             let ok = input["jobid"] != 1;
             let error = if ok { "" } else { "disk full" };

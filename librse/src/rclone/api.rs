@@ -157,9 +157,10 @@ pub fn move_dir_params(src_fs: &str, dst_fs: &str) -> Value {
     json!({ "srcFs": src_fs, "dstFs": dst_fs, "createEmptySrcDirs": true, "deleteEmptySrcDirs": true })
 }
 
-/// rse's own copy and move (`librclone-rse/resume`): it skips files the target already has, and
-/// resumes a file a stopped or failed job left half done where the target allows it (see
-/// [`resumable`]). Runs as a job, like `sync/copy`, with stats in [`job_group`].
+/// A copy or move that skips the files the target already has. Onto a target that can be
+/// appended to, librse carries it out itself and resumes what a stopped or failed one left
+/// half done ([`crate::resume::copy`]); onto any other, the built-in rclone does
+/// (`librclone-rse/transfer`), as a job like `sync/copy`, with stats in [`job_group`].
 pub const COPY: &str = "rse/copy";
 
 /// The parameters of [`COPY`] for a file (`src_remote` in `src_fs` to `dst_remote` in
@@ -185,8 +186,8 @@ pub fn copy_params(
     })
 }
 
-/// rclone's own call for [`COPY`] with `params`, for an rclone without rse's additions
-/// (an external `rclone rcd`): the same copy or move, without resuming.
+/// rclone's own call for [`COPY`] with `params`, for an rclone without librse's additions
+/// (an external `rclone rcd`): the same copy or move, without chunks.
 pub fn plain_copy(params: &Value) -> (&'static str, Value) {
     let s = |key: &str| params[key].clone();
     let moving = params["move"].as_bool().unwrap_or(false);
@@ -214,27 +215,16 @@ pub fn is_unknown_method(e: &RpcError) -> bool {
     e.message.contains("couldn't find method")
 }
 
-/// How [`COPY`] writes to a target, from [`resumable`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-pub struct CopyTarget {
-    /// A stopped file is resumed instead of started over.
-    pub resumable: bool,
-    /// Files can be sent in chunks the target puts together (`chunked` of [`COPY`]).
-    /// Missing from an older rse/resumable, which never sends chunks.
-    #[serde(default)]
-    pub chunked: bool,
-}
-
-/// How [`COPY`] from `src_fs` to `dst_fs` writes: whether it resumes a stopped file
-/// instead of starting it over, when the target is the local disk or an sftp server
-/// reached through an `ssh` command, and whether it can send files in chunks, onto a
-/// target that puts a file together from them (a multipart upload, as on S3).
+/// Whether [`COPY`] can send files to `dst_fs` in chunks, each tried again by itself
+/// (`chunked`): onto a target that puts a file together from them, by a multipart upload
+/// as on S3 or by writing each at its place.
 ///
 /// # Errors
-/// Returns rclone's error, e.g. for an unknown remote.
-pub fn resumable(b: &dyn Backend, src_fs: &str, dst_fs: &str) -> Result<CopyTarget, RpcError> {
-    let v = b.rpc("rse/resumable", json!({ "srcFs": src_fs, "dstFs": dst_fs }))?;
-    decode::<CopyTarget>("rse/resumable", v)
+/// Returns rclone's error, e.g. for an unknown remote, or for an rclone without librse's
+/// additions ([`is_unknown_method`]).
+pub fn chunkable(b: &dyn Backend, dst_fs: &str) -> Result<bool, RpcError> {
+    let v = b.rpc("rse/chunkable", json!({ "dstFs": dst_fs }))?;
+    Ok(v["chunkable"].as_bool().unwrap_or(false))
 }
 
 /// Removes the empty directories under `remote` in `fs`, and `remote` itself too when it
@@ -429,15 +419,12 @@ mod tests {
     }
 
     #[test]
-    fn resumable_reads_the_reply() {
-        let b = FakeBackend::new(|_, _| Ok(json!({"resumable": true})));
-        assert_eq!(
-            resumable(&b, "/", "box:").unwrap(),
-            CopyTarget { resumable: true, chunked: false }
-        );
-        assert_eq!(b.calls_to("rse/resumable"), vec![json!({"srcFs": "/", "dstFs": "box:"})]);
-        let b = FakeBackend::new(|_, _| Ok(json!({"resumable": false, "chunked": true})));
-        assert!(resumable(&b, "/", "s3:").unwrap().chunked);
+    fn chunkable_reads_the_reply() {
+        let b = FakeBackend::new(|_, _| Ok(json!({"chunkable": true})));
+        assert_eq!(chunkable(&b, "s3:"), Ok(true));
+        assert_eq!(b.calls_to("rse/chunkable"), vec![json!({"dstFs": "s3:"})]);
+        let b = FakeBackend::new(|_, _| Ok(json!({})));
+        assert_eq!(chunkable(&b, "s3:"), Ok(false));
     }
 
     #[test]

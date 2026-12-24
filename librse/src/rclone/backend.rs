@@ -80,6 +80,39 @@ pub trait Backend: Send + Sync {
     /// Releases rclone. No call may follow.
     fn finalize(&self) {}
 
+    /// The fs string rclone is given for `fs`: `fs` itself, unless the backend reaches it
+    /// another way.
+    fn fs_string(&self, fs: &str) -> String {
+        fs.to_owned()
+    }
+
+    /// Whether files of `fs` can be read through [`Self::open`], by an rclone that runs
+    /// on this machine: what it calls the local disk is this machine's.
+    fn reads(&self, _fs: &str) -> bool {
+        false
+    }
+
+    /// Opens the file `remote` of `fs` for reading from `offset`: `len` bytes, or all
+    /// that follow. More than `len` may come from a remote that does not tell the file's
+    /// size. `group` names the reads [`Self::cancel_reads`] ends together.
+    ///
+    /// # Errors
+    /// Returns rclone's error, e.g. for a file that is not there.
+    fn open(
+        &self,
+        _fs: &str,
+        _remote: &str,
+        _offset: u64,
+        _len: Option<u64>,
+        _group: &str,
+    ) -> Result<Box<dyn std::io::Read + Send>, RpcError> {
+        Err(RpcError::new(501, "this rclone gives no file to read"))
+    }
+
+    /// Ends the reads of `group` that are under way, where the backend can: each then
+    /// ends as a file does.
+    fn cancel_reads(&self, _group: &str) {}
+
     /// Which rclone this is, for `--version`.
     fn describe(&self) -> Description;
 }
@@ -128,9 +161,28 @@ pub struct Embedded {
 #[cfg(feature = "rclone")]
 impl Embedded {
     /// Initializes the embedded rclone (once per process).
+    ///
+    /// The first call that reads rclone's config, such as `config/listremotes`, sets an
+    /// environment variable through the C library, which Rust's lock on the environment
+    /// does not cover: make it before other threads read the environment.
     pub fn new() -> Self {
         super::ffi::initialize();
         Self { finalized: std::sync::atomic::AtomicBool::new(false) }
+    }
+
+    /// The result of a call into rclone, which is refused after [`Backend::finalize`].
+    fn call<T>(
+        &self,
+        call: impl FnOnce() -> Result<T, super::ffi::CallError>,
+    ) -> Result<T, RpcError> {
+        use super::ffi::CallError;
+        if self.finalized.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(RpcError::local(0, Local::ShutDown));
+        }
+        call().map_err(|e| match e {
+            CallError::Nul(e) => RpcError::local(0, Local::BadCall { error: e.to_string() }),
+            CallError::ShutDown => RpcError::local(0, Local::ShutDown),
+        })
     }
 }
 
@@ -144,17 +196,7 @@ impl Default for Embedded {
 #[cfg(feature = "rclone")]
 impl Backend for Embedded {
     fn rpc(&self, method: &str, input: Value) -> Result<Value, RpcError> {
-        use std::sync::atomic::Ordering;
-        if self.finalized.load(Ordering::SeqCst) {
-            return Err(RpcError::local(0, Local::ShutDown));
-        }
-        let (status, output) =
-            super::ffi::rpc(method, &input.to_string()).map_err(|e| match e {
-                super::ffi::CallError::Nul(e) => {
-                    RpcError::local(0, Local::BadCall { error: e.to_string() })
-                }
-                super::ffi::CallError::ShutDown => RpcError::local(0, Local::ShutDown),
-            })?;
+        let (status, output) = self.call(|| super::ffi::rpc(method, &input.to_string()))?;
         parse_reply(status, &output)
     }
 
@@ -163,6 +205,36 @@ impl Backend for Embedded {
         if !self.finalized.swap(true, Ordering::SeqCst) {
             super::ffi::finalize();
         }
+    }
+
+    fn reads(&self, _fs: &str) -> bool {
+        true
+    }
+
+    fn open(
+        &self,
+        fs: &str,
+        remote: &str,
+        offset: u64,
+        len: Option<u64>,
+        group: &str,
+    ) -> Result<Box<dyn std::io::Read + Send>, RpcError> {
+        let mut params =
+            serde_json::json!({ "fs": fs, "remote": remote, "offset": offset, "group": group });
+        if let Some(len) = len {
+            params["len"] = len.into();
+        }
+        let (status, output, file) = self.call(|| super::ffi::open(&params.to_string()))?;
+        match file {
+            Some(file) => Ok(Box::new(file)),
+            None => Err(parse_reply(status, &output)
+                .err()
+                .unwrap_or_else(|| RpcError::new(500, "rse/open gave no file to read"))),
+        }
+    }
+
+    fn cancel_reads(&self, group: &str) {
+        let _ = self.rpc("rse/cancel", serde_json::json!({ "group": group }));
     }
 
     fn describe(&self) -> Description {
@@ -176,6 +248,10 @@ pub struct Http {
     base: String,
     auth: Option<String>,
     agent: ureq::Agent,
+    /// Found to run here and to serve its files ([`Backend::reads`]).
+    serves: std::sync::atomic::AtomicBool,
+    /// The reads under way, by group: set, they end.
+    reads: Mutex<HashMap<String, Vec<std::sync::Weak<std::sync::atomic::AtomicBool>>>>,
 }
 
 #[cfg(feature = "rcd")]
@@ -210,7 +286,13 @@ impl Http {
             .timeout_connect(Some(std::time::Duration::from_secs(30)))
             .build()
             .into();
-        Ok(Self { base: url.trim_end_matches('/').to_owned(), auth, agent })
+        Ok(Self {
+            base: url.trim_end_matches('/').to_owned(),
+            auth,
+            agent,
+            serves: std::sync::atomic::AtomicBool::new(false),
+            reads: Mutex::default(),
+        })
     }
 }
 
@@ -256,6 +338,212 @@ impl Backend for Http {
 
     fn describe(&self) -> Description {
         Description::Rcd { url: self.base.clone() }
+    }
+
+    /// An rcd on this machine that serves the files of its remotes (`--rc-serve`), found
+    /// by a file made here and read through it: a loopback address may lead to another
+    /// machine.
+    fn reads(&self, fs: &str) -> bool {
+        use std::sync::atomic::Ordering;
+        if self.file_url(fs, "x").is_none() || !loopback(&self.base) {
+            return false;
+        }
+        if !self.serves.load(Ordering::Relaxed) && self.serves_this_machine() == Some(true) {
+            self.serves.store(true, Ordering::Relaxed);
+        }
+        self.serves.load(Ordering::Relaxed)
+    }
+
+    fn open(
+        &self,
+        fs: &str,
+        remote: &str,
+        offset: u64,
+        len: Option<u64>,
+        group: &str,
+    ) -> Result<Box<dyn std::io::Read + Send>, RpcError> {
+        let url = self
+            .file_url(fs, remote)
+            .ok_or_else(|| RpcError::new(400, "an fs or a file the rcd cannot be asked for"))?;
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        if let Ok(mut reads) = self.reads.lock() {
+            let group = reads.entry(group.to_owned()).or_default();
+            group.retain(|read| read.strong_count() > 0);
+            group.push(Arc::downgrade(&cancelled));
+        }
+        let mut req = self.agent.get(url);
+        if let Some(auth) = &self.auth {
+            req = req.header("Authorization", auth);
+        }
+        match len {
+            Some(len) => {
+                let last = offset + len.max(1) - 1;
+                req = req.header("Range", format!("bytes={offset}-{last}"));
+            }
+            None if offset > 0 => req = req.header("Range", format!("bytes={offset}-")),
+            None => {}
+        }
+        // On a thread of its own, so that a server that goes silent can be left.
+        let (send, parts) = std::sync::mpsc::sync_channel(8);
+        let base = self.base.clone();
+        std::thread::Builder::new()
+            .name("rcd read".to_owned())
+            .spawn(move || pump(req, &base, offset, &send))
+            .map_err(|e| RpcError::new(0, e.to_string()))?;
+        let mut reader = Pumped { parts, cancelled, part: Vec::new(), at: 0, ended: false };
+        match reader.next() {
+            // The server has the file: what follows is what it holds.
+            Some(Ok(_)) => Ok(Box::new(reader)),
+            Some(Err(e)) => Err(e),
+            None => Err(RpcError::new(0, "the read was ended")),
+        }
+    }
+
+    fn cancel_reads(&self, group: &str) {
+        let reads = self.reads.lock().ok().and_then(|mut reads| reads.remove(group));
+        for read in reads.into_iter().flatten().filter_map(|read| read.upgrade()) {
+            read.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// Asks for a file and sends an empty part once the server has it, then its bytes.
+#[cfg(feature = "rcd")]
+fn pump(
+    req: ureq::RequestBuilder<ureq::typestate::WithoutBody>,
+    base: &str,
+    offset: u64,
+    send: &std::sync::mpsc::SyncSender<Result<Vec<u8>, RpcError>>,
+) {
+    use std::io::Read;
+    let lost =
+        |e: String| RpcError::local(0, Local::Unreachable { url: base.to_owned(), error: e });
+    let mut resp = match req.call() {
+        Ok(resp) => resp,
+        Err(e) => return drop(send.send(Err(lost(e.to_string())))),
+    };
+    let status = resp.status().as_u16();
+    // 206 for a part; the whole file comes as 200.
+    if status != 206 && !(status == 200 && offset == 0) {
+        let said = resp.body_mut().read_to_string().unwrap_or_default();
+        return drop(send.send(Err(RpcError::from_output(i32::from(status), &said))));
+    }
+    if send.send(Ok(Vec::new())).is_err() {
+        return;
+    }
+    let mut body = resp.into_body().into_reader();
+    loop {
+        let mut part = vec![0u8; 128 * 1024];
+        let part = match body.read(&mut part) {
+            Ok(0) => return,
+            Ok(n) => {
+                part.truncate(n);
+                Ok(part)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => Err(lost(e.to_string())),
+        };
+        let failed = part.is_err();
+        if send.send(part).is_err() || failed {
+            return;
+        }
+    }
+}
+
+/// The reading end of [`pump`].
+#[cfg(feature = "rcd")]
+struct Pumped {
+    parts: std::sync::mpsc::Receiver<Result<Vec<u8>, RpcError>>,
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+    part: Vec<u8>,
+    at: usize,
+    ended: bool,
+}
+
+#[cfg(feature = "rcd")]
+impl Pumped {
+    /// The next part; `None` at the end, or once cancelled.
+    fn next(&mut self) -> Option<Result<Vec<u8>, RpcError>> {
+        use std::sync::mpsc::RecvTimeoutError;
+        loop {
+            if self.cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+                return None;
+            }
+            match self.parts.recv_timeout(std::time::Duration::from_millis(100)) {
+                Ok(part) => return Some(part),
+                Err(RecvTimeoutError::Disconnected) => return None,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
+    }
+}
+
+#[cfg(feature = "rcd")]
+impl std::io::Read for Pumped {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        while self.at == self.part.len() {
+            if self.ended {
+                return Ok(0);
+            }
+            match self.next() {
+                Some(Ok(part)) => (self.part, self.at) = (part, 0),
+                Some(Err(e)) => {
+                    self.ended = true;
+                    return Err(std::io::Error::other(e.to_string()));
+                }
+                None => self.ended = true,
+            }
+        }
+        let n = buf.len().min(self.part.len() - self.at);
+        buf[..n].copy_from_slice(&self.part[self.at..self.at + n]);
+        self.at += n;
+        Ok(n)
+    }
+}
+
+#[cfg(feature = "rcd")]
+impl Http {
+    /// Whether a file made on this machine is read through the rcd as it is; `None` when
+    /// no file could be made.
+    fn serves_this_machine(&self) -> Option<bool> {
+        use std::io::{Read, Write};
+        use std::os::unix::fs::OpenOptionsExt;
+        static PROBES: AtomicUsize = AtomicUsize::new(0);
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+        let n = PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!(".rse-here.{}.{}.{n}", std::process::id(), since.as_nanos());
+        let dir = std::env::temp_dir();
+        let path = dir.join(&name);
+        let mut options = std::fs::OpenOptions::new();
+        let mut file = options.write(true).create_new(true).mode(0o600).open(&path).ok()?;
+        let written = file.write_all(name.as_bytes());
+        drop(file);
+        let read = written.ok().and_then(|()| self.open(dir.to_str()?, &name, 0, None, "").ok());
+        let same = read.is_some_and(|read| {
+            let mut said = String::new();
+            read.take(1024).read_to_string(&mut said).is_ok() && said == name
+        });
+        let _ = std::fs::remove_file(&path);
+        Some(same)
+    }
+
+    /// The address of the file `remote` of `fs`, as `--rc-serve` has it. `None` for what
+    /// such an address cannot name.
+    fn file_url(&self, fs: &str, remote: &str) -> Option<String> {
+        use std::fmt::Write;
+        // The fs ends at the first `]`, and a path that ends in `/` is a directory.
+        if fs.contains(']') || remote.is_empty() || remote.ends_with('/') {
+            return None;
+        }
+        let mut url = format!("{}/", self.base);
+        for byte in format!("[{fs}]/{remote}").bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                url.push(char::from(byte));
+            } else {
+                let _ = write!(url, "%{byte:02X}");
+            }
+        }
+        Some(url)
     }
 }
 

@@ -17,7 +17,7 @@ a known vulnerability in it; nothing is updated without the user's choice.
 | Review | Every Rust file with `unsafe` has a review in `audit/reviews/` whose sha256 matches the file as it is | `cargo xtask review` |
 | AddressSanitizer | The integration tests, which call into librclone, built with AddressSanitizer: invalid memory accesses and leaks at run time (Linux) | `cargo xtask asan` |
 | Unit and integration tests | Exhaustive checks of the parsers on short inputs; ssh logins against a private `sshd` | `cargo test` |
-| Go vet and tests | rse's own rc calls in `librse/librclone-rse/` (resumed transfers), against the local backend and an sftp server in the test binary | `cd librclone-rse && go vet ./... && go test ./...` |
+| Go vet and tests | rse's own rc calls in `librse/librclone-rse/` (reading a file from an offset, copies onto targets that cannot be appended to), against the local and memory backends | `cd librse/librclone-rse && go vet ./... && go test ./...` |
 | Fuzzing | The parsers of untrusted text (below), against panics, hangs and broken invariants; `fuzz/` is a workspace of its own | `cargo xtask fuzz` |
 | Kani | Proofs for every input: mouse hit-testing never overflows (3 s, 105 MiB); key names are never cut inside a character, up to 7 bytes (75 s, 1008 MiB) | `cargo xtask kani` |
 | Miri | Undefined behaviour in the tests of the pure modules, dependencies included | `cargo xtask miri` |
@@ -305,25 +305,34 @@ names.
   nothing else; in Advisories, badges pushes only the badge files, each checked for the
   words and colours a badge can have. Actions are pinned to commits, and only GitHub's
   own are used.
-- **Resumed transfers** (`rse/copy`). A file is written under its name plus
+- **Resumed transfers** (`librse/src/resume/`). A file is written under its name plus
   `.rse-partial` and renamed over the target only once complete, of the source's size,
-  and with the same hash as the source wherever both sides have one in common (on sftp,
-  `md5sum` or `sha1sum` run by rclone); a mismatch copies it again from the start once,
-  then fails. A job that leaves a partial file behind gives it the source's
+  and with the source's contents: compared byte by byte when both are on this machine,
+  else by a hash both sides have in common, where there is one; a mismatch copies it
+  again from the start once, then fails. On sftp the hash is the server's own `md5sum`
+  or `sha1sum`, run in a `/bin/sh` kept open for the copy (one for small files, one for
+  large): each path is one quoted word, and of what comes back only a hash of the right
+  length is taken. Where that shell gives none, rclone is asked for the hash.
+  A job that leaves a partial file behind gives it the source's
   modification time; it is resumed only if the source still has that time (to the
   target's precision), it is no larger than the source, and its last 64 KiB (before the
   point resumed from) are the source's. So a source changed since, even in the middle
   at the same size, or a partial file left by a crash, with the time of its last write,
-  is copied again from the start. Without a hash in common, a resumed file cannot be
-  checked as a whole, and rclone's log says so. On sftp a partial file is resumed from
+  is copied again from the start. Without a hash in common, a resumed file is not
+  checked as a whole. On sftp a partial file is resumed from
   2 MiB before its end, where concurrent writes cut short may have left a hole. A
   partial file that is not a regular file, such as a link to some other file, is never
   written through: the copy fails (locally it is opened with `O_NOFOLLOW`; on sftp it
   is checked with `lstat` first). The sftp sessions for this run the remote's own `ssh`
   command with the sftp subsystem, as rclone does, so they are bound by the same ssh
-  settings as rclone's.
+  settings as rclone's. Each file copied at the same time has one, and a file of 32 MiB
+  or more is read from a server over up to 4.
+  A large file that rclone reads (256 MiB or more, `--multi-thread-cutoff`) comes to the
+  local disk in parts over several connections, each written at its place. Where such a
+  copy stops, the partial file is cut to where it is whole before it is given the
+  source's time; after a crash it has not got that time, and is copied from the start.
   A file copied inside one such sftp remote is copied by the server itself, since sftp
-  has no copy and the file would otherwise come down and go up again: `rse/copy` runs
+  has no copy and the file would otherwise come down and go up again: librse runs
   the server's own `cp -p` through the same `ssh` command, when the server has
   `/bin/sh` (asked once a job), and copies through this machine when it has not. The
   command is a fixed sh script held to the rules of the machine's own `rm` and `mv`
@@ -332,9 +341,9 @@ names.
   first, so that a link left there is replaced and never written through; a partial
   file there is not resumed. What `cp` wrote is checked and renamed as any other copy.
   The command's input is held open, and closing it ends `cp`, which is how a stopped
-  job stops the copy on the server. The renamed copy then gets the permissions any copy
-  of `rse/copy` gets.
-  Between the local disk and such sftp servers, `rse/copy` gives what it writes the
+  job stops the copy on the server. The renamed copy then gets the permissions any other
+  copy gets.
+  Between the local disk and such sftp servers, librse gives what it writes the
   source's permissions (its nine read, write and execute bits, never set-id or sticky
   bits), less the target's umask unless the job keeps the source's; a file it replaces
   keeps its own. The umask is learnt by creating a file of a fresh random name with
@@ -417,7 +426,7 @@ names.
   group, which sshd gives it alone. A job goes to `rm`, `mv` or `cp` only when rse has
   just seen its target free: one the user chose to overwrite, one started in overwrite
   mode and one going on after a pause go to the server's rsync, or stay with rclone,
-  which has the server copy each file that differs (`rse/copy`, above).
+  which has the server copy each file that differs (Resumed transfers, above).
 - **Following the terminal.** Only while the user has tied a pane and its terminal
   together (off at every start): after a line typed into that terminal, rse asks where
   its shell is with a fixed script (`ps`, `readlink /proc/<pid>/cwd`, `lsof`), run through

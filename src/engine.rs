@@ -105,7 +105,7 @@ impl Engines {
     /// Fails when the program could not be run or rclone refused the call.
     pub fn start(
         &self,
-        backend: &dyn Backend,
+        backend: &Arc<dyn Backend>,
         t: &Transfer,
         method: &str,
         params: Value,

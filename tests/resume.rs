@@ -1,29 +1,28 @@
-//! rse/copy against the real embedded rclone: files a stopped job left half done are
-//! resumed, on the local disk and on an sftp server reached through the system OpenSSH.
-//! Its own test binary because it sets rclone's global bandwidth limit, to keep
-//! transfers slow enough to stop. The sftp test runs a private `sshd` as the current
-//! user, as `tests/sftp_ssh.rs` does, and is skipped when sshd, sftp-server, ssh or
-//! ssh-keygen is missing.
+//! librse's own copy through rse's backend, on an sftp server reached through the system
+//! OpenSSH: an upload that was stopped is resumed, and one login serves all. What the
+//! copy does otherwise is tested in librse (`librse/tests/copy.rs`). Its own test binary
+//! because it sets rclone's global bandwidth limit, to keep the transfer slow enough to
+//! stop. It runs a private `sshd` as the current user, as `tests/sftp_ssh.rs` does, and
+//! is skipped when sshd, sftp-server, ssh or ssh-keygen is missing.
 #![cfg(feature = "embedded")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use librse::resume::copy::{Request, Running};
+use librse::transfer::Stats;
 use rse::rclone::system_ssh::{SshAnswer, SystemSsh};
 use rse::rclone::{Backend, Embedded, api};
 use serde_json::json;
 
 const MIB: usize = 1 << 20;
-/// How far back rse/copy resumes a partial file on sftp: the writes rclone's default
-/// sftp settings keep in flight (64 of 32 KiB).
+/// How far back a partial file on sftp is resumed: the writes rclone's default sftp
+/// settings keep in flight (64 of 32 KiB).
 const SFTP_SLACK: i64 = 2 << 20;
-
-/// The tests take turns: the bandwidth limit is global.
-static TURN: Mutex<()> = Mutex::new(());
 
 fn data(size: usize, seed: usize) -> Vec<u8> {
     (0..size).map(|i| u8::try_from((i * 31 + i / 4093 + seed) % 251).unwrap()).collect()
@@ -35,144 +34,26 @@ fn partial(path: &Path) -> PathBuf {
     name.into()
 }
 
-/// Sets the bandwidth limit, and lifts it when dropped.
-struct Bwlimit<'a>(&'a dyn Backend);
-
-impl<'a> Bwlimit<'a> {
-    fn set(b: &'a dyn Backend, rate: &str) -> Self {
-        b.rpc("core/bwlimit", json!({ "rate": rate })).unwrap();
-        Self(b)
-    }
-}
-
-impl Drop for Bwlimit<'_> {
-    fn drop(&mut self) {
-        let _ = self.0.rpc("core/bwlimit", json!({ "rate": "off" }));
-    }
-}
-
-fn wait(b: &dyn Backend, id: i64) -> api::JobStatus {
+/// Polls the copy until `done` says so of its stats, or until it ends; how it ended.
+fn poll_until(run: &mut Running, done: impl Fn(&Stats) -> bool) -> (Stats, Option<bool>) {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
-        let status = api::job_status(b, id).unwrap();
-        if status.finished {
-            return status;
+        let (stats, end) = run.poll();
+        if let Some(end) = end {
+            return (stats, Some(end.is_ok()));
         }
-        assert!(Instant::now() < deadline, "job {id} did not finish");
+        if done(&stats) {
+            return (stats, None);
+        }
+        assert!(Instant::now() < deadline, "no progress: {stats:?}");
         std::thread::sleep(Duration::from_millis(20));
     }
-}
-
-/// Runs one rse/copy job to the end; its status and stats.
-fn run(b: &dyn Backend, params: serde_json::Value) -> (api::JobStatus, api::Stats) {
-    let id = api::submit(b, api::COPY, params).unwrap();
-    let job = wait(b, id);
-    (job, api::stats(b, &api::job_group(id)).unwrap())
-}
-
-/// Starts an rse/copy job and stops it once `at` bytes have gone; its stats then.
-fn stop_after(b: &dyn Backend, params: serde_json::Value, at: i64) -> api::Stats {
-    let id = api::submit(b, api::COPY, params).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut stats;
-    loop {
-        stats = api::stats(b, &api::job_group(id)).unwrap();
-        if stats.bytes >= at {
-            break;
-        }
-        assert!(!api::job_status(b, id).unwrap().finished, "finished before it was stopped");
-        assert!(Instant::now() < deadline, "no progress");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    api::job_stop(b, id).unwrap();
-    assert!(!wait(b, id).success, "stopped");
-    stats
 }
 
 /// A directory for ssh's master sockets, whose paths may be no longer than about 100
 /// bytes: under /tmp, not the temporary directory, which on macOS is a long path.
 fn socket_work_dir() -> tempfile::TempDir {
     tempfile::tempdir_in("/tmp").unwrap()
-}
-
-#[test]
-fn download_to_local_resumes_after_stop() {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let b = Embedded::new();
-    let work = tempfile::tempdir().unwrap();
-    let content = data(16 * MIB, 1);
-    fs::write(work.path().join("big"), &content).unwrap();
-    let remote = ":memory:resume-download";
-    let up = api::copy_params(work.path().to_str().unwrap(), "big", remote, "big", false, false);
-    assert!(run(&b, up).0.success);
-
-    let here = tempfile::tempdir().unwrap();
-    let dst = here.path().to_str().unwrap();
-    let target = here.path().join("big");
-    let params = || api::copy_params(remote, "big", dst, "big", false, false);
-    let limit = Bwlimit::set(&b, "4M");
-    let stats = stop_after(&b, params(), 4 << 20);
-    assert_eq!(stats.total_bytes, 16 << 20);
-    assert_eq!(stats.transferring.len(), 1, "{stats:?}");
-    drop(limit);
-    let left = fs::read(partial(&target)).unwrap();
-    assert!(left.len() >= 4 * MIB && left.len() < 16 * MIB, "{} bytes left", left.len());
-    assert_eq!(left[..], content[..left.len()]);
-    assert!(!target.exists());
-
-    let (job, stats) = run(&b, params());
-    assert!(job.success, "{}", job.error);
-    assert_eq!(stats.bytes, i64::try_from(content.len() - left.len()).unwrap(), "the rest only");
-    assert_eq!(fs::read(&target).unwrap(), content);
-    assert!(!partial(&target).exists());
-}
-
-#[test]
-fn mismatched_partial_restarts_and_identical_files_are_skipped() {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let b = Embedded::new();
-    let (src, dst) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let content = data(3 * MIB, 2);
-    fs::write(src.path().join("f"), &content).unwrap();
-    fs::write(partial(&dst.path().join("f")), data(MIB, 3)).unwrap();
-    let params = || {
-        api::copy_params(
-            src.path().to_str().unwrap(),
-            "f",
-            dst.path().to_str().unwrap(),
-            "f",
-            false,
-            false,
-        )
-    };
-
-    let (job, stats) = run(&b, params());
-    assert!(job.success, "{}", job.error);
-    assert_eq!(stats.bytes, 3 << 20, "started over");
-    assert_eq!(fs::read(dst.path().join("f")).unwrap(), content);
-
-    let (job, stats) = run(&b, params());
-    assert!(job.success, "{}", job.error);
-    assert_eq!((stats.bytes, stats.transfers), (0, 0), "already there");
-}
-
-#[test]
-fn resumable_answers_by_target() {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let b = Embedded::new();
-    for (dst, want) in [
-        ("/tmp", true),
-        (":sftp,ssh='ssh box':/srv", true),
-        (":sftp,host=box:/srv", false),
-        (":memory:bucket", false),
-    ] {
-        assert_eq!(
-            api::resumable(&b, ":memory:bucket", dst).map(|t| t.resumable),
-            Ok(want),
-            "{dst}"
-        );
-    }
-    assert!(api::resumable(&b, "/", "nosuchremote:").is_err());
 }
 
 fn have(cmd: &str) -> bool {
@@ -272,11 +153,10 @@ impl Drop for CloseMasters {
 }
 
 /// An sftp remote of rclone's built-in ssh, which rse routes through the system ssh and
-/// its master connection: the upload resumes, over sessions of rse's own on that
-/// connection.
+/// its master connection: the upload resumes, over sessions of librse's own on that
+/// connection, which stay within what sshd allows one when many files go at once.
 #[test]
 fn upload_to_sftp_over_system_ssh_resumes_after_stop() {
-    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     if !have("ssh") || !have("ssh-keygen") {
         eprintln!("skipped: ssh or ssh-keygen not installed");
         return;
@@ -303,8 +183,8 @@ fn upload_to_sftp_over_system_ssh_resumes_after_stop() {
     .unwrap();
     let embedded: Arc<dyn Backend> = Arc::new(Embedded::new());
     api::set_config_path(embedded.as_ref(), conf.to_str().unwrap()).unwrap();
-    // Without the system ssh, rclone's built-in one cannot be resumed.
-    assert_eq!(api::resumable(embedded.as_ref(), "/", "box:").map(|t| t.resumable), Ok(false));
+    // Over rclone's built-in ssh, librse has no session of its own.
+    assert!(Request::new(embedded.as_ref(), "/", "box:").is_none());
     let askpass: PathBuf = env!("CARGO_BIN_EXE_rse").into();
     let ssh = Arc::new(SystemSsh::new(embedded, &work.path().join("sockets"), Some(askpass)));
     let _close = CloseMasters(ssh.clone());
@@ -312,18 +192,25 @@ fn upload_to_sftp_over_system_ssh_resumes_after_stop() {
         assert!(question.confirm, "only the new host key is asked about: {question:?}");
         Some(SshAnswer { text: "yes".to_owned(), remember: false })
     }));
-    let b: &dyn Backend = ssh.as_ref();
-    assert_eq!(api::resumable(b, "/", "box:").map(|t| t.resumable), Ok(true));
+    let b: Arc<dyn Backend> = ssh.clone();
 
     let local = tempfile::tempdir().unwrap();
     let content = data(16 * MIB, 4);
     fs::write(local.path().join("big"), &content).unwrap();
     let dst = format!("box:{}", served.display());
-    let params =
-        || api::copy_params(local.path().to_str().unwrap(), "big", &dst, "up/big", false, false);
-    let limit = Bwlimit::set(b, "4M");
-    stop_after(b, params(), 6 << 20);
-    drop(limit);
+    let start = || {
+        let mut req = Request::new(ssh.as_ref(), local.path().to_str().unwrap(), &dst).unwrap();
+        req.src_remote = "big".to_owned();
+        req.dst_remote = "up/big".to_owned();
+        Running::spawn(b.clone(), req).unwrap()
+    };
+    b.rpc("core/bwlimit", json!({ "rate": "4M" })).unwrap();
+    let mut run = start();
+    let (_, ended) = poll_until(&mut run, |stats| stats.bytes >= 6 << 20);
+    assert_eq!(ended, None, "ended before it was stopped");
+    run.terminate();
+    assert_eq!(poll_until(&mut run, |_| false).1, Some(false), "stopped");
+    b.rpc("core/bwlimit", json!({ "rate": "off" })).unwrap();
     let target = served.join("up/big");
     let left = fs::read(partial(&target)).unwrap();
     let left_len = i64::try_from(left.len()).unwrap();
@@ -331,8 +218,8 @@ fn upload_to_sftp_over_system_ssh_resumes_after_stop() {
     assert_eq!(left[..], content[..left.len()]);
     assert!(!target.exists());
 
-    let (job, stats) = run(b, params());
-    assert!(job.success, "{}", job.error);
+    let (stats, ended) = poll_until(&mut start(), |_| false);
+    assert_eq!(ended, Some(true), "{stats:?}");
     let rest = i64::try_from(content.len()).unwrap() - left_len;
     assert!(
         stats.bytes >= rest && stats.bytes <= rest + SFTP_SLACK,
@@ -341,5 +228,38 @@ fn upload_to_sftp_over_system_ssh_resumes_after_stop() {
     );
     assert_eq!(fs::read(&target).unwrap(), content);
     assert!(!partial(&target).exists());
-    assert_eq!(logins(work.path()), 1, "rse's sessions share rclone's login");
+    assert_eq!(logins(work.path()), 1, "librse's sessions share rclone's login");
+
+    // Many files at once keep to what sshd allows one connection (10 sessions): past
+    // that, ssh would log in again for each. The large ones come back over several each.
+    let many = local.path().join("many");
+    fs::create_dir(&many).unwrap();
+    for i in 0..200 {
+        fs::write(many.join(format!("f{i}")), data(4096, i)).unwrap();
+    }
+    let large = |i: usize| data(40 * MIB, 200 + i);
+    for i in 0..3 {
+        fs::write(many.join(format!("large{i}")), large(i)).unwrap();
+    }
+    let here = local.path().display().to_string();
+    let there = format!("box:{}", served.display());
+    for (src, dst, src_dir, dst_dir) in
+        [(&here, &there, "many", "many"), (&there, &here, "many", "back")]
+    {
+        let mut req = Request::new(ssh.as_ref(), src, dst).unwrap();
+        req.src_remote = src_dir.to_owned();
+        req.dst_remote = dst_dir.to_owned();
+        req.is_dir = true;
+        let (stats, ended) = poll_until(&mut Running::spawn(b.clone(), req).unwrap(), |_| false);
+        assert_eq!(ended, Some(true), "{stats:?}");
+    }
+    for i in 0..200 {
+        let back = fs::read(local.path().join(format!("back/f{i}"))).unwrap();
+        assert_eq!(back, data(4096, i));
+    }
+    for i in 0..3 {
+        let back = fs::read(local.path().join(format!("back/large{i}"))).unwrap();
+        assert!(back[..] == large(i)[..], "large{i} differs");
+    }
+    assert_eq!(logins(work.path()), 1, "one login for all of it");
 }

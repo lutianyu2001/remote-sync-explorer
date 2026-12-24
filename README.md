@@ -119,6 +119,8 @@ chance. Good designs, it seems, think alike. Not every key is the same, though:
   with rclone when the target is the local disk or an sftp server reached through the
   system ssh (downloads to the local disk resume from any remote). Identical files are
   skipped.
+- **Large downloads**: over up to 4 connections at once; [how fast copies
+  are](docs/performance.md) beside rclone's own.
 - **Transfer queue**: jobs run concurrently with bytes, speed and time left, the newest
   first, and can be cancelled or retried one by one, or done again once done (marked
   *(redone)*); a double click on one shows when it was queued and ended, and when each
@@ -345,12 +347,13 @@ This build talks to an `rclone rcd` you run yourself instead of embedding rclone
 
 ```bash
 cargo build --release --locked --no-default-features --features rcd
-rclone rcd --rc-user <user> --rc-pass <password> &
+rclone rcd --rc-serve --rc-user <user> --rc-pass <password> &
 RCLONE_RC_PASS=<password> rse --rcd http://localhost:5572 --rc-user <user>
 ```
 
 Plain `http://` is accepted only to this machine (`localhost`, `127.0.0.1`, `[::1]`); an
-rcd elsewhere needs `https://` (`rclone rcd --rc-cert … --rc-key …`).
+rcd elsewhere needs `https://` (`rclone rcd --rc-cert … --rc-key …`). Only an rcd on this
+machine with `--rc-serve` resumes stopped files, and none retries in chunks.
 
 ### Manual Page
 
@@ -811,8 +814,8 @@ servers, for when no shell should be opened from rse.
   beside its target and renamed once it is whole, so the target never holds half a copy.
   Cancelled, paused or failed, it is removed, and a retry starts over. It copies links as
   links, keeps times, and gives permissions as above.
-- On macOS, rclone clones files that are copied within one APFS volume instead of
-  copying their bytes, so such copies finish at once.
+- Files copied within one volume that can clone them (APFS on macOS, btrfs or XFS on
+  Linux) are cloned instead of copied byte by byte, so such copies finish at once.
 
 ### Failures and Retries
 
@@ -1181,11 +1184,13 @@ cargo fmt --all --check
 - Screen snapshots are taken in English; a few are repeated in Chinese to check that
   wide characters line up.
 - How parts of rse work, and why: [docs/design/](docs/design/).
+- How fast copies are, and how that was measured: [docs/performance.md](docs/performance.md).
 - Integration tests run the embedded rclone on the local and memory backends, cancel
   transfers midway, and browse an sftp remote through a private `sshd` (skipped when
   `sshd` is not installed).
-- `tests/resume.rs` stops transfers midway and checks that the next one resumes, from
-  a remote to the local disk and to an sftp server through the system ssh.
+- `librse/tests/copy.rs` stops copies midway and checks that the next one resumes, onto
+  the local disk and an sftp server; `tests/resume.rs` does so through the system ssh
+  and a private `sshd`.
 - `tests/rsync.rs` copies and moves with rsync both ways through a private `sshd`,
   and between two of them with either server's rsync starting the transfer, stops
   transfers midway and checks that the next run sends only what was missing

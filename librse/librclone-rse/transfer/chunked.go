@@ -1,4 +1,4 @@
-package resume
+package transfer
 
 import (
 	"bytes"
@@ -295,4 +295,18 @@ func (w *writerAtChunks) Abort(ctx context.Context) error {
 		return err
 	}
 	return obj.Remove(ctx)
+}
+
+// readRange reads n bytes of o from off.
+func readRange(ctx context.Context, o fs.Object, off, n int64) ([]byte, error) {
+	in, err := operations.Open(ctx, o, &fs.RangeOption{Start: off, End: off + n - 1})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = in.Close() }()
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(in, buf); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", o, err)
+	}
+	return buf, nil
 }
