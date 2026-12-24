@@ -134,6 +134,29 @@ fn quote(path: &str) -> String {
     format!("'{}'", path.replace('\'', r"'\''"))
 }
 
+/// The line of sh that hashes the files of `asks`, one line of output for each in the
+/// order it leaves them in, and then writes `mark`. A file with a line break in its name
+/// is given as the input, so that the name is not in the output: only GNU's programs
+/// write it there on one line.
+fn command(asks: &mut [Ask], mark: &str) -> String {
+    asks.sort_by_key(|ask| ask.path.contains('\n'));
+    let named = asks.partition_point(|ask| !ask.path.contains('\n'));
+    let (named, broken) = asks.split_at(named);
+    let mut line = String::new();
+    if !named.is_empty() {
+        line.push_str("$s");
+        for ask in named {
+            line.extend([" ", &quote(&ask.path)]);
+        }
+        line.push_str(" 2>/dev/null </dev/null; ");
+    }
+    for ask in broken {
+        line.extend(["$s 2>/dev/null <", &quote(&ask.path), "; "]);
+    }
+    line.extend(["echo '", mark, "'\n"]);
+    line
+}
+
 struct Shell {
     child: Child,
     stdin: ChildStdin,
@@ -221,10 +244,8 @@ impl Work {
                 continue;
             };
             let n = self.waiting.len().min(TOGETHER);
-            let asks: Vec<Ask> = self.waiting.drain(..n).collect();
-            let files: Vec<String> = asks.iter().map(|ask| quote(&ask.path)).collect();
-            let files = files.join(" ");
-            let line = format!("$s {files} 2>/dev/null </dev/null; echo '{}'\n", shell.mark);
+            let mut asks: Vec<Ask> = self.waiting.drain(..n).collect();
+            let line = command(&mut asks, &shell.mark);
             // One that does not take it has ended, which its reader tells.
             let _ = shell.stdin.write_all(line.as_bytes()).and_then(|()| shell.stdin.flush());
             self.sent.push_back(Sent { asks, at: Instant::now(), sums: Vec::new() });
@@ -291,7 +312,7 @@ impl Work {
         let Some(sent) = self.sent.pop_front() else { return };
         self.failed = 0;
         // A file that could not be read has no line, and then which line is whose is not
-        // known; nor is it when a name with a line break in it was written as it is.
+        // known.
         if sent.sums.len() == sent.asks.len() {
             for (ask, sum) in sent.asks.into_iter().zip(sent.sums) {
                 let _ = ask.answer.send(sum);
@@ -368,6 +389,43 @@ mod tests {
         }
         assert_eq!(starts(tmp.path()), 2);
         assert!(Sums::new(&ssh, "crc32").is_none());
+    }
+
+    /// As the `md5sum` of macOS does, unlike GNU's.
+    #[test]
+    fn a_program_that_writes_line_breaks_as_they_are_hashes_all_files_too() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let program = tmp.path().join("md5sum");
+        let script = format!(
+            "#!/bin/sh\n[ $# = 0 ] && set -- -\nfor f; do printf '%s  %s\\n' {ABC} \"$f\"; done\n"
+        );
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("PATH='{}':$PATH; export PATH", tmp.path().display());
+        let sums = Sums::new(&ssh(tmp.path(), &path), "md5").unwrap();
+        let asked = ["a\nb", "f", "c\n", "g"].map(|name| {
+            let file = tmp.path().join(name);
+            fs::write(&file, "abc").unwrap();
+            sums.ask(file.to_str().unwrap())
+        });
+        for sum in asked {
+            assert_eq!(sum.wait(&AtomicBool::new(false)).unwrap().as_deref(), Some(ABC));
+        }
+    }
+
+    #[test]
+    fn files_with_a_line_break_in_the_name_are_hashed_last_and_as_input() {
+        let line = |paths: &[&str]| {
+            let ask = |path: &&str| Ask { path: (*path).to_owned(), answer: mpsc::channel().0 };
+            let mut asks: Vec<Ask> = paths.iter().map(ask).collect();
+            let line = command(&mut asks, "mark");
+            (line, asks.into_iter().map(|ask| ask.path).collect::<Vec<_>>())
+        };
+        let (all, order) = line(&["a\nb", "f", "g"]);
+        assert_eq!(all, "$s 'f' 'g' 2>/dev/null </dev/null; $s 2>/dev/null <'a\nb'; echo 'mark'\n");
+        assert_eq!(order, ["f", "g", "a\nb"]);
+        assert_eq!(line(&["a\nb"]).0, "$s 2>/dev/null <'a\nb'; echo 'mark'\n");
     }
 
     #[test]
