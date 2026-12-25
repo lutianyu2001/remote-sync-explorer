@@ -5,6 +5,8 @@
 // Files are compared with `assert!`: a failure would print megabytes otherwise.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::manual_assert_eq)]
 
+mod program;
+
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
@@ -161,8 +163,7 @@ impl Server {
             full = dir.path().join("full").display(),
         );
         let ssh = dir.path().join("ssh");
-        fs::write(&ssh, script).unwrap();
-        fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+        program::write(&ssh, &script);
         Some(Self { dir, home })
     }
 

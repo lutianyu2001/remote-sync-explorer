@@ -343,19 +343,18 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::program;
 
     /// What stands for ssh: a script that runs its last argument with sh, noting each
     /// start in `starts`.
     fn ssh(dir: &std::path::Path, before: &str) -> Vec<String> {
-        use std::os::unix::fs::PermissionsExt;
         let path = dir.join("ssh");
         let starts = dir.join("starts");
         let script = format!(
             "#!/bin/sh\necho start >> '{}'\n{before}\nexec sh -c \"$1\"\n",
             starts.display()
         );
-        fs::write(&path, script).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        program::write(&path, &script);
         vec![path.to_str().unwrap().to_owned()]
     }
 
@@ -394,14 +393,12 @@ mod tests {
     /// As the `md5sum` of macOS does, unlike GNU's.
     #[test]
     fn a_program_that_writes_line_breaks_as_they_are_hashes_all_files_too() {
-        use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let program = tmp.path().join("md5sum");
         let script = format!(
             "#!/bin/sh\n[ $# = 0 ] && set -- -\nfor f; do printf '%s  %s\\n' {ABC} \"$f\"; done\n"
         );
-        fs::write(&program, script).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        program::write(&program, &script);
         let path = format!("PATH='{}':$PATH; export PATH", tmp.path().display());
         let sums = Sums::new(&ssh(tmp.path(), &path), "md5").unwrap();
         let asked = ["a\nb", "f", "c\n", "g"].map(|name| {

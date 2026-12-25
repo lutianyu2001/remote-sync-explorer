@@ -100,6 +100,10 @@ impl fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 #[cfg(test)]
+#[path = "../tests/program/mod.rs"]
+mod program;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

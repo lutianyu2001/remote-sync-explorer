@@ -3,10 +3,11 @@
 //! rclone itself are skipped without one on the `PATH`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::manual_assert_eq)]
 
+mod program;
+
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -43,8 +44,7 @@ fn config(dir: &Path) -> String {
 /// A program that stands for rclone, doing what `script` says.
 fn stand_in(dir: &Path, script: &str) -> PathBuf {
     let program = dir.join("rclone");
-    fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program::write(&program, &format!("#!/bin/sh\n{script}\n"));
     program
 }
 
@@ -59,6 +59,14 @@ fn one_answer(version: &'static str) -> (u16, std::thread::JoinHandle<String>) {
         while !head.ends_with("\r\n\r\n") {
             assert!(lines.read_line(&mut head).unwrap() > 0);
         }
+        // The call's body is read too: a connection closed with data unread is reset, and
+        // the reset can reach the caller before it has read the answer.
+        let length = head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+            .map_or(0, |(_, length)| length.trim().parse().unwrap());
+        lines.read_exact(&mut vec![0; length]).unwrap();
         let body = json!({ "version": version }).to_string();
         write!(call, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
         head

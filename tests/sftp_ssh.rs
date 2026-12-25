@@ -486,7 +486,6 @@ fn passphrases_come_from_rclone_conf_or_the_user() {
 /// with why.
 #[test]
 fn a_login_script_answers_for_the_user() {
-    use std::os::unix::fs::PermissionsExt;
     let _turn = RCLONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if !have("ssh") || !have("ssh-keygen") {
         eprintln!("skipped: ssh or ssh-keygen not installed");
@@ -518,8 +517,16 @@ fn a_login_script_answers_for_the_user() {
     let seen = work.path().join("seen");
     let script = |name: &str, body: &str| {
         let path = work.path().join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        // Another process writes it: a file this one had open for writing would be open too
+        // in whatever another test starts at that moment, and Linux does not run it then.
+        let written = Command::new("/bin/sh")
+            .args(["-c", "printf %s \"$2\" >\"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(&path)
+            .arg(format!("#!/bin/sh\n{body}\n"))
+            .stdin(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(written.success());
         path.display().to_string()
     };
     let answers = script(
