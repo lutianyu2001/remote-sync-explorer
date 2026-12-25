@@ -2270,6 +2270,75 @@ fn double_click_enters_directories_and_parent() {
     assert_eq!(h.app.panes[0].loc, home());
 }
 
+/// Two clicks on the entry shown as `name`, `apart` milliseconds from each other.
+fn click_twice(h: &mut Harness, name: &str, apart: u64) {
+    let (x, y) = h.find(name);
+    let t = Instant::now();
+    for t in [t, t + Duration::from_millis(apart)] {
+        h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, t);
+        h.mouse_at(MouseEventKind::Up(MouseButton::Left), x, y, KeyModifiers::NONE, t);
+    }
+}
+
+#[test]
+fn double_click_copies_that_file_to_the_other_pane() {
+    let mut h = standard();
+    select(&mut h, "a.pdf");
+    h.press(KeyCode::Char(' '));
+    assert_eq!(h.app.panes[0].marks.len(), 1);
+    click_twice(&mut h, "b.txt", 200);
+    h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
+    assert_eq!(h.app.dialog, None);
+    let calls = h.calls("rse/copy");
+    assert_eq!(calls.len(), 1, "the marked one stays");
+    assert_eq!(
+        (&calls[0]["srcFs"], &calls[0]["srcRemote"]),
+        (&json!("/home/sky"), &json!("b.txt"))
+    );
+    assert_eq!(
+        (&calls[0]["dstFs"], &calls[0]["dstRemote"]),
+        (&json!("nas:backup"), &json!("b.txt"))
+    );
+}
+
+#[test]
+fn double_click_copies_from_the_right_pane_too() {
+    let (backend, _) =
+        fake_fs(&[("/home/sky", vec![]), ("nas:backup", vec![file("far.txt", 1)])], &[]);
+    let mut h = Harness::new(backend, home(), nas());
+    click_twice(&mut h, "far.txt", 200);
+    h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
+    let call = last_call(&h, "rse/copy");
+    assert_eq!((&call["srcFs"], &call["dstFs"]), (&json!("nas:backup"), &json!("/home/sky")));
+}
+
+#[test]
+fn double_click_asks_before_it_replaces_a_file() {
+    let mut h = standard();
+    click_twice(&mut h, "a.pdf", 200);
+    h.wait_until(|a| a.dialog.is_some());
+    assert!(matches!(h.app.dialog, Some(Dialog::Conflict { .. })));
+    assert_eq!(h.calls("rse/copy").len(), 0);
+}
+
+#[test]
+fn double_click_with_the_same_directory_on_both_sides_copies_nothing() {
+    let mut h = standard();
+    h.app.panes[1].loc = home();
+    click_twice(&mut h, "b.txt", 200);
+    h.settle();
+    assert_eq!(h.app.status.as_deref(), Some("source and target are the same directory"));
+    assert_eq!(h.app.queue.jobs.len(), 0);
+}
+
+#[test]
+fn two_slow_clicks_on_a_file_copy_nothing() {
+    let mut h = standard();
+    click_twice(&mut h, "b.txt", 600);
+    h.settle();
+    assert_eq!((h.app.dialog.as_ref(), h.app.queue.jobs.len()), (None, 0));
+}
+
 #[test]
 fn slow_second_click_is_not_a_double_click() {
     let mut h = standard();

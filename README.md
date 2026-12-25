@@ -689,7 +689,7 @@ Mouse support is on by default (`[ui] mouse = true`). Every mouse action also ha
 | Click | Move the cursor there, clear marks, focus that pane |
 | Ctrl+click or right click | Mark or unmark, keep the other marks |
 | Alt+click or Shift+click | Mark everything from the cursor to there, keep the other marks |
-| Double click | Open a directory; on `..` go up |
+| Double click | Open a directory; on `..` go up; copy a file to the other pane, asking only when it has one of that name |
 | Wheel | Scroll the pane under the pointer (focus and cursor do not move) |
 | Wheel over the transfers, the remote picker or the settings | Move the cursor the way the content of a pane moves: up when a pane would scroll down |
 | Drag the scrollbar's thumb / click its track | Scroll that pane: the thumb follows the pointer / jumps there (focus, cursor and marks do not change) |

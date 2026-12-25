@@ -2660,6 +2660,18 @@ impl App {
         }
     }
 
+    /// Copies the file `file` of `pane` to the other pane, whatever is marked. It asks only
+    /// where the target has one of that name.
+    fn copy_across(&mut self, pane: PaneId, file: Entry) {
+        let src = self.panes[pane].loc.clone();
+        let dst = self.panes[1 - pane].loc.clone();
+        let plan = self.plan(OpKind::Copy, src, vec![file], Some(dst));
+        match plan.invalid_reason() {
+            Some(reason) => self.say(reason),
+            None => self.confirmed(plan),
+        }
+    }
+
     fn start_delete(&mut self) {
         let src = &self.panes[self.active];
         let plan = self.plan(OpKind::Delete, src.loc.clone(), src.selection(), None);
@@ -2671,9 +2683,9 @@ impl App {
         }
     }
 
-    /// The user confirmed `plan`, or dropped it where drops copy without asking: its
-    /// source is listed first, as the pane may show entries that have gone since it was
-    /// listed.
+    /// The user confirmed `plan`, dropped it where drops copy without asking, or double
+    /// clicked its file: its source is listed first, as the pane may show entries that have
+    /// gone since it was listed.
     fn confirmed(&mut self, plan: Plan) {
         let dir = plan.src_dir.clone();
         let req = self.req(Pending::SourceCheck(plan));
@@ -3225,6 +3237,9 @@ impl App {
                 } else if double && opens {
                     self.panes[pane].set_cursor(row);
                     self.enter(pane, row);
+                } else if let Some(file) = self.panes[pane].entry(row).filter(|_| double).cloned() {
+                    self.panes[pane].set_cursor(row);
+                    self.copy_across(pane, file);
                 } else {
                     let mark = self.panes[pane].entry(row).map(Entry::mark);
                     self.drag = Drag::Pressed { pane, row, mark, at };
