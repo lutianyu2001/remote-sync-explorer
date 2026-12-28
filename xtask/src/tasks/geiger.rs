@@ -40,33 +40,34 @@ pub fn run(root: &Path, dir: &Path) -> Result<(), String> {
 fn members(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let out = cargo(root, &["metadata", "--no-deps", "--format-version", "1", "--locked"])
         .output()
-        .map_err(|e| format!("cargo metadata: {e}"))?;
+        .map_err(|e| format!("`cargo metadata`: {e}"))?;
     if !out.status.success() {
-        return Err(format!("cargo metadata: {}", out.status));
+        return Err(format!("`cargo metadata`: {}", out.status));
     }
     let meta: Value =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("`cargo metadata`: {e}"))?;
     let ids: Vec<&str> = meta["workspace_default_members"]
         .as_array()
-        .ok_or("cargo metadata: no default members")?
+        .ok_or("`cargo metadata`: no default members")?
         .iter()
         .filter_map(Value::as_str)
         .collect();
     let base = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let mut members = Vec::new();
-    for package in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
-        let field = |k: &str| package[k].as_str().ok_or(format!("cargo metadata: a package's {k}"));
+    for package in meta["packages"].as_array().ok_or("`cargo metadata`: no packages")? {
+        let field =
+            |k: &str| package[k].as_str().ok_or(format!("`cargo metadata`: a package's `{k}`"));
         if !ids.contains(&field("id")?) {
             continue;
         }
         let manifest = Path::new(field("manifest_path")?);
         let relative = manifest.strip_prefix(&base).map_err(|_| {
-            format!("cargo metadata: {} is outside the workspace", manifest.display())
+            format!("`cargo metadata`: `{}` is outside the workspace", manifest.display())
         })?;
         members.push((field("name")?.to_owned(), relative.to_path_buf()));
     }
     if members.is_empty() {
-        return Err("cargo metadata: no default member to scan".to_owned());
+        return Err("`cargo metadata`: no default member to scan".to_owned());
     }
     members.sort();
     Ok(members)
@@ -91,18 +92,18 @@ fn scan(
     scan.env("CARGO_TERM_COLOR", "never");
     let mut cmd = capped(scan, &limit("geiger"));
     record::say(&format!("$ {} > {name}", shown(&cmd)));
-    let ended = record::exec(&mut cmd, Some(file)).map_err(|e| format!("cargo geiger: {e}"))?;
+    let ended = record::exec(&mut cmd, Some(file)).map_err(|e| format!("`cargo geiger`: {e}"))?;
     let table = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     // `geiger` exits non-zero when files it was shown are not Rust (READMEs, included
     // text), so the table itself tells whether it ran; a signal says it did not finish.
     if ended.code().is_none() {
-        return Err(format!("cargo geiger did not finish on {package}: {ended}"));
+        return Err(format!("`cargo geiger` did not finish on `{package}`: {ended}"));
     }
     if !complete(&table) {
-        return Err(format!("cargo geiger wrote no whole table of {package}: {ended}"));
+        return Err(format!("`cargo geiger` wrote no whole table of `{package}`: {ended}"));
     }
     if !ended.success() {
-        record::say(&format!("cargo geiger: {ended}, with a whole table of {package}"));
+        record::say(&format!("`cargo geiger`: {ended}, with a whole table of `{package}`"));
     }
     Ok(())
 }
@@ -175,9 +176,9 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<PathBuf>, String> {
         .args(args)
         .current_dir(root)
         .output()
-        .map_err(|e| format!("git {}: {e}", args.join(" ")))?;
+        .map_err(|e| format!("`git {}`: {e}", args.join(" ")))?;
     if !out.status.success() {
-        return Err(format!("git {}: {}", args.join(" "), out.status));
+        return Err(format!("`git {}`: {}", args.join(" "), out.status));
     }
     Ok(out
         .stdout

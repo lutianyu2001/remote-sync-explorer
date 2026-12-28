@@ -100,12 +100,12 @@ fn check_libintl(cc: &str) {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap_or_else(|e| panic!("cannot run {cc} to read libintl.h: {e}"));
+        .unwrap_or_else(|e| panic!("cannot run `{cc}` to read `libintl.h`: {e}"));
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(b"#include <libintl.h>\n");
     }
     let out = child.wait_with_output().unwrap_or_else(|e| panic!("{cc}: {e}"));
-    assert!(out.status.success(), "{cc} could not read libintl.h");
+    assert!(out.status.success(), "`{cc}` could not read `libintl.h`");
     // Spacing aside: the preprocessor joins the lines of a declaration its own way.
     let squeeze = |s: &str| s.split_whitespace().collect::<String>();
     assert!(
@@ -123,7 +123,7 @@ fn check_rust_decls() {
     };
     for (file, decls) in RUST_DECLS {
         println!("cargo:rerun-if-changed={file}");
-        let text = fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read {file}: {e}"));
+        let text = fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read `{file}`: {e}"));
         let mut expected: Vec<String> =
             decls.iter().map(|d| render(&tokens(d, "build.rs"))).collect();
         let structs: Vec<String> = expected.iter().filter_map(|d| struct_name(d)).collect();
@@ -312,10 +312,11 @@ fn check_sources() {
     files.sort();
     for file in files {
         let name = file.to_string_lossy().into_owned();
-        let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read {name}: {e}"));
+        let text =
+            fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read `{name}`: {e}"));
         let tokens =
             text.parse::<TokenStream>().unwrap_or_else(|e| panic!("{name}: cannot read: {e}"));
-        assert!(!path_attribute(tokens.clone()), "{name} has a #[path] outside a test module");
+        assert!(!path_attribute(tokens.clone()), "`{name}` has a `#[path]` outside a test module");
         if RUST_DECLS.iter().any(|(checked, _)| name == *checked) {
             continue;
         }
@@ -343,7 +344,7 @@ fn check_crate_roots() {
     }
     for file in CRATE_ROOTS {
         println!("cargo:rerun-if-changed={file}");
-        let text = fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read {file}: {e}"));
+        let text = fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read `{file}`: {e}"));
         let tokens =
             text.parse::<TokenStream>().unwrap_or_else(|e| panic!("{file}: cannot read: {e}"));
         assert!(
@@ -355,7 +356,7 @@ fn check_crate_roots() {
 }
 
 fn env_or_panic(name: &str) -> String {
-    env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
+    env::var(name).unwrap_or_else(|_| panic!("`{name}` is not set"))
 }
 
 /// Puts the third-party license texts into `OUT_DIR/third-party-licenses.txt`, for
@@ -365,7 +366,7 @@ fn third_party_licenses() {
     use std::{env, fs};
 
     println!("cargo:rerun-if-env-changed=THIRD_PARTY_LICENSES");
-    let out_dir = env::var_os("OUT_DIR").unwrap_or_else(|| panic!("cargo sets OUT_DIR"));
+    let out_dir = env::var_os("OUT_DIR").unwrap_or_else(|| panic!("cargo sets `OUT_DIR`"));
     let out = PathBuf::from(out_dir).join("third-party-licenses.txt");
     let texts = match env::var_os("THIRD_PARTY_LICENSES") {
         Some(path) => {

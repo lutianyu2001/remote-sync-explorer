@@ -24,7 +24,7 @@ expression: h.render()
 │    │                                                                                                            │    │
 │    │ Jobs  [jobs]                                                                                               │    │
 │    │────────────────────────────────────────────────────────────────────────────────────────────────────────────│    │
-│    │ rclone.config: The rclone.conf to use; empty for rclone's own default                                      │    │
+│    │ rclone.config: The `rclone.conf` to use; empty for rclone's own default                                    │    │
 │    │                                                                                                            │    │
 ╰────│ holds from the next start                                                                                  │────╯
 ╭─[5]│ Enter change · ←→ switch · Del default · Esc close                                                         │────╮

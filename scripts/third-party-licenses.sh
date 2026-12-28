@@ -77,7 +77,7 @@ if [ -f "$here/${RUST_MANIFEST:-Cargo.toml}" ]; then
 fi
 
 if [ -n "$GO_MODULES" ]; then
-    [ -n "$GO_ALLOWED" ] || { echo "GO_ALLOWED is empty: the licenses to accept" >&2; exit 1; }
+    [ -n "$GO_ALLOWED" ] || { echo "\`GO_ALLOWED\` is empty: the licenses to accept" >&2; exit 1; }
     export CGO_ENABLED=1 GOTOOLCHAIN=${GOTOOLCHAIN:-local} GOWORK=off GOFLAGS=-mod=readonly
     rm -rf "$out/go"
     : > "$out/go-licenses.csv"
@@ -117,15 +117,15 @@ rm -f "$out/.rust.json" "$out/.go-index"
 if grep -A1 'GNU LESSER GENERAL PUBLIC LICENSE' "$out/licenses.txt" | grep -q 'Version 3,'; then
     gpl="$here/scripts/license-texts/GPL-3.0.txt"
     [ -f "$gpl" ] || {
-        echo "an LGPL-3.0 library needs the GPL-3.0's text beside it: put it in $gpl" >&2
+        echo "an LGPL-3.0 library needs the GPL-3.0's text beside it: put it in \`$gpl\`" >&2
         exit 1
     }
     cp "$gpl" "$out/GPL-3.0.txt"
     head -5 "$out/GPL-3.0.txt" | grep -q 'GNU GENERAL PUBLIC LICENSE' &&
         head -5 "$out/GPL-3.0.txt" | grep -q 'Version 3, 29 June 2007' ||
-        { echo "GPL-3.0.txt: not the GPL-3.0's text" >&2; exit 1; }
+        { echo "\`GPL-3.0.txt\`: not the GPL-3.0's text" >&2; exit 1; }
     printf '%s\nGNU General Public License, version 3: the LGPL-3.0 above builds on it\n%s\n\n' \
         "$rule" "$thin" >> "$out/licenses.txt"
     cat "$out/GPL-3.0.txt" >> "$out/licenses.txt"
 fi
-echo "license texts in $out"
+echo "license texts in \`$out\`"

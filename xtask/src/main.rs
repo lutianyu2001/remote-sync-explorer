@@ -123,7 +123,7 @@ fn main() -> ExitCode {
         "__memory-max" => return run::memory_max(),
         "__fuzz-targets" => return fuzz::targets(&root, rest),
         "__kani-harness" => return tasks::kani::harness(&root, rest),
-        "all" if !rest.is_empty() => Err(format!("all takes no arguments\n\n{USAGE}")),
+        "all" if !rest.is_empty() => Err(format!("`all` takes no arguments\n\n{USAGE}")),
         // Holding the lock between the tasks too: not having it is the one reason to stop
         // before them all.
         "all" => match lock::session(&root) {
@@ -179,7 +179,7 @@ fn main() -> ExitCode {
             }
             .exit();
         }
-        _ => Err(format!("unknown task {task}\n\n{USAGE}")),
+        _ => Err(format!("unknown task `{task}`\n\n{USAGE}")),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -427,23 +427,23 @@ fn plan(task: &str, args: &[String], record: bool) -> Result<Plan, String> {
     match (task, args) {
         ("fuzz", []) => plan.seconds = fuzz::SECONDS,
         ("fuzz", [s]) => {
-            plan.seconds = s.parse().map_err(|_| format!("not a number of seconds: {s}"))?;
+            plan.seconds = s.parse().map_err(|_| format!("not a number of seconds: `{s}`"))?;
             if plan.seconds == 0 {
                 // libFuzzer reads `-max_total_time=0` as no limit at all.
-                return Err("fuzz 0 would never end; give a number of seconds".to_owned());
+                return Err("`fuzz 0` would never end; give a number of seconds".to_owned());
             }
         }
         ("fuzz", _) => return Err("usage: cargo xtask fuzz [seconds]".to_owned()),
         ("kani", proofs) => plan.proofs = proofs.to_vec(),
         (_, []) => {}
-        (_, _) => return Err(format!("{task} takes no arguments")),
+        (_, _) => return Err(format!("`{task}` takes no arguments")),
     }
     if task == "fuzz" {
         plan.params = format!("seconds={}", plan.seconds);
     }
     if record && !plan.proofs.is_empty() {
         return Err(
-            "a run of some of the proofs cannot stand for them all; add --no-record".to_owned()
+            "a run of some of the proofs cannot stand for them all; add `--no-record`".to_owned()
         );
     }
     if record && task == "fuzz" && plan.seconds < fuzz::SECONDS {
@@ -538,15 +538,15 @@ fn run(root: &Path, task: &str, args: &[String], opts: Opts) -> Outcome {
         return outcome;
     }
     if opts.record {
-        eprintln!("xtask: {task}: output kept in audit/{task}/");
+        eprintln!("xtask: {task}: output kept in `audit/{task}/`");
         if root.join("audit").join(task).join(record::LAST).is_dir() {
             eprintln!(
-                "xtask: {task}: the last run that succeeded is in audit/{task}/{}/",
+                "xtask: {task}: the last run that succeeded is in `audit/{task}/{}/`",
                 record::LAST
             );
         }
     } else {
-        eprintln!("xtask: {task}: output in target/audit/{task}/, not recorded");
+        eprintln!("xtask: {task}: output in `target/audit/{task}/`, not recorded");
     }
     eprintln!("{line}");
     outcome

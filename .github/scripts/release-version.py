@@ -43,7 +43,7 @@ def cargo(new):
     table = re.search(
         r'^\[(?:workspace\.)?package\]\n(?:(?!\[).*\n)*?version\s*=\s*"([^"]*)"', root, re.M)
     if not table:
-        sys.exit("Cargo.toml: no version in [package] or [workspace.package]")
+        sys.exit("`Cargo.toml`: no `version` in `[package]` or `[workspace.package]`")
     old = table.group(1)
     line = r'^(version\s*=\s*")(' + re.escape(old) + r')(")'
     meta = json.loads(subprocess.check_output(
@@ -58,7 +58,7 @@ def cargo(new):
         entry = (r'^(name = "' + re.escape(package["name"]) + r'"\nversion = ")('
                  + re.escape(old) + r')(")')
         if os.path.exists("Cargo.lock") and not rewrite("Cargo.lock", entry, new):
-            sys.exit(f"Cargo.lock: no entry of {package['name']} {old}")
+            sys.exit(f"`Cargo.lock`: no entry of `{package['name']}` {old}")
     return old
 
 
@@ -79,7 +79,7 @@ def zig(new):
     with open("build.zig.zon", encoding="utf-8") as f:
         found = re.search(r'^\s*\.version = "([^"]*)",', f.read(), re.M)
     if not found:
-        sys.exit("build.zig.zon: no .version")
+        sys.exit("`build.zig.zon`: no `.version`")
     rewrite("build.zig.zon", r'^(\s*\.version = ")(' + re.escape(found.group(1)) + r')(",)', new)
     return found.group(1)
 
@@ -89,7 +89,7 @@ def main():
     if not new:
         return
     if not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", new):
-        sys.exit(f"RELEASE_VERSION: {new!r} is not a version")
+        sys.exit(f"`RELEASE_VERSION`: `{new}` is not a version")
     manifests = (("Cargo.toml", cargo), ("pyproject.toml", pyproject), ("build.zig.zon", zig))
     seen = False
     for name, set_version in manifests:
@@ -97,9 +97,9 @@ def main():
             seen = True
             old = set_version(new)
             if old is not None:
-                print(f"{name}: {old} -> {new}")
+                print(f"`{name}`: {old} -> {new}")
     if not seen:
-        sys.exit("no Cargo.toml, pyproject.toml or build.zig.zon here")
+        sys.exit("no `Cargo.toml`, `pyproject.toml` or `build.zig.zon` here")
 
 
 if __name__ == "__main__":

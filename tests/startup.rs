@@ -76,7 +76,7 @@ fn locked_config_is_reported_before_the_interface_starts() {
     let conf = fixture_copy(&dir);
     let (ok, _, err) = rse(&["--rclone-config", &conf], &[]);
     assert!(!ok);
-    assert!(err.contains("--ask-password or set RCLONE_CONFIG_PASS"), "{err}");
+    assert!(err.contains("`--ask-password` or set `RCLONE_CONFIG_PASS`"), "{err}");
 }
 
 #[test]
@@ -123,23 +123,23 @@ fn command_line_help_and_errors_follow_the_language() {
     assert!(out.contains("\n  -h, --help                     Print help\n"), "{out}");
     let (ok, _, err) = rse(&["--bogus"], &[]);
     assert!(!ok);
-    assert!(err.starts_with("error: unexpected argument '--bogus' found\n"), "{err}");
-    assert!(err.ends_with("For more information, try '--help'.\n"), "{err}");
+    assert!(err.starts_with("error: unexpected argument `--bogus` found\n"), "{err}");
+    assert!(err.ends_with("For more information, try `--help`.\n"), "{err}");
 
     let chinese = [("LANG", "zh_CN.UTF-8")];
     let (ok, out, _) = rse(&["--help"], &chinese);
     assert!(ok);
     assert!(out.contains("\n用法：rse [选项] [左侧位置] [右侧位置]\n"), "{out}");
     // The descriptions line up although the value names are wide characters.
-    assert!(out.contains("\n      --rc-user <用户名>        --rcd 的用户名\n"), "{out}");
+    assert!(out.contains("\n      --rc-user <用户名>        `--rcd` 的用户名\n"), "{out}");
     assert!(out.contains("\n  -h, --help                    显示帮助\n"), "{out}");
     let (ok, _, err) = rse(&["--bogus"], &chinese);
     assert!(!ok);
-    assert!(err.starts_with("错误：无法识别的参数 '--bogus'\n"), "{err}");
-    assert!(err.contains("提示：如果 '--bogus' 是要打开的位置，请写成 '-- --bogus'"), "{err}");
+    assert!(err.starts_with("错误：无法识别的参数 `--bogus`\n"), "{err}");
+    assert!(err.contains("提示：如果 `--bogus` 是要打开的位置，请写成 `-- --bogus`"), "{err}");
     let (ok, _, err) = rse(&["--conf"], &chinese);
     assert!(!ok);
-    assert!(err.contains("提示：有相近的参数：'--config'"), "{err}");
+    assert!(err.contains("提示：有相近的参数：`--config`"), "{err}");
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn language_in_the_config_file_applies_from_the_command_line_on() {
     std::fs::write(&cfg, "[ui]\nlanguage = \"zh-CN\"\n[keys]\ncopy = [\"m\"]\n").unwrap();
     let (ok, _, err) = rse(&[&format!("--config={}", cfg.display())], &[]);
     assert!(!ok);
-    assert!(err.starts_with("rse: 配置文件有误：[keys]：`m` 同时绑定给了"), "{err}");
+    assert!(err.starts_with("rse: 配置文件有误：`[keys]`：`m` 同时绑定给了"), "{err}");
 }
 
 #[test]
@@ -170,12 +170,12 @@ fn forget_password_deletes_a_remembered_one() {
 
     let (ok, out, err) = rse(&["--forget-password", "me@box"], &env);
     assert!(ok, "{err}");
-    assert!(out.contains("Forgot the password for me@box"), "{out}");
+    assert!(out.contains("Forgot the password for `me@box`"), "{out}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "# mine\nroot@nas:2222 x\n");
 
     let (ok, _, err) = rse(&["--forget-password", "me@box"], &env);
     assert!(!ok);
-    assert!(err.contains("no password is remembered for me@box"), "{err}");
+    assert!(err.contains("no password is remembered for `me@box`"), "{err}");
 }
 
 /// What the options that only print write into a pipe closed before they write: they end

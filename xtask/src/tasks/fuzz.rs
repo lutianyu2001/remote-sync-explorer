@@ -37,10 +37,10 @@ pub fn prepare(root: &Path, plan: &mut Plan) -> Result<u64, String> {
 /// The fuzz targets, from fuzz/Cargo.toml alone, without building anything.
 fn list(root: &Path) -> Result<Vec<String>, String> {
     let list =
-        nightly(root, &["fuzz", "list"]).output().map_err(|e| format!("cargo fuzz list: {e}"))?;
+        nightly(root, &["fuzz", "list"]).output().map_err(|e| format!("`cargo fuzz list`: {e}"))?;
     if !list.status.success() {
         return Err(format!(
-            "cargo fuzz list: {}: {}",
+            "`cargo fuzz list`: {}: {}",
             list.status,
             String::from_utf8_lossy(&list.stderr).trim()
         ));
@@ -48,7 +48,7 @@ fn list(root: &Path) -> Result<Vec<String>, String> {
     let targets: Vec<String> =
         String::from_utf8_lossy(&list.stdout).split_whitespace().map(str::to_owned).collect();
     if targets.is_empty() {
-        return Err("cargo fuzz list found no target".to_owned());
+        return Err("`cargo fuzz list` found no target".to_owned());
     }
     Ok(targets)
 }
@@ -61,7 +61,7 @@ fn jobs() -> Result<usize, String> {
             .parse::<usize>()
             .ok()
             .filter(|&n| n > 0)
-            .ok_or_else(|| format!("RUST_XTASK_JOBS={v}: not a number of targets")),
+            .ok_or_else(|| format!("`RUST_XTASK_JOBS={v}`: not a number of targets")),
     }
 }
 
@@ -90,7 +90,7 @@ pub fn run(root: &Path, dir: &Path, plan: &Plan) -> Result<(), String> {
     cmd.arg("__fuzz-targets").arg(dir).arg(plan.seconds.to_string()).arg(plan.jobs.to_string());
     cmd.args(&plan.targets).current_dir(root);
     status(capped(cmd, &plan.fuzz_memory))
-        .map_err(|_| "fuzz targets failed; see run.log and fuzz-<target>.log".to_owned())
+        .map_err(|_| "fuzz targets failed; see `run.log` and `fuzz-<target>.log`".to_owned())
 }
 
 /// `__fuzz-targets <dir> <seconds> <jobs> <target>...`, run inside the scope: the targets,
@@ -122,8 +122,9 @@ pub fn targets(root: &Path, args: &[String]) -> ExitCode {
         }
         for (target, mut child) in running {
             if !child.wait().is_ok_and(|s| s.success()) {
-                failed
-                    .push(format!("{target} (see fuzz-{target}.log and fuzz/artifacts/{target}/)"));
+                failed.push(format!(
+                    "`{target}` (see `fuzz-{target}.log` and `fuzz/artifacts/{target}/`)"
+                ));
             }
         }
     }

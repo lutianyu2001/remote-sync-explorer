@@ -20,12 +20,12 @@ pub fn check(task: &str) -> Result<(), String> {
         let found = installed.get(*krate).map_or("not installed", String::as_str);
         if found != *version {
             return Err(format!(
-                "`{task}` needs {krate} {version} ({found}); run `cargo xtask setup {task}`"
+                "`{task}` needs `{krate}` {version} ({found}); run `cargo xtask setup {task}`"
             ));
         }
         if sub == "kani" && !kani_ready(version) {
             return Err(format!(
-                "`{task}` needs Kani's own toolchain and cbmc; run `cargo xtask setup {task}`"
+                "`{task}` needs Kani's own toolchain and `cbmc`; run `cargo xtask setup {task}`"
             ));
         }
     }
@@ -33,11 +33,11 @@ pub fn check(task: &str) -> Result<(), String> {
         let installed = nightly_components();
         if let Some(missing) = components.iter().find(|c| !installed.contains(**c)) {
             return Err(format!(
-                "`{task}` needs {NIGHTLY} with {missing}; run `cargo xtask setup {task}`"
+                "`{task}` needs `{NIGHTLY}` with `{missing}`; run `cargo xtask setup {task}`"
             ));
         }
         if installed.is_empty() {
-            return Err(format!("`{task}` needs {NIGHTLY}; run `cargo xtask setup {task}`"));
+            return Err(format!("`{task}` needs `{NIGHTLY}`; run `cargo xtask setup {task}`"));
         }
     }
     Ok(())
@@ -49,7 +49,7 @@ pub fn setup(tasks: &[String]) -> Result<(), String> {
     let tasks: Vec<&str> =
         if tasks.is_empty() { TASKS.to_vec() } else { tasks.iter().map(String::as_str).collect() };
     if let Some(t) = tasks.iter().find(|t| !TASKS.contains(t)) {
-        return Err(format!("unknown task {t}\n\n{USAGE}"));
+        return Err(format!("unknown task `{t}`\n\n{USAGE}"));
     }
     // First, since the tools are built with it.
     status(&mut install_toolchain(STABLE, &BTreeSet::new()))?;

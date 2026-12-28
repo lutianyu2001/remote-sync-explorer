@@ -115,7 +115,7 @@ fn advisories(reply: &Value) -> Result<&[Value], String> {
     match reply["vulns"].as_array() {
         Some(vulns) => Ok(vulns),
         None if reply.as_object().is_some_and(|fields| fields.contains_key("vulns")) => {
-            Err("the OSV reply's vulns is not a list".to_owned())
+            Err("the OSV reply's `vulns` is not a list".to_owned())
         }
         None => Ok(&[]),
     }
@@ -130,7 +130,7 @@ fn advisory_ids(reply: &Value) -> Result<Vec<String>, String> {
     vulns
         .iter()
         .map(|v| {
-            let id = v["id"].as_str().ok_or("an OSV advisory has no id")?;
+            let id = v["id"].as_str().ok_or("an OSV advisory has no `id`")?;
             Ok(printable(id))
         })
         .collect()
@@ -188,7 +188,7 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
         Ok((0, _)) => {}
         Ok((_, tools)) => {
             if tools {
-                println!("Pinned in xtask/src/pins.rs. Installing them:");
+                println!("Pinned in `xtask/src/pins.rs`. Installing them:");
                 // A new run, built from the edited source.
                 let installed =
                     Command::new("cargo").args(["xtask", "setup"]).current_dir(root).status();
@@ -216,7 +216,7 @@ fn update(root: &Path, due: &[Due]) -> Result<(usize, bool), String> {
     let (mut written, mut tools) = (0, false);
     for d in due {
         let Some(to) = &d.to else { continue };
-        if !ask(&format!("Update {} {} -> {to}?", d.what, d.from)) {
+        if !ask(&format!("Update `{}` {} -> {to}?", d.what, d.from)) {
             continue;
         }
         let to = if d.kind == Kind::Nightly {
@@ -345,7 +345,7 @@ fn judge(
     releases: bool,
 ) -> Result<Found, String> {
     let Some(pinned_day) = versions.iter().find(|v| v.0 == pinned).map(|v| v.1) else {
-        return Err(format!("{name} {pinned} is not among its releases"));
+        return Err(format!("`{name}` {pinned} is not among its releases"));
     };
     let newest = versions
         .iter()
@@ -438,7 +438,8 @@ fn nightly(today: i64) -> Option<Due> {
 /// Installs the nightly `to`, or else the latest of the `SETTLED` days before it that has
 /// every component the tasks need; which one it installed.
 fn settle(to: &str) -> Result<String, String> {
-    let first = to.strip_prefix("nightly-").and_then(day).ok_or(format!("not a nightly: {to}"))?;
+    let first =
+        to.strip_prefix("nightly-").and_then(day).ok_or(format!("not a nightly: `{to}`"))?;
     let components = crate::setup::nightly_needs();
     for back in 0..=SETTLED {
         let name = format!("nightly-{}", civil(first - back));
@@ -447,7 +448,7 @@ fn settle(to: &str) -> Result<String, String> {
         }
     }
     Err(format!(
-        "no nightly from {to} back {SETTLED} days could be installed with {}; the pinned one stays",
+        "no nightly from `{to}` back {SETTLED} days could be installed with `{}`; the pinned one stays",
         components.into_iter().collect::<Vec<_>>().join(", ")
     ))
 }
@@ -536,7 +537,7 @@ fn repository(action: &str) -> Result<String, String> {
         [owner, repo, ..] if name(owner) && name(repo) && !repo.starts_with('.') => {
             Ok(format!("{owner}/{repo}"))
         }
-        _ => Err(format!("not an action's name: {}", printable(action))),
+        _ => Err(format!("not an action's name: `{}`", printable(action))),
     }
 }
 
@@ -578,7 +579,7 @@ fn action(agent: &ureq::Agent, repo: &str, uses: &Uses, releases: bool) -> Resul
     let mut found = if is_commit(&uses.reference) {
         let Some(version) = &uses.version else {
             return Err(format!(
-                "{repo}@{}: pinned with no `# vX.Y.Z` after it to say which release",
+                "`{repo}@{}`: pinned with no `# vX.Y.Z` after it to say which release",
                 uses.reference
             ));
         };
@@ -616,7 +617,7 @@ fn action(agent: &ureq::Agent, repo: &str, uses: &Uses, releases: bool) -> Resul
 fn action_releases(agent: &ureq::Agent, repo: &str) -> Result<Vec<(String, i64, bool)>, String> {
     let reply =
         github(agent, &format!("https://api.github.com/repos/{repo}/releases?per_page=100"))?;
-    let list = reply.as_array().ok_or(format!("{repo}: the list of releases is not a list"))?;
+    let list = reply.as_array().ok_or(format!("`{repo}`: the list of releases is not a list"))?;
     Ok(list
         .iter()
         .filter(|r| r["draft"].as_bool() == Some(false) && r["prerelease"].as_bool() == Some(false))
@@ -632,7 +633,7 @@ fn commit_of(agent: &ureq::Agent, repo: &str, version: &str) -> Result<String, S
     let reply = github(agent, &format!("https://api.github.com/repos/{repo}/commits/v{version}"))?;
     match reply["sha"].as_str() {
         Some(sha) if is_commit(sha) => Ok(sha.to_owned()),
-        _ => Err(format!("{repo}: no commit for v{version}")),
+        _ => Err(format!("`{repo}`: no commit for v{version}")),
     }
 }
 
@@ -660,7 +661,7 @@ fn action_vulnerabilities(
         let reply = post_json(agent, "https://api.osv.dev/v1/query", &query)?;
         for advisory in advisories(&reply)? {
             if affects_version(advisory, repo, version)? {
-                ids.push(printable(advisory["id"].as_str().ok_or("an OSV advisory has no id")?));
+                ids.push(printable(advisory["id"].as_str().ok_or("an OSV advisory has no `id`")?));
             }
         }
         match reply["next_page_token"].as_str() {
@@ -668,7 +669,7 @@ fn action_vulnerabilities(
             _ => return Ok(ids),
         }
     }
-    Err(format!("{repo}: OSV kept giving more pages"))
+    Err(format!("`{repo}`: OSV kept giving more pages"))
 }
 
 /// Whether an OSV advisory covers `repo` at `version`, by its ranges of plain versions. A
@@ -697,7 +698,7 @@ fn affects_version(advisory: &Value, repo: &str, version: &str) -> Result<bool, 
         for range in affected["ranges"].as_array().into_iter().flatten() {
             if !matches!(range["type"].as_str(), Some("ECOSYSTEM" | "SEMVER")) {
                 return Err(format!(
-                    "{}: a range OSV gives that is not of versions",
+                    "`{}`: a range OSV gives that is not of versions",
                     printable(id)
                 ));
             }
@@ -717,7 +718,7 @@ fn affects_version(advisory: &Value, repo: &str, version: &str) -> Result<bool, 
                     }
                     inside = false;
                 } else if event["limit"].as_str().is_none() {
-                    return Err(format!("{}: an event of a range not known here", printable(id)));
+                    return Err(format!("`{}`: an event of a range not known here", printable(id)));
                 }
             }
             if inside {
@@ -789,7 +790,7 @@ fn github_token() -> Result<Option<String>, String> {
     match std::env::var("GITHUB_TOKEN") {
         Ok(t) if t.is_empty() => Ok(None),
         Ok(t) if is_token(&t) => Ok(Some(t)),
-        Ok(_) => Err("GITHUB_TOKEN is not a token".to_owned()),
+        Ok(_) => Err("`GITHUB_TOKEN` is not a token".to_owned()),
         Err(_) => Ok(None),
     }
 }
@@ -798,7 +799,7 @@ fn github_token() -> Result<Option<String>, String> {
 /// action, into every `uses:` of it in the workflows.
 fn apply(root: &Path, d: &Due, to: &str) -> Result<(), String> {
     if d.kind == Kind::Action {
-        let commit = d.commit.as_deref().ok_or(format!("{}: no commit for {to}", d.what))?;
+        let commit = d.commit.as_deref().ok_or(format!("`{}`: no commit for {to}", d.what))?;
         return apply_action(root, d, to, commit);
     }
     let path = root.join("xtask").join("src").join("pins.rs");
@@ -812,7 +813,7 @@ fn apply(root: &Path, d: &Due, to: &str) -> Result<(), String> {
         (format!("(\"{}\", \"{}\",", d.what, d.from), format!("(\"{}\", \"{to}\",", d.what))
     };
     if source.matches(&old).count() != 1 {
-        return Err(format!("cannot find `{old}` once in {}", path.display()));
+        return Err(format!("cannot find `{old}` once in `{}`", path.display()));
     }
     fs::write(&path, source.replace(&old, &new)).map_err(|e| format!("{}: {e}", path.display()))
 }

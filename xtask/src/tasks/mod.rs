@@ -49,7 +49,7 @@ pub fn run(root: &Path, task: &str, dir: &Path, plan: &Plan) -> Result<(), Strin
         "coverage" => coverage::run(root, dir),
         "kani" => kani::run(root, dir, &plan.proofs),
         "fuzz" => fuzz::run(root, dir, plan),
-        _ => Err(format!("unknown task {task}")),
+        _ => Err(format!("unknown task `{task}`")),
     }
 }
 
@@ -125,7 +125,7 @@ pub fn own_target(root: &Path, dir: &str) -> Result<(), String> {
         _ if !target.exists() => {}
         _ => {
             record::say(&format!(
-                "target/{dir}: built for other packages, or none recorded; emptied"
+                "`target/{dir}`: built for other packages, or none recorded; emptied"
             ));
             fs::remove_dir_all(&target).or_else(|e| match e.kind() {
                 io::ErrorKind::NotFound => Ok(()),
@@ -141,22 +141,23 @@ pub fn own_target(root: &Path, dir: &str) -> Result<(), String> {
 fn packages(root: &Path) -> Result<String, String> {
     let out = cargo(root, &["metadata", "--no-deps", "--format-version", "1"])
         .output()
-        .map_err(|e| format!("cargo metadata: {e}"))?;
+        .map_err(|e| format!("`cargo metadata`: {e}"))?;
     if !out.status.success() {
         return Err(format!(
-            "cargo metadata: {}: {}",
+            "`cargo metadata`: {}: {}",
             out.status,
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
     let meta: Value =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("`cargo metadata`: {e}"))?;
     let mut lines: Vec<String> = meta["packages"]
         .as_array()
-        .ok_or("cargo metadata: no packages")?
+        .ok_or("`cargo metadata`: no packages")?
         .iter()
         .map(|p| {
-            let field = |k: &str| p[k].as_str().ok_or(format!("cargo metadata: a package's {k}"));
+            let field =
+                |k: &str| p[k].as_str().ok_or(format!("`cargo metadata`: a package's `{k}`"));
             Ok(format!("{} {}", field("name")?, field("manifest_path")?))
         })
         .collect::<Result<_, String>>()?;

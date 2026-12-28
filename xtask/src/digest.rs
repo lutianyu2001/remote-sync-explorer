@@ -242,8 +242,8 @@ fn contents<'a>(
             .rsplit(' ')
             .next()
             .and_then(|s| s.parse().ok())
-            .ok_or_else(|| format!("git cat-file: {header}"))?;
-        let blob = rest.get(end + 1..end + 1 + size).ok_or("git cat-file: cut short")?;
+            .ok_or_else(|| format!("`git cat-file`: {header}"))?;
+        let blob = rest.get(end + 1..end + 1 + size).ok_or("`git cat-file`: cut short")?;
         blobs.push(blob.to_vec());
         rest = rest.get(end + 2 + size..).unwrap_or_default();
     }
@@ -275,7 +275,7 @@ fn hash<'a>(root: &Path, texts: impl Iterator<Item = &'a str>) -> Result<Vec<Str
 
 /// What `git <args>` prints, given `input`.
 fn piped(root: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("git {}: {e}", args.join(" "));
+    let failed = |e: &dyn std::fmt::Display| format!("`git {}`: {e}", args.join(" "));
     let mut child = Command::new("git")
         .args(args)
         .current_dir(root)

@@ -145,7 +145,7 @@ func rcCopy(ctx context.Context, in rc.Params) (rc.Params, error) {
 		return nil, err
 	}
 	if j.partial != "" && !validSuffix(j.partial) {
-		return nil, rc.NewErrParamInvalid(errors.New("partialSuffix is not a plain name"))
+		return nil, rc.NewErrParamInvalid(errors.New("`partialSuffix` is not a plain name"))
 	}
 	if j.chunks, err = chunkingParams(in); err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func rcCopy(ctx context.Context, in rc.Params) (rc.Params, error) {
 		return nil, j.dir(ctx, srcRemote, dstRemote)
 	}
 	if srcRemote == "" {
-		return nil, rc.NewErrParamInvalid(errors.New("srcRemote names no file"))
+		return nil, rc.NewErrParamInvalid(errors.New("`srcRemote` names no file"))
 	}
 	if dstRemote == "" {
 		dstRemote = srcRemote

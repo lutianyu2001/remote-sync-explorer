@@ -49,7 +49,7 @@ func chunkingParams(in rc.Params) (*chunking, error) {
 	c := &chunking{size: 64 << 20, delay: 2 * time.Second, backoff: true}
 	if n, err := in.GetInt64("chunkSize"); err == nil {
 		if n <= 0 {
-			return nil, rc.NewErrParamInvalid(errors.New("chunkSize must be positive"))
+			return nil, rc.NewErrParamInvalid(errors.New("`chunkSize` must be positive"))
 		}
 		c.size = n
 	} else if !rc.IsErrParamNotFound(err) {

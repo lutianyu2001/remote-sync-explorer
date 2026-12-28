@@ -57,10 +57,10 @@ pub fn run(root: &Path, dir: &Path, named: &[String]) -> Result<(), String> {
         }
     }
     if harnesses.is_empty() {
-        return Err("cargo kani list found no proof".to_owned());
+        return Err("`cargo kani list` found no proof".to_owned());
     }
     if let Some(unknown) = named.iter().find(|n| !harnesses.contains(&n.as_str())) {
-        return Err(format!("no proof {unknown}; there are {}", harnesses.join(", ")));
+        return Err(format!("no proof `{unknown}`; there are {}", harnesses.join(", ")));
     }
     if !named.is_empty() {
         harnesses.retain(|h| named.iter().any(|n| n == h));
@@ -124,7 +124,7 @@ fn measure(root: &Path, dir: &Path, harness: &str, memory: &str) -> Result<(bool
         "succeeded".to_owned()
     } else {
         let full = if full { ", at the memory limit" } else { "" };
-        format!("failed ({exit}{full}; see {name})")
+        format!("failed ({exit}{full}; see `{name}`)")
     };
     Ok((exit.success(), format!("{outcome}, {secs} s, peak memory {peak}")))
 }

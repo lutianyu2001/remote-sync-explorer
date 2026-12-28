@@ -143,7 +143,7 @@ impl ErrorFormatter for Localized {
         use std::fmt::Write as _;
         let styles = Styles::default();
         let (valid, invalid) = (*styles.get_valid(), *styles.get_invalid());
-        let quoted = |style: Style, s: &str| format!("'{style}{s}{style:#}'");
+        let quoted = |style: Style, s: &str| format!("`{style}{s}{style:#}`");
         let text = |kind| match error.get(kind) {
             Some(ContextValue::String(s)) => s.as_str(),
             _ => "",

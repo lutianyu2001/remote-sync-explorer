@@ -603,7 +603,7 @@ impl SystemSsh {
         let dest = match ssh_dest(&params, self.askpass.is_some()) {
             Ok(dest) => dest,
             Err(why) => {
-                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
                 // Still checking host keys as ssh would, where ssh can be asked how.
                 let fallback = ssh_target(&params)
                     .ok()
@@ -622,7 +622,7 @@ impl SystemSsh {
         let (agent, pins) = match self.own_files(name, dir, &params, &mut dest) {
             Ok(own) => own,
             Err(why) => {
-                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
                 return Ok(fallback.map_or(Route::Builtin, |keys| keys.route()));
             }
         };
@@ -670,7 +670,7 @@ impl SystemSsh {
         };
         if let Some((agent, key)) = agent {
             if let Err(why) = self.add_key(&agent, &key, &login)? {
-                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
                 return Ok(login.fallback());
             }
             self.agents.lock().map_err(|_| poisoned())?.push(agent);
@@ -726,7 +726,9 @@ impl SystemSsh {
             return Ok(None);
         }
         if on_first_use && self.askpass.is_none() {
-            return Err("pin_host_key needs OpenSSH 8.4 or newer to ask about a new key".to_owned());
+            return Err(
+                "`pin_host_key` needs OpenSSH 8.4 or newer to ask about a new key".to_owned()
+            );
         }
         let keys = pinned_keys::parse(params.get("host_keys").map_or("", String::as_str))?;
         let n = self.next_log.fetch_add(1, Ordering::SeqCst);
@@ -786,7 +788,7 @@ impl SystemSsh {
         let mut keys = match pinned_keys::parse(stored) {
             Ok(keys) => keys,
             Err(e) => {
-                note(&format!("{remote}: not keeping the new host key in host_keys: {e}"));
+                note(&format!("`{remote}`: not keeping the new host key in `host_keys`: {e}"));
                 return;
             }
         };
@@ -801,15 +803,17 @@ impl SystemSsh {
             "opt": { "nonInteractive": true, "noObscure": true },
         });
         match self.inner.rpc("config/update", update) {
-            Ok(_) => note(&format!("{remote}: host key pinned in host_keys")),
-            Err(e) => note(&format!("{remote}: not keeping the new host key in host_keys: {e}")),
+            Ok(_) => note(&format!("`{remote}`: host key pinned in `host_keys`")),
+            Err(e) => {
+                note(&format!("`{remote}`: not keeping the new host key in `host_keys`: {e}"));
+            }
         }
     }
 
     /// A private agent for the inline key `kept` (rclone's `key_pem`), and the key's
     /// text; or why there is none.
     fn start_agent(&self, dir: &Path, kept: &str) -> Result<(Agent, String), String> {
-        let key = agent::pem_text(kept).ok_or("key_pem is not a key as rclone keeps one")?;
+        let key = agent::pem_text(kept).ok_or("`key_pem` is not a key as rclone keeps one")?;
         let n = self.next_log.fetch_add(1, Ordering::SeqCst);
         let socket = dir.join(format!("agent-{}-{n}", std::process::id()));
         let agent = Agent::start(socket).map_err(|e| format!("no private ssh-agent: {e}"))?;
@@ -847,8 +851,8 @@ impl SystemSsh {
             Ok(s) if s.success() => {
                 agent.keep_public_key().map_err(|e| format!("the private ssh-agent: {e}"))
             }
-            Ok(_) => Err("ssh-add did not take key_pem".to_owned()),
-            Err(e) => Err(format!("cannot run ssh-add: {e}")),
+            Ok(_) => Err("`ssh-add` did not take `key_pem`".to_owned()),
+            Err(e) => Err(format!("cannot run `ssh-add`: {e}")),
         })
     }
 
@@ -872,7 +876,7 @@ impl SystemSsh {
                 Err(OpenError::Cancelled) => return Err(RpcError::new(500, tr!("ssh-cancelled"))),
                 Err(OpenError::TimedOut) => return Err(RpcError::new(500, tr!("ssh-timed-out"))),
                 Err(OpenError::Other(m)) => {
-                    note(&format!("{}: using rclone's built-in ssh: {m}", redacted(name)));
+                    note(&format!("`{}`: using rclone's built-in ssh: {m}", redacted(name)));
                     return Ok(false);
                 }
             }
@@ -965,7 +969,7 @@ impl SystemSsh {
             Ok(_) if asked.cancelled => Err(OpenError::Cancelled),
             Ok(_) => Err(classify(&message)),
             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(OpenError::TimedOut),
-            Err(e) => Err(OpenError::Other(format!("cannot run ssh: {e}"))),
+            Err(e) => Err(OpenError::Other(format!("cannot run `ssh`: {e}"))),
         }
     }
 
@@ -1197,7 +1201,7 @@ impl SystemSsh {
             Err(NoAnswer::Gone) => Scripted::Gone,
             Err(NoAnswer::Failed(why)) => {
                 asked.script_done = true;
-                note(&format!("{}: the login script for {host}: {why}", login.remote));
+                note(&format!("`{}`: the login script for `{host}`: {why}", login.remote));
                 Scripted::No(Some(tr!("login-script-failed", host = host, error = why)))
             }
         }
@@ -1778,10 +1782,10 @@ pub(crate) fn ssh_dest(
     let get = |k: &str| params.get(k).map(String::as_str).filter(|v| !v.is_empty());
     let set = |k: &str| get(k).is_some_and(|v| v != "false");
     if let Some(k) = BUILTIN_ONLY.iter().find(|k| set(k)) {
-        return Err(format!("{k} is set, which the system ssh cannot use"));
+        return Err(format!("`{k}` is set, which the system ssh cannot use"));
     }
     if !askpass && let Some(k) = NEED_ASKPASS.iter().find(|k| set(k)) {
-        return Err(format!("{k} is set, which needs OpenSSH 8.4 or newer"));
+        return Err(format!("`{k}` is set, which needs OpenSSH 8.4 or newer"));
     }
     // An inline key is used in place of a key file, as rclone does: the caller gives ssh
     // the agent that holds it. So is an inline certificate, in place of a certificate
@@ -1802,7 +1806,7 @@ pub(crate) fn ssh_dest(
     let mut args = Vec::new();
     for (key, option) in ALGORITHMS {
         if let Some(list) = get(key) {
-            let names = algorithms(list).ok_or_else(|| format!("{key} does not list names"))?;
+            let names = algorithms(list).ok_or_else(|| format!("`{key}` does not list names"))?;
             args.extend(["-o".to_owned(), format!("{option}={names}")]);
         }
     }
@@ -1840,7 +1844,7 @@ fn ssh_target(params: &BTreeMap<String, String>) -> Result<Vec<String>, String> 
     // A line break would end rclone's reading of the ssh command early.
     let fields = ["host", "user", "port", "key_file", "pubkey_file", "known_hosts_file"];
     if let Some(k) = fields.iter().find(|k| get(k).is_some_and(|v| v.contains(char::is_control))) {
-        return Err(format!("{k} holds a control character"));
+        return Err(format!("`{k}` holds a control character"));
     }
     let mut args = Vec::new();
     if let Some(port) = get("port") {
@@ -2438,11 +2442,11 @@ mod tests {
         let mut asked = ssh.asking(&login);
         assert_eq!(askpass(&ssh, &login, &mut asked, PASSWORD).as_deref(), Some("pw"));
         assert_eq!(askpass(&ssh, &login, &mut asked, PASSWORD).as_deref(), Some("typed"));
-        assert_eq!(notice(), "The server refused the pass set for nas.");
+        assert_eq!(notice(), "The server refused the `pass` set for `nas`.");
         let key = "Enter passphrase for key '/k/id': ";
         assert_eq!(askpass(&ssh, &login, &mut asked, key).as_deref(), Some("phrase"));
         assert_eq!(askpass(&ssh, &login, &mut asked, key).as_deref(), Some("typed"));
-        assert_eq!(notice(), "The key_file_pass set for nas does not unlock the key.");
+        assert_eq!(notice(), "The `key_file_pass` set for `nas` does not unlock the key.");
     }
 
     /// When the system ssh fails, rclone's built-in ssh checks the host key against ssh's

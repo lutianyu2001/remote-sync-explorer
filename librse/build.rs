@@ -162,7 +162,7 @@ mod embedded {
                 let min = env::var("MACOSX_DEPLOYMENT_TARGET").ok();
                 if min.is_none() {
                     println!(
-                        "cargo:warning=MACOSX_DEPLOYMENT_TARGET is not set (see .cargo/config.toml); \
+                        "cargo:warning=`MACOSX_DEPLOYMENT_TARGET` is not set (see `.cargo/config.toml`); \
                      cgo builds librclone for the host's macOS version"
                     );
                 }
@@ -229,7 +229,7 @@ mod embedded {
         let pinned = go_mod_rclone(&src);
         assert!(
             pinned == RCLONE_VERSION,
-            "{GO_MODULE}/go.mod requires rclone {pinned}, build.rs pins {RCLONE_VERSION}"
+            "`{GO_MODULE}/go.mod` requires rclone {pinned}, `build.rs` pins {RCLONE_VERSION}"
         );
         let dir = out_dir.join(format!("librclone-{version}"));
         let stamp = dir.join("stamp");
@@ -250,9 +250,10 @@ mod embedded {
 
         if dir.exists() {
             fs::remove_dir_all(&dir)
-                .unwrap_or_else(|e| panic!("cannot remove stale {}: {e}", dir.display()));
+                .unwrap_or_else(|e| panic!("cannot remove stale `{}`: {e}", dir.display()));
         }
-        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("cannot create {}: {e}", dir.display()));
+        fs::create_dir_all(&dir)
+            .unwrap_or_else(|e| panic!("cannot create `{}`: {e}", dir.display()));
 
         let go = env::var("GO").unwrap_or_else(|_| "go".to_owned());
         // The pinned version builds from `librclone-rse/go.sum` as it is; another one from a copy,
@@ -262,7 +263,7 @@ mod embedded {
             let modfile = dir.join("go.mod");
             for name in ["go.mod", "go.sum"] {
                 fs::copy(src.join(name), dir.join(name))
-                    .unwrap_or_else(|e| panic!("cannot copy {GO_MODULE}/{name}: {e}"));
+                    .unwrap_or_else(|e| panic!("cannot copy `{GO_MODULE}/{name}`: {e}"));
             }
             let modfile_flag = format!("-modfile={}", modfile.display());
             let module = format!("github.com/rclone/rclone@{version}");
@@ -270,7 +271,7 @@ mod embedded {
             module_flags = vec![modfile_flag, "-mod=mod".to_owned()];
         }
         let output = dir.join("librclone.a");
-        let output = output.to_str().unwrap_or_else(|| panic!("{} is not UTF-8", dir.display()));
+        let output = output.to_str().unwrap_or_else(|| panic!("`{}` is not UTF-8", dir.display()));
         let mut args = vec!["build"];
         args.extend(module_flags.iter().map(String::as_str));
         args.extend([
@@ -285,7 +286,7 @@ mod embedded {
         run(&src, target, &go, &args);
 
         fs::write(&stamp, &stamp_text)
-            .unwrap_or_else(|e| panic!("cannot write {}: {e}", stamp.display()));
+            .unwrap_or_else(|e| panic!("cannot write `{}`: {e}", stamp.display()));
         dir
     }
 
@@ -293,7 +294,7 @@ mod embedded {
     fn go_mod_rclone(dir: &Path) -> String {
         let path = dir.join("go.mod");
         let text = fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+            .unwrap_or_else(|e| panic!("cannot read `{}`: {e}", path.display()));
         text.lines()
             .map(|l| l.trim().trim_start_matches("require").split_whitespace().collect::<Vec<_>>())
             .find_map(|w| match w.as_slice() {
@@ -301,7 +302,7 @@ mod embedded {
                 _ => None,
             })
             .unwrap_or_else(|| {
-                panic!("{} does not require github.com/rclone/rclone", path.display())
+                panic!("`{}` does not require `github.com/rclone/rclone`", path.display())
             })
     }
 
@@ -311,10 +312,10 @@ mod embedded {
     fn digest_dir(dir: &Path) -> u64 {
         use std::hash::{DefaultHasher, Hash as _, Hasher as _};
         fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
-            let entries =
-                fs::read_dir(dir).unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display()));
+            let entries = fs::read_dir(dir)
+                .unwrap_or_else(|e| panic!("cannot read `{}`: {e}", dir.display()));
             for entry in entries {
-                let path = entry.unwrap_or_else(|e| panic!("{}: {e}", dir.display())).path();
+                let path = entry.unwrap_or_else(|e| panic!("`{}`: {e}", dir.display())).path();
                 if path.is_dir() {
                     walk(&path, files);
                 } else {
@@ -329,7 +330,7 @@ mod embedded {
         for file in files {
             file.strip_prefix(dir).unwrap_or(&file).hash(&mut hasher);
             fs::read(&file)
-                .unwrap_or_else(|e| panic!("cannot read {}: {e}", file.display()))
+                .unwrap_or_else(|e| panic!("cannot read `{}`: {e}", file.display()))
                 .hash(&mut hasher);
         }
         hasher.finish()
@@ -356,7 +357,7 @@ mod embedded {
         });
         assert!(
             output.status.success(),
-            "`{command_line}` in {} failed with {}\n--- stderr ---\n{}",
+            "`{command_line}` in `{}` failed with {}\n--- stderr ---\n{}",
             dir.display(),
             output.status,
             String::from_utf8_lossy(&output.stderr)
@@ -367,7 +368,7 @@ mod embedded {
     /// that `src/rclone/ffi.rs` assumes.
     fn check_header(path: &Path) {
         let header = fs::read_to_string(path)
-            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+            .unwrap_or_else(|e| panic!("cannot read `{}`: {e}", path.display()));
         let lines: Vec<String> = header.lines().map(normalize).collect();
 
         let decls: Vec<String> = lines
@@ -386,7 +387,7 @@ mod embedded {
         );
 
         let Some(start) = lines.iter().position(|l| l == "struct RcloneRPCResult {") else {
-            panic!("{}: struct RcloneRPCResult not found", path.display());
+            panic!("`{}`: `struct RcloneRPCResult` not found", path.display());
         };
         let fields: Vec<String> = lines[start + 1..]
             .iter()
@@ -397,7 +398,7 @@ mod embedded {
         let expected: Vec<String> = EXPECTED_STRUCT.iter().map(|d| normalize(d)).collect();
         assert!(
             fields == expected,
-            "{}: struct RcloneRPCResult changed; expected {{ {} }}, found {{ {} }}",
+            "`{}`: `struct RcloneRPCResult` changed; expected `{{ {} }}`, found `{{ {} }}`",
             path.display(),
             expected.join(" "),
             fields.join(" ")
@@ -413,7 +414,7 @@ mod embedded {
         for (file, decls) in RUST_DECLS {
             println!("cargo:rerun-if-changed={file}");
             let text =
-                fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read {file}: {e}"));
+                fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read `{file}`: {e}"));
             let mut expected: Vec<String> =
                 decls.iter().map(|d| render(&tokens(d, "build.rs"))).collect();
             let structs: Vec<String> = expected.iter().filter_map(|d| struct_name(d)).collect();
@@ -613,10 +614,13 @@ mod embedded {
         for file in files {
             let name = file.to_string_lossy().into_owned();
             let text =
-                fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read {name}: {e}"));
+                fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read `{name}`: {e}"));
             let tokens =
                 text.parse::<TokenStream>().unwrap_or_else(|e| panic!("{name}: cannot read: {e}"));
-            assert!(!path_attribute(tokens.clone()), "{name} has a #[path] outside a test module");
+            assert!(
+                !path_attribute(tokens.clone()),
+                "`{name}` has a `#[path]` outside a test module"
+            );
             if RUST_DECLS.iter().any(|(checked, _)| name == *checked) {
                 continue;
             }
@@ -645,7 +649,7 @@ mod embedded {
         for file in CRATE_ROOTS {
             println!("cargo:rerun-if-changed={file}");
             let text =
-                fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read {file}: {e}"));
+                fs::read_to_string(file).unwrap_or_else(|e| panic!("cannot read `{file}`: {e}"));
             let tokens =
                 text.parse::<TokenStream>().unwrap_or_else(|e| panic!("{file}: cannot read: {e}"));
             assert!(
@@ -679,6 +683,6 @@ mod embedded {
     }
 
     fn env_or_panic(name: &str) -> String {
-        env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
+        env::var(name).unwrap_or_else(|_| panic!("`{name}` is not set"))
     }
 }

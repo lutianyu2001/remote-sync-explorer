@@ -13,7 +13,7 @@ set -eu
 dir=${1:?usage: $0 DIR [VERSION]}
 here=$(cd "$(dirname "$0")/.." && pwd)
 pinned=$(sed -n 's/^const RCLONE_VERSION: &str = "\(v[^"]*\)";/\1/p' "$here/librse/build.rs")
-[ -n "$pinned" ] || { echo "cannot find RCLONE_VERSION in librse/build.rs" >&2; exit 1; }
+[ -n "$pinned" ] || { echo "cannot find \`RCLONE_VERSION\` in \`librse/build.rs\`" >&2; exit 1; }
 version=${2:-$pinned}
 go=${GO:-go}
 

@@ -62,7 +62,7 @@ installed=0
 if [ "$mode" = uninstall ] && [ -f "$here/manifest" ]; then installed=1; fi
 
 for arg in "$@"; do
-    if [ "$installed" = 1 ]; then die "$self does not take any arguments"; fi
+    if [ "$installed" = 1 ]; then die "\`$self\` does not take any arguments"; fi
     case $arg in
         --prefix=*) prefix=${arg#*=} ;;
         --destdir=*) destdir=${arg#*=} ;;
@@ -73,7 +73,7 @@ for arg in "$@"; do
         --uninstall) mode=uninstall ;;
         --verbose) verbose=1 ;;
         --help | -h) usage; exit 0 ;;
-        *) die "option '$arg' is not recognized; see --help" ;;
+        *) die "option \`$arg\` is not recognized; see \`--help\`" ;;
     esac
 done
 
@@ -90,7 +90,7 @@ fi
 # Takes out each file and directory the manifest lists, then the directories they were in
 # that are left empty, the deepest first.
 uninstall() {
-    [ -f "$lib/manifest" ] || die "$NAME is not installed there: no $lib/manifest"
+    [ -f "$lib/manifest" ] || die "$NAME is not installed there: no \`$lib/manifest\`"
     while IFS= read -r entry; do
         case $entry in
             file:*) rm -f "${entry#file:}" ;;
@@ -114,7 +114,7 @@ if [ "$mode" = uninstall ]; then
     exit 0
 fi
 
-[ -f "$here/$NAME" ] || die "$here/$NAME is missing: run the install.sh that came in the archive"
+[ -f "$here/$NAME" ] || die "\`$here/$NAME\` is missing: run the \`install.sh\` that came in the archive"
 [ "$destdir$prefix" != "$here" ] || die 'cannot install into the directory of the archive'
 
 # Whether the first directory that exists on the way to `$1` is writable.
@@ -124,7 +124,8 @@ writable() {
     [ -w "$d" ]
 }
 for dir in "$destdir$bindir" "$destdir$libdir" "$destdir$mandir" "$destdir$docdir"; do
-    writable "$dir" || die "can't write to $dir: run it with sudo, or install elsewhere with --prefix=\$HOME/.local"
+    writable "$dir" ||
+        die "can't write to \`$dir\`: run it with \`sudo\`, or install elsewhere with \`--prefix=\$HOME/.local\`"
 done
 
 # An earlier install's files go first, so that none it had and this one has not stays.
@@ -170,9 +171,9 @@ cp "$0" "$lib/uninstall.sh.tmp.$$"
 chmod 755 "$lib/uninstall.sh.tmp.$$"
 mv -f "$lib/uninstall.sh.tmp.$$" "$lib/uninstall.sh"
 
-say "$NAME is installed in $bindir."
-say "to uninstall: $libdir/$NAME/uninstall.sh"
+say "$NAME is installed in \`$bindir\`."
+say "to uninstall: \`$libdir/$NAME/uninstall.sh\`"
 case ":${PATH:-}:" in
     *":$bindir:"*) ;;
-    *) say "$bindir is not on your PATH; add it in your shell's profile" ;;
+    *) say "\`$bindir\` is not on your \`PATH\`; add it in your shell's profile" ;;
 esac

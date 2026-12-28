@@ -9,9 +9,9 @@ expression: h.render()
 │ 名称 ▲                           大小││ 名称 ▲                           大小│
 │ ..                                   ││ 错误：NewFs: couldn't connect SSH:   │
 │ （空）                               ││ dial tcp: lookup ws1: no such host ( │
-│                                      ││ 提示：使用 ssh 选项的 sftp 远程需要  │
-│                                      ││ 无交互登录：密钥、ssh-agent 或已有的 │
-│                                      ││ ControlMaster 连接)                  │
+│                                      ││ 提示：使用 `ssh` 选项的 sftp 远程需  │
+│                                      ││ 要无交互登录：密钥、ssh-agent 或已有 │
+│                                      ││ 的 `ControlMaster` 连接)             │
 │                                      ││                                      │
 │                                      ││╭─[Enter] 主机──────────────────╮╭───╮│
 │                                      │││ ws10                          ││ > ││

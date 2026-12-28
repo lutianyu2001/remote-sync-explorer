@@ -33,7 +33,7 @@ const SKIP: &[&str] = &["base64_round_trips_every_short_input"];
 pub fn run(root: &Path) -> Result<(), String> {
     // Filters that match nothing run nothing, and pass.
     if MODULES.is_empty() {
-        return Err("no module to test: list them in xtask/src/tasks/miri.rs".to_owned());
+        return Err("no module to test: list them in `xtask/src/tasks/miri.rs`".to_owned());
     }
     // Miri's standard library is built first, outside the repository: built inside, it
     // follows `.cargo/config.toml`, which may take crates from `vendor/` alone, offline, where

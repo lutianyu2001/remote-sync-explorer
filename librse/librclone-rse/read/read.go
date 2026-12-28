@@ -226,7 +226,7 @@ func rcOpen(ctx context.Context, in rc.Params) (rc.Params, error) {
 	} else if err != nil {
 		return nil, err
 	} else if length <= 0 {
-		return nil, rc.NewErrParamInvalid(errors.New("len must be positive"))
+		return nil, rc.NewErrParamInvalid(errors.New("`len` must be positive"))
 	}
 	group, err := in.GetString("group")
 	if err != nil && !rc.IsErrParamNotFound(err) {

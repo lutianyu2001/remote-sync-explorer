@@ -383,7 +383,7 @@ impl Config {
             }
         };
         let at_least = |key: &str, value: u64, least: u64| {
-            anyhow::ensure!(value >= least, "{key} must be at least {least}");
+            anyhow::ensure!(value >= least, "`{key}` must be at least {least}");
             Ok(())
         };
         let max_concurrent = u64::try_from(config.jobs.max_concurrent).unwrap_or(u64::MAX);
@@ -505,11 +505,14 @@ move = ["F6", "m"]
         let error = Config::parse("[ui]\nshow_hiden = true\n").unwrap_err();
         assert_eq!(message(&error), "config.toml:2:1: unknown setting: ui.show_hiden");
         let error = Config::parse("[ui]\ndrop_action = \"move\"\n").unwrap_err();
-        assert!(message(&error).starts_with("in config.toml: unknown variant `move`"), "{error:#}");
+        assert!(
+            message(&error).starts_with("in `config.toml`: unknown variant `move`"),
+            "{error:#}"
+        );
         let error = Config::parse("[jobs]\nmax_concurrent = 0\n").unwrap_err();
-        assert_eq!(message(&error), "in config.toml: jobs.max_concurrent must be at least 1");
+        assert_eq!(message(&error), "in `config.toml`: `jobs.max_concurrent` must be at least 1");
         let error = Config::parse("[jobs]\nchunk_size = 0\n").unwrap_err();
-        assert_eq!(message(&error), "in config.toml: jobs.chunk_size must be at least 1");
+        assert_eq!(message(&error), "in `config.toml`: `jobs.chunk_size` must be at least 1");
         assert!(Config::parse("[jobs]\nretries = -1\n").is_err());
         assert!(Config::parse("[keys]\nnope = [\"x\"]\n").is_err());
         assert!(Config::parse("[rclone]\ntransfers = -1\n").is_err());
@@ -542,17 +545,17 @@ move = ["F6", "m"]
     fn a_mistake_in_the_environment_or_on_the_command_line_says_so() {
         let error = layered(None, &[("RSE_UI_MOUSE", "maybe")], &[]).unwrap_err();
         let text = message(&error);
-        assert!(text.starts_with("in the environment variable RSE_UI_MOUSE: "), "{text}");
+        assert!(text.starts_with("in the environment variable `RSE_UI_MOUSE`: "), "{text}");
         let error = layered(None, &[("RSE_UI_DROP_ACTION", "move")], &[]).unwrap_err();
-        assert!(message(&error).starts_with("in the environment variable RSE_UI_DROP_ACTION: "));
+        assert!(message(&error).starts_with("in the environment variable `RSE_UI_DROP_ACTION`: "));
         let error = layered(None, &[], &["jobs.poll_ms=10"]).unwrap_err();
         assert_eq!(
             message(&error),
-            "on the command line (--set): jobs.poll_ms must be at least 50"
+            "on the command line (`--set`): `jobs.poll_ms` must be at least 50"
         );
         let error = layered(None, &[], &["ui.mouse"]).unwrap_err();
-        assert_eq!(message(&error), "--set takes KEY=VALUE, not ui.mouse");
+        assert_eq!(message(&error), "`--set` takes `KEY=VALUE`, not `ui.mouse`");
         let error = layered(None, &[], &["ui.nope=1"]).unwrap_err();
-        assert_eq!(message(&error), "on the command line (--set): unknown setting: ui.nope");
+        assert_eq!(message(&error), "on the command line (`--set`): unknown setting: ui.nope");
     }
 }

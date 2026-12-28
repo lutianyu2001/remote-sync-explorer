@@ -94,7 +94,7 @@ impl Run {
         }
         let head = git(&self.root, &["rev-parse", "HEAD"]).unwrap_or_default();
         if head != self.commit {
-            return Some(format!("the commit changed during the run, to {head}"));
+            return Some(format!("the commit changed during the run, to `{head}`"));
         }
         let paths = uncommitted(&self.root);
         (!paths.is_empty()).then(|| format!("files changed during the run: {}", paths.join(", ")))
@@ -325,7 +325,7 @@ pub fn uncommitted(root: &Path) -> Vec<String> {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     else {
-        return vec!["(git status failed)".to_owned()];
+        return vec!["(`git status` failed)".to_owned()];
     };
     // `git status` gives paths from the top of the repository, which is above the workspace
     // when the workspace is in a subdirectory of it.
@@ -444,7 +444,7 @@ pub fn status(root: &Path, tasks: &[&str], needed: impl Fn(&str) -> Vec<String>)
                 let _ = write!(line, "succeeded {}", shown(&f));
             }
             Some(f) => {
-                let _ = write!(line, "failed {} (audit/{task}/)", shown(&f));
+                let _ = write!(line, "failed {} (`audit/{task}/`)", shown(&f));
                 match fields(&base.join(LAST)) {
                     Some(last) => {
                         let _ = write!(line, "; last succeeded {}", shown(&last));

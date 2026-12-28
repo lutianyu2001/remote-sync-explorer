@@ -23,6 +23,7 @@ case "${1:-}" in
     # or cargo vendor would delete them (see `SUPPLY_CHAIN.md`).
     cp Cargo.lock fuzz/
     cargo vendor --versioned-dirs --sync fuzz/Cargo.toml vendor > /dev/null
-    echo "vendor/ and fuzz/Cargo.lock refreshed. Review git diff Cargo.toml Cargo.lock, then cargo vet diff for the code."
+    echo "\`vendor/\` and \`fuzz/Cargo.lock\` refreshed." \
+         "Review \`git diff Cargo.toml Cargo.lock\`, then \`cargo vet diff\` for the code."
     ;;
 esac

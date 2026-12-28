@@ -105,7 +105,7 @@ fn install_and_uninstall_under_each_posix_shell() {
             let out = run(&shell, &a.join("install.sh"), &["--prefix=prefix"], dir.path());
             assert!(out.status.success(), "{shell:?}: {}", text(&out));
             assert!(text(&out).contains("rse is installed"), "{shell:?}: {}", text(&out));
-            assert!(text(&out).contains("is not on your PATH"), "{shell:?}: {}", text(&out));
+            assert!(text(&out).contains("is not on your `PATH`"), "{shell:?}: {}", text(&out));
         }
         for f in INSTALLED {
             assert!(prefix.join(f).is_file(), "{shell:?}: {f} missing");

@@ -107,7 +107,7 @@ pub fn oom_policy() -> bool {
 pub fn scope() -> Result<(), String> {
     static TOLD: OnceLock<()> = OnceLock::new();
     if no_scope() {
-        TOLD.get_or_init(|| eprintln!("xtask: RUST_XTASK_NO_SCOPE=1: no memory limits"));
+        TOLD.get_or_init(|| eprintln!("xtask: `RUST_XTASK_NO_SCOPE=1`: no memory limits"));
         return Ok(());
     }
     if usable_scopes() {
@@ -148,7 +148,7 @@ pub fn bytes(size: &str) -> Option<u64> {
 
 /// `bytes`, failing on what is not a size.
 pub fn size(memory: &str) -> Result<u64, String> {
-    bytes(memory).ok_or_else(|| format!("not a size of memory: {memory}"))
+    bytes(memory).ok_or_else(|| format!("not a size of memory: `{memory}`"))
 }
 
 pub fn status(mut cmd: impl BorrowMut<Command>) -> Result<(), String> {

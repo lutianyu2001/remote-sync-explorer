@@ -77,14 +77,14 @@ fn wanted(root: &Path) -> Result<Vec<String>, String> {
             .args(args)
             .current_dir(root)
             .output()
-            .map_err(|e| format!("git {}: {e}", args.join(" ")))?;
+            .map_err(|e| format!("`git {}`: {e}", args.join(" ")))?;
         // `git grep` exits 1 when nothing matches.
         match out.status.code() {
             Some(0 | 1) => {
                 Ok((out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()))
             }
             _ => Err(format!(
-                "git {}: {}: {}",
+                "`git {}`: {}: {}",
                 args.join(" "),
                 out.status,
                 String::from_utf8_lossy(&out.stderr).trim()
@@ -94,7 +94,7 @@ fn wanted(root: &Path) -> Result<Vec<String>, String> {
     let (_, unsafe_rust) = git(&["grep", "-lzwE", "unsafe|global_asm", "--", "*.rs"])?;
     let (listed, tracked) = git(&["ls-files", "-z"])?;
     if !listed {
-        return Err("git ls-files failed".to_owned());
+        return Err("`git ls-files` failed".to_owned());
     }
     let mut files: Vec<String> = unsafe_rust
         .split('\0')
@@ -323,16 +323,16 @@ fn relative(root: &Path, path: &Path) -> Result<String, String> {
     let base = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let inside: PathBuf = full
         .strip_prefix(&base)
-        .map_err(|_| format!("{}: not in the repository", path.display()))?
+        .map_err(|_| format!("`{}`: not in the repository", path.display()))?
         .to_owned();
     if !full.is_file() {
-        return Err(format!("{}: not a file", path.display()));
+        return Err(format!("`{}`: not a file", path.display()));
     }
     let parts: Vec<String> = inside
         .components()
         .map(|c| match c {
             Component::Normal(p) => Ok(p.to_string_lossy().into_owned()),
-            _ => Err(format!("{}: not a path in the repository", path.display())),
+            _ => Err(format!("`{}`: not a path in the repository", path.display())),
         })
         .collect::<Result<_, _>>()?;
     Ok(parts.join("/"))

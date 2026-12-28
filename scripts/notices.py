@@ -39,7 +39,7 @@ def rust(path):
         name, version = package["name"], package["version"]
         found = texts.get(package["id"])
         if not found:
-            fail(f"{name} {version}: cargo-about gave no license text")
+            fail(f"`{name}` {version}: `cargo-about` gave no license text")
         source = package.get("repository") or f"https://crates.io/crates/{name}/{version}"
         yield f"{name} {version} (Rust crate)", crate["license"], source, found
 
@@ -52,7 +52,7 @@ def go(path):
     for lib, url, license, saved in sorted(rows):
         files = sorted(p for p in Path(saved).glob("*") if p.is_file() and TEXT_FILES.match(p.name))
         if not files:
-            fail(f"{lib}: no license file in {saved}")
+            fail(f"`{lib}`: no license file in `{saved}`")
         # The address names the version: `.../blob/<tag or commit>/LICENSE`.
         version = re.search(r"/blob/([^/]+)/", url)
         label = f"{lib} {version.group(1)}" if version else lib

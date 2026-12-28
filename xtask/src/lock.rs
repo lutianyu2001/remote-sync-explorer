@@ -33,9 +33,9 @@ fn lock(root: &Path, shared: bool, tools: bool) -> Result<Session, String> {
         let hint = if tools {
             "; the tools change only while no task runs"
         } else {
-            "; RUST_XTASK_PARALLEL=1 for both lets tasks run side by side when the memory allows"
+            "; `RUST_XTASK_PARALLEL=1` for both lets tasks run side by side when the memory allows"
         };
-        return Err(format!("another cargo xtask is running ({}){hint}", path.display()));
+        return Err(format!("another `cargo xtask` is running (`{}`){hint}", path.display()));
     }
     Ok(Session(lock))
 }
@@ -60,7 +60,7 @@ pub fn task(root: &Path, task: &str, bytes: u64) -> Result<File, String> {
         .open(&path)
         .map_err(|e| err(&path, &e))?;
     if lock.try_lock().is_err() && !retried(&audit, &lock) {
-        return Err(format!("another run of {task} is in progress"));
+        return Err(format!("another run of `{task}` is in progress"));
     }
     // Truncated only now that it is ours: another run of it may have been writing.
     lock.set_len(0)
@@ -100,7 +100,7 @@ fn room(running: &Path, task: &str, bytes: u64) -> Result<(), String> {
             continue;
         }
         if ["kani", "fuzz"].contains(&task) && ["kani", "fuzz"].contains(&other) {
-            return Err(format!("{other} is running, and kani and fuzz never run together"));
+            return Err(format!("`{other}` is running, and `kani` and `fuzz` never run together"));
         }
         // Empty, or not a number: it has not written its limit yet, so it may take all.
         used += fs::read_to_string(&path)
@@ -121,7 +121,7 @@ fn room(running: &Path, task: &str, bytes: u64) -> Result<(), String> {
     }
     if bytes > available {
         return Err(format!(
-            "{task} may use {}, and only {} is free now",
+            "`{task}` may use {}, and only {} is free now",
             mib(bytes),
             mib(available)
         ));

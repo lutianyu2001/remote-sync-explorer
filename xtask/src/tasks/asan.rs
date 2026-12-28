@@ -44,12 +44,12 @@ const HOSTS: &[&str] = &["x86_64-unknown-linux-", "aarch64-unknown-linux-"];
 pub fn run(root: &Path) -> Result<(), String> {
     // Filters that match nothing run nothing, and pass.
     if FILTER.is_empty() {
-        return Err("no test to run: list them in xtask/src/tasks/asan.rs".to_owned());
+        return Err("no test to run: list them in `xtask/src/tasks/asan.rs`".to_owned());
     }
     let host = host(root)?;
     if !HOSTS.iter().any(|h| host.starts_with(h)) {
         return Err(format!(
-            "AddressSanitizer runs only on Linux, on x86_64 or aarch64; this host is {host}"
+            "AddressSanitizer runs only on Linux, on x86_64 or aarch64; this host is `{host}`"
         ));
     }
     own_target(root, "asan")?;

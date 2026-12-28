@@ -58,11 +58,11 @@ pub fn entry(text: &str) -> Option<String> {
 pub fn parse(value: &str) -> Result<BTreeSet<String>, String> {
     let mut keys = BTreeSet::new();
     for (i, text) in value.split(',').map(str::trim).filter(|t| !t.is_empty()).enumerate() {
-        let key = entry(text).ok_or_else(|| format!("host_keys entry {} is not a key", i + 1))?;
+        let key = entry(text).ok_or_else(|| format!("`host_keys` entry {} is not a key", i + 1))?;
         keys.insert(key);
     }
     if keys.len() > MAX_KEYS {
-        return Err(format!("host_keys has more than {MAX_KEYS} entries"));
+        return Err(format!("`host_keys` has more than {MAX_KEYS} entries"));
     }
     Ok(keys)
 }
