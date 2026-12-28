@@ -112,7 +112,7 @@ impl RemoteServer {
         for (key, value) in params.filter(|(key, _)| !OPTIONS.contains(&key.as_str())) {
             let _ = write!(out, ",{key}={}", conn_quote(&value));
         }
-        // No port is the protocol's own, not the one rclone.conf has for the other host.
+        // No port is the protocol's own, not the one `rclone.conf` has for the other host.
         if server.port.is_empty() && !self.configured.port.is_empty() {
             self.default_port.clone_into(&mut server.port);
         }
@@ -154,7 +154,7 @@ pub fn changed(
         return Ok(Destination::of(address));
     }
     let address = Address::parse(Scheme::Sftp, typed)?;
-    // The remote's own password is rclone.conf's.
+    // The remote's own password is `rclone.conf`'s.
     let (Some(remote), None) = (remote, address.password) else { return Err(tr!("host-only")) };
     Ok(Destination::Ready(Location::new(remote.moved(&loc.fs, &address.endpoint), &*loc.path)))
 }

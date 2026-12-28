@@ -53,7 +53,7 @@ fn normal(path: &str, bytes: &[u8], kept: bool) -> Option<String> {
         if manifest { Cow::Owned(without_unread_metadata(text)) } else { Cow::Borrowed(text) };
     let text = if own { Cow::Owned(without_own_versions(path, &text)) } else { text };
     match Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default() {
-        // Outside a procedural macro, proc-macro2 reads the text itself, leaving out the
+        // Outside a procedural macro, `proc-macro2` reads the text itself, leaving out the
         // comments and the space between tokens.
         "rs" => text.parse::<proc_macro2::TokenStream>().ok().map(|t| t.to_string()),
         "toml" => toml::to_string(&sorted(toml::from_str(&text).ok()?)).ok(),
@@ -143,8 +143,8 @@ fn push_table(out: &mut String, lines: &[&str], lock: bool) {
     let header = lines.first().and_then(|l| l.split('#').next()).unwrap_or_default().trim();
     let name = header.trim_start_matches('[').trim_end_matches(']');
     let segments: Vec<&str> = name.split('.').collect();
-    // [dependencies], [workspace.dependencies], [target.<cfg>.dev-dependencies] and the like,
-    // each dependency on a line; or [dependencies.<name>], one dependency on many.
+    // `[dependencies]`, `[workspace.dependencies]`, `[target.<cfg>.dev-dependencies]` and the like,
+    // each dependency on a line; or `[dependencies.<name>]`, one dependency on many.
     let at = segments.iter().position(|s| s.ends_with("dependencies"));
     let many = !lock && at.is_some_and(|i| i + 1 == segments.len());
     let one = !lock && at.is_some_and(|i| i + 2 == segments.len());
@@ -252,7 +252,7 @@ fn contents<'a>(
 
 /// The git hashes of texts, in order.
 fn hash<'a>(root: &Path, texts: impl Iterator<Item = &'a str>) -> Result<Vec<String>, String> {
-    // Under target/, not the shared temporary directory, where another user could put a
+    // Under `target/`, not the shared temporary directory, where another user could put a
     // link at these names beforehand.
     let dir = root.join("target").join("audit").join(format!("hashes-{}", std::process::id()));
     let written = (|| {
@@ -415,9 +415,9 @@ mod tests {
         assert_eq!(blank("Cargo.toml", workspace), "[workspace.package]\nversion = \"\"\n");
         let inherited = "[package]\nversion.workspace = true\n";
         assert_eq!(blank("Cargo.toml", inherited), inherited);
-        // Both reach normal, and the rest of the text stays: with their own versions left out,
-        // or as they are for a task that runs code reading its version (a Cargo.toml then
-        // still as TOML, unless the toml branch is gone), whose inputs.txt says so.
+        // Both reach `normal`, and the rest of the text stays: with their own versions left out,
+        // or as they are for a task that runs code reading its version (a `Cargo.toml` then
+        // still as TOML, unless the `toml` branch is gone), whose `inputs.txt` says so.
         assert!(normal("Cargo.toml", manifest("0.2.0").as_bytes(), false).is_some());
         let lock = lock("0.2.0", "1.0.0");
         assert!(normal("fuzz/Cargo.lock", lock.as_bytes(), false).is_some());

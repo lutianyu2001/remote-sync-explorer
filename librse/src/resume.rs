@@ -179,7 +179,7 @@ impl Local {
         {
             return Err(not_regular(path));
         }
-        // NONBLOCK: a FIFO put there since fails to open instead of waiting for a reader.
+        // `NONBLOCK`: a FIFO put there since fails to open instead of waiting for a reader.
         let flags = (OFlags::NOFOLLOW | OFlags::NONBLOCK).bits();
         let mut file = OpenOptions::new()
             .write(true)

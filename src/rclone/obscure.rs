@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn reveals_what_rclone_obscured() {
-        // Produced by rclone's core/obscure.
+        // Produced by rclone's `core/obscure`.
         assert_eq!(reveal("3T9PgUymd9w-jZk2CoHnCElf").unwrap(), "pw");
         assert_eq!(reveal("dlGK7HGgNL9oJ5cxgg8FeI5Ne_Yjjg").unwrap(), "secret");
     }
@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn decodes_only_the_text_rclone_writes() {
         assert_eq!(base64_url_decode("QQ"), Some(b"A".to_vec()));
-        // Go's RawURLEncoding, which rclone reveal uses, reads each of these as "A".
+        // Go's `RawURLEncoding`, which `rclone reveal` uses, reads each of these as "A".
         for text in ["QR", "QQ\n", "Q\rQ"] {
             assert_eq!(base64_url_decode(text), None, "{text:?}");
         }

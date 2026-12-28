@@ -1,14 +1,14 @@
 name: Advisories
 
-# Fails when a dependency in Cargo.lock, or a tool or action pinned here, gets a known
+# Fails when a dependency in `Cargo.lock`, or a tool or action pinned here, gets a known
 # vulnerability, or when an action is not pinned to a commit as it should be (daily); or when
 # a pinned version is due for an update (weekly). Quick checks that record nothing; the
-# security audit itself runs in verify.yml.
+# security audit itself runs in `verify.yml`.
 #
-# It also keeps the README's badges: whether each task's latest result in audit/ stands for
+# It also keeps the README's badges: whether each task's latest result in `audit/` stands for
 # the code on the default branch, how this deny check went, and whether a pinned version is
 # due. Daily, after each run of Verify (which may have committed results; its last job starts
-# this), and when started by hand, to see them at once. They go to the badges branch,
+# this), and when started by hand, to see them at once. They go to the `badges` branch,
 # which holds nothing else and is replaced each time.
 on:
   schedule:
@@ -28,14 +28,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Per project: with vendor/ (an application), restore it first; a library has no
+      # Per project: with `vendor/` (an application), restore it first; a library has no
       # such steps.
       - id: vendor-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: vendor
           key: vendor-fuzz-${{ hashFiles('Cargo.lock', 'fuzz/Cargo.lock') }}
-      # Both workspaces: cargo xtask deny also checks fuzz/'s advisories and sources.
+      # Both workspaces: `cargo xtask deny` also checks `fuzz/`'s advisories and sources.
       - name: Download dependencies per Cargo.lock and fuzz/Cargo.lock
         if: steps.vendor-cache.outputs.cache-hit != 'true'
         run: >
@@ -44,7 +44,7 @@ jobs:
       - run: cargo xtask setup deny
       - id: deny
         run: cargo xtask deny --no-record
-      # The tools pinned in xtask/src/pins.rs and the actions in the workflows: a known
+      # The tools pinned in `xtask/src/pins.rs` and the actions in the workflows: a known
       # vulnerability in one is due at once. The token only lifts GitHub's limit on requests;
       # it can read no more than anyone can.
       - if: always()
@@ -65,7 +65,7 @@ jobs:
 
   # Pushes the badges. The only job that may write, and it runs none of the project's code:
   # it lets through only the files and the words the badges can have, so that the job above,
-  # whose dependencies run build scripts, cannot put anything else on the badges branch.
+  # whose dependencies run build scripts, cannot put anything else on the `badges` branch.
   badges:
     needs: audit
     if: ${{ !cancelled() && needs.audit.result != 'skipped' }}
@@ -81,7 +81,7 @@ jobs:
       - name: Check the badges and push them to the badges branch
         env:
           GH_TOKEN: ${{ github.token }}
-          # Per project: TASKS in xtask/src/tasks/mod.rs, and audit and pins; the README
+          # Per project: `TASKS` in `xtask/src/tasks/mod.rs`, and `audit` and `pins`; the README
           # shows each of them.
           NAMES: "audit review deny vet geiger miri asan coverage kani fuzz pins"
         run: |
@@ -92,7 +92,7 @@ jobs:
             echo "the badges are not all plain files" >&2
             exit 1
           fi
-          # shellcheck disable=SC2086 # NAMES is split into words, with globbing off (set -f)
+          # shellcheck disable=SC2086 # `NAMES` is split into words, with globbing off (`set -f`)
           expected=$(printf '%s.json\n' $NAMES | sort)
           if [ "$(find . -type f -printf '%P\n' | sort)" != "$expected" ]; then
             echo "the badges are not the files expected" >&2
@@ -129,7 +129,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Per project: with vendor/ (an application), restore it first; a library has no
+      # Per project: with `vendor/` (an application), restore it first; a library has no
       # such steps.
       - id: vendor-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

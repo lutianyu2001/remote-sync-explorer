@@ -128,7 +128,7 @@ fn stale_listing_does_not_overwrite_a_newer_one() {
     );
     let mut h = Harness::new(backend, home(), nas());
     select(&mut h, "slow");
-    // Enter "slow", then immediately go back and into "fast" while "slow" is still listing.
+    // Enter `slow`, then immediately go back and into `fast` while `slow` is still listing.
     let now = Instant::now();
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), now);
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), now);
@@ -1169,7 +1169,7 @@ fn conflicts_ask_per_item() {
         matches!(&h.app.dialog, Some(Dialog::Conflict { conflicts, .. }) if conflicts.len() == 1)
     );
     assert!(h.screen.contains("a.pdf already exists in nas:backup"), "{}", h.screen);
-    // Skip is the default: only b.txt is copied.
+    // Skip is the default: only `b.txt` is copied.
     assert!(matches!(&h.app.dialog, Some(Dialog::Conflict { focus: 1, .. })));
     h.press(KeyCode::Enter);
     h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
@@ -1209,7 +1209,7 @@ fn conflict_check_lists_the_target_again() {
 #[test]
 fn conflict_check_lists_a_target_no_pane_shows() {
     let mut h = standard();
-    // Drop target that is not shown: copy into nas:backup/photos via a drag later; here
+    // Drop target that is not shown: copy into `nas:backup/photos` via a drag later; here
     // simulate by pointing the other pane elsewhere and checking a probe happens.
     h.app.panes[1].status = PaneStatus::Loading;
     select(&mut h, "b.txt");
@@ -2178,7 +2178,7 @@ fn shift_click_and_alt_click_mark_a_range() {
     let first = h.app.panes[0].entry(1).unwrap().name.clone();
     let last_row = rows - 1;
     let last = h.app.panes[0].entry(last_row).unwrap().name.clone();
-    // The row of the last entry, counted from the one "a.pdf" is on.
+    // The row of the last entry, counted from the one `a.pdf` is on.
     let a_row = (0..rows).find(|r| h.app.panes[0].entry(*r).is_some_and(|e| e.name == "a.pdf"));
     let at = |row: usize| y + u16::try_from(row).unwrap() - u16::try_from(a_row.unwrap()).unwrap();
     h.click_mod(x, at(last_row), KeyModifiers::ALT);
@@ -3208,7 +3208,7 @@ fn drag_follows_the_entry_not_the_row() {
     let (x, y) = h.find("b.txt");
     let t = Instant::now();
     h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, t);
-    // A reload adds an entry above b.txt before the pointer moves.
+    // A reload adds an entry above `b.txt` before the pointer moves.
     h.app.panes[0].entries.push(Entry::file("aa.txt", 1));
     h.app.panes[0].rebuild(false);
     h.mouse_at(MouseEventKind::Drag(MouseButton::Left), 50, 12, KeyModifiers::NONE, t);
@@ -3347,7 +3347,7 @@ fn the_pane_and_its_terminal_keep_together_only_when_asked() {
     tick_until(&mut h, "cd typed", |a| {
         running(a).is_some_and(|s| s.screen().contents().contains(&format!("cd '{root}'")))
     });
-    // From now on a cd in the shell takes the pane along.
+    // From now on a `cd` in the shell takes the pane along.
     wait(&mut h);
     type_in(&mut h, "cd sub\r");
     tick_until(&mut h, "the pane in sub", |a| a.panes[0].loc.path == "sub");
@@ -3408,7 +3408,7 @@ fn the_terminal_opens_in_the_pane_directory_and_follows_it() {
         running(a).is_some_and(|s| ends_a_line(&s.screen().contents(), &sub))
     });
 
-    // While a command runs, the cd waits for it.
+    // While a command runs, the `cd` waits for it.
     type_in(&mut h, "sleep 2\r");
     h.press_mod(KeyCode::Char('o'), KeyModifiers::CONTROL);
     h.press(KeyCode::Backspace);
@@ -3421,7 +3421,7 @@ fn the_terminal_opens_in_the_pane_directory_and_follows_it() {
         running(a).is_some_and(|s| s.screen().contents().contains(&format!("cd '{root}'")))
     });
 
-    // exit closes it.
+    // `exit` closes it.
     h.press_mod(KeyCode::Char('o'), KeyModifiers::CONTROL);
     type_in(&mut h, "exit\r");
     tick_until(&mut h, "closed", |a| a.terminals.iter().all(Option::is_none));
@@ -3473,7 +3473,7 @@ fn the_pane_follows_the_terminal_to_where_its_shell_goes() {
     });
     assert_eq!(h.app.panes[0].loc.path, "sub dir/deeper");
     tick_until(&mut h, "the pane in sub dir", |a| a.panes[0].loc.path == "sub dir");
-    // The shell was not sent back: no cd of rse's was typed for a move of its own.
+    // The shell was not sent back: no `cd` of rse's was typed for a move of its own.
     assert!(!term_text(&h).contains("cd '/"), "{}", term_text(&h));
 
     // The pane's own move still takes the shell along, and is not taken for the shell's.
@@ -3948,7 +3948,7 @@ fn a_refresh_says_when_and_what_changed() {
     assert_eq!(h.app.panes[0].refresh, Some(Refresh::Running));
     assert!(h.render().contains(" refreshing…"), "{}", h.screen);
     h.wait_until(|a| matches!(a.panes[0].refresh, Some(Refresh::Done { .. })));
-    // The hidden .e is not counted.
+    // The hidden `.e` is not counted.
     let Some(Refresh::Done { added, removed, changed, .. }) = h.app.panes[0].refresh else {
         unreachable!()
     };
@@ -4579,7 +4579,7 @@ fn the_menu_lists_each_panes_server_and_opens_in_that_pane() {
     h.app.bookmarks.set(&projects, 0, true).unwrap();
     h.app.bookmarks.set(&Location::new("/", "home"), 0, true).unwrap();
     h.app.bookmarks.set(&Location::new("nas:", "backup/photos"), 1, true).unwrap();
-    // A left bookmark of nas: is not the right pane's.
+    // A left bookmark of `nas:` is not the right pane's.
     h.app.bookmarks.set(&Location::new("nas:", "elsewhere"), 0, true).unwrap();
     h.press(KeyCode::Char('b'));
     assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 0, .. })));

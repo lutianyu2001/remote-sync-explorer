@@ -179,7 +179,7 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
     if !io::stdin().is_terminal() {
         return ExitCode::from(2);
     }
-    // Not while a task uses the tools; setup, a process of its own, takes the lock again.
+    // Not while a task uses the tools; `setup`, a process of its own, takes the lock again.
     let applied = match crate::lock::exclusive(root) {
         Ok(_held) => update(root, &due),
         Err(e) => Err(e),
@@ -422,7 +422,7 @@ fn plain(version: &str) -> bool {
 fn nightly(today: i64) -> Option<Due> {
     let date = NIGHTLY.strip_prefix("nightly-")?;
     let age = today - day(date)?;
-    // setup fails if this one lacks a component, and then an earlier date will do.
+    // `setup` fails if this one lacks a component, and then an earlier date will do.
     let to = civil(today - SETTLED);
     (age >= MONTH).then(|| Due {
         kind: Kind::Nightly,
@@ -728,8 +728,8 @@ fn affects_version(advisory: &Value, repo: &str, version: &str) -> Result<bool, 
     Ok(false)
 }
 
-// Per project: ureq, from the dependencies; without an HTTP crate there, the three below call
-// the system's curl instead.
+// Per project: `ureq`, from the dependencies; without an HTTP crate there, the three below call
+// the system's `curl` instead.
 fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
     let mut resp = agent
         .get(url)
@@ -863,7 +863,7 @@ fn semver(version: &str) -> Vec<u64> {
 pub fn day(text: &str) -> Option<i64> {
     let mut parts = text.get(..10)?.split('-').map(str::parse::<i64>);
     let (y, m, d) = (parts.next()?.ok()?, parts.next()?.ok()?, parts.next()?.ok()?);
-    // Howard Hinnant's days_from_civil.
+    // Howard Hinnant's `days_from_civil`.
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;

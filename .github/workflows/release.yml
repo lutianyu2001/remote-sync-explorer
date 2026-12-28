@@ -1,8 +1,8 @@
-# The release of prebuilt archives: pushing a version tag runs ci.yml, then builds the archives on
+# The release of prebuilt archives: pushing a version tag runs `ci.yml`, then builds the archives on
 # each system, and creates the GitHub release with them. The library crate goes to crates.io
-# first when its version is not there yet; a tag librse-v<version> publishes the library alone. This file holds all of the project's
-# releasing; what is marked Per project is this project's own. By hand: the same build commands,
-# then gh release create with the archives.
+# first when its version is not there yet; a tag `librse-v<version>` publishes the library alone. This file holds all of
+# the project's releasing; what is marked Per project is this project's own. By hand: the same build commands,
+# then `gh release create` with the archives.
 name: Release
 
 on:
@@ -19,12 +19,12 @@ env:
   CARGO_TERM_COLOR: always
   # Per project: the crate published to crates.io.
   CRATE: rse
-  # Per project: the library crate CRATE depends on, published before it, and its directory.
+  # Per project: the library crate `CRATE` depends on, published before it, and its directory.
   LIBRARY: librse
   LIBRARY_DIR: librse
 
 jobs:
-  # Whether the tag is a pre-release: one that ends in -alpha, -beta, -rc, -pre, -preview or -dev,
+  # Whether the tag is a pre-release: one that ends in `-alpha`, `-beta`, `-rc`, `-pre`, `-preview` or `-dev`,
   # with or without a number after it (v1.2.0-rc.1, v1.2.0-rc1; in a sidestream fork
   # v0.8.2-mod.2-rc.1, while v0.8.2-mod.2 is a release). A pre-release is built as a release is and gets a GitHub pre-release with its files,
   # to download and try: it goes to no registry or package repository, and starts no other workflow.
@@ -51,9 +51,9 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The project's ci.yml, its checks and tests: a release goes out only when they pass. Per project:
-  # without a ci.yml (a fork whose tests run in build), delete this job and build's needs.
-  # ./ rather than $/, which actionlint 1.7.12 does not know yet.
+  # The project's `ci.yml`, its checks and tests: a release goes out only when they pass. Per project:
+  # without a `ci.yml` (a fork whose tests run in `build`), delete this job and `build`'s `needs`.
+  # `./` rather than `$/`, which actionlint 1.7.12 does not know yet.
   ci: # zizmor: ignore[self-repository]
     uses: ./.github/workflows/ci.yml
 
@@ -107,7 +107,7 @@ jobs:
         if: steps.version.outputs.new == 'true'
         run: cargo --config net.offline=false publish --dry-run --locked --registry crates-io -p "$LIBRARY"
 
-  # Per project: the library crate, before CRATE, whose package crates.io builds against it.
+  # Per project: the library crate, before `CRATE`, whose package crates.io builds against it.
   library:
     needs: [kind, library-check]
     if: needs.kind.outputs.prerelease != 'true' && needs.library-check.outputs.new == 'true'
@@ -126,7 +126,7 @@ jobs:
           --sync fuzz/Cargo.toml vendor
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
-      # library-check's dry run built this package from the same tag and Cargo.lock, so this one
+      # `library-check`'s dry run built this package from the same tag and `Cargo.lock`, so this one
       # only packages and uploads, and runs no build script with the token at hand.
       - name: Publish the library crate
         env:
@@ -137,7 +137,7 @@ jobs:
   # the project's code and its dependencies'.
   build:
     needs: [kind, ci, library-check, library]
-    # Also when library was skipped; never after a job that failed, nor for the library's own tag.
+    # Also when `library` was skipped; never after a job that failed, nor for the library's own tag.
     if: ${{ !failure() && !cancelled() && needs.kind.outputs.library != 'true' }}
     strategy:
       matrix:
@@ -155,9 +155,9 @@ jobs:
           persist-credentials: false
 
       # Per project: the steps that build the program from the tag and put it, with its license
-      # texts, into dist/ as one archive per system, named <project>-<version>-<name>, the version
+      # texts, into `dist/` as one archive per system, named `<project>-<version>-<name>`, the version
       # being the tag without its v.
-      # vendor/ is downloaded per Cargo.lock and fuzz/Cargo.lock, never restored from a cache.
+      # `vendor/` is downloaded per `Cargo.lock` and `fuzz/Cargo.lock`, never restored from a cache.
       - name: Download dependencies per Cargo.lock and fuzz/Cargo.lock
         run: >
           cargo --config net.offline=false vendor --locked --versioned-dirs
@@ -166,7 +166,7 @@ jobs:
         with:
           go-version: "1.26"
           cache: false
-      # Pinned: cargo-about 0.9.3 installs its program only with the cli feature, and an
+      # Pinned: `cargo-about` 0.9.3 installs its program only with the `cli` feature, and an
       # unpinned install took that release without it, failing the build of v0.1.0.
       - name: Tools for license texts and the embedded dependency list
         run: |
@@ -174,14 +174,14 @@ jobs:
           cargo install --locked --features cli cargo-about@0.9.3
           cargo install --locked cargo-auditable@0.7.7
           go install github.com/google/go-licenses@v1.6.0
-      # Before the build, which embeds licenses.txt for rse --licenses to print.
+      # Before the build, which embeds `licenses.txt` for `rse --licenses` to print.
       - name: License texts
         run: PATH="$(go env GOPATH)/bin:$PATH" scripts/third-party-licenses.sh "$RUNNER_TEMP/third-party"
       # The package as crates.io will build it, before the checkout is written into. Per project:
-      # it takes LIBRARY from crates.io, and vendor/, which .cargo/config.toml puts in place of
+      # it takes `LIBRARY` from crates.io, and `vendor/`, which `.cargo/config.toml` puts in place of
       # crates.io, never holds it. cargo reads that file from the directory it is started in, not
       # the manifest's, so it is started outside the checkout, where rustup no longer sees
-      # rust-toolchain.toml and is told the toolchain. Not for a pre-release that needs a library
+      # `rust-toolchain.toml` and is told the toolchain. Not for a pre-release that needs a library
       # version not yet on crates.io, which a pre-release does not publish.
       - name: Check the crate
         if: >-
@@ -192,15 +192,15 @@ jobs:
           export RUSTUP_TOOLCHAIN
           cd "$RUNNER_TEMP"
           cargo publish --dry-run --locked --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -p "$CRATE"
-      # A pre-release is built with the tag's version, which .github/scripts/release-version.py
+      # A pre-release is built with the tag's version, which `.github/scripts/release-version.py`
       # writes into this checkout alone, after the dry run, which wants the tree as committed: the
       # repository's manifest keeps the version of the release the pre-release leads to. For a
-      # release RELEASE_VERSION is empty and nothing is changed.
+      # release `RELEASE_VERSION` is empty and nothing is changed.
       - name: Give a pre-release the tag's version
         env:
           RELEASE_VERSION: ${{ needs.kind.outputs.prerelease == 'true' && github.ref_name || '' }}
         run: python3 .github/scripts/release-version.py
-      # cargo auditable embeds the dependency list, so cargo audit bin can check a release.
+      # `cargo auditable` embeds the dependency list, so `cargo audit bin` can check a release.
       - name: Build
         run: |
           export THIRD_PARTY_LICENSES="$RUNNER_TEMP/third-party/licenses.txt"
@@ -229,7 +229,7 @@ jobs:
 
   crates-io:
     needs: [kind, build]
-    # Not for a pre-release, nor the jobs that wait for this one; nor when build did not run.
+    # Not for a pre-release, nor the jobs that wait for this one; nor when `build` did not run.
     if: ${{ !failure() && !cancelled() && needs.kind.outputs.prerelease != 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -244,7 +244,7 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
 
-      # The build job's dry run built this package from the same tag and Cargo.lock, so this one
+      # The `build` job's dry run built this package from the same tag and `Cargo.lock`, so this one
       # only packages and uploads, and runs no build script with the token at hand. Per project:
       # started outside the checkout, as there.
       - name: Publish the crate
@@ -256,17 +256,17 @@ jobs:
           cd "$RUNNER_TEMP"
           cargo publish --locked --no-verify --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -p "$CRATE"
 
-  # Creates the release from the archives build made, and runs none of the project's code.
+  # Creates the release from the archives `build` made, and runs none of the project's code.
   github-release:
     needs: [kind, build, crates-io]
     # Also when the jobs before it were skipped for a pre-release; never after one that failed,
-    # nor when build did not run (the library's own tag).
+    # nor when `build` did not run (the library's own tag).
     if: ${{ !failure() && !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
-      # Per project: only to start verify.yml below.
+      # Per project: only to start `verify.yml` below.
       actions: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -282,7 +282,7 @@ jobs:
           PRERELEASE: ${{ needs.kind.outputs.prerelease }}
         run: |
           gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
-          # Per project: with the security audit's verify.yml, which a release made with this
+          # Per project: with the security audit's `verify.yml`, which a release made with this
           # token would not start on its own. A pre-release is not audited.
           if [ "$PRERELEASE" != true ]; then
             gh workflow run verify.yml -R "$GITHUB_REPOSITORY" --ref "$TAG"

@@ -61,7 +61,7 @@ pub fn setup(tasks: &[String]) -> Result<(), String> {
             status(tool_cargo(&["install", "--locked", "--version", version, krate]))?;
         }
         if sub == "kani" {
-            // Kani's own toolchain and cbmc; quick when they are there already.
+            // Kani's own toolchain and `cbmc`; quick when they are there already.
             status(tool_cargo(&["kani", "setup"]))?;
         }
     }

@@ -23,11 +23,11 @@ import (
 
 	"github.com/rclone/rclone/librclone/librclone"
 
-	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/read"     // rse/list, rse/open, rse/hash, rse/cancel
-	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/transfer" // rse/copy, rse/chunkable
+	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/read"     // `rse/list`, `rse/open`, `rse/hash`, `rse/cancel`
+	_ "github.com/lutianyu2001/remote-sync-explorer/librclone-rse/transfer" // `rse/copy`, `rse/chunkable`
 	_ "github.com/rclone/rclone/backend/all"                                // all backends
-	_ "github.com/rclone/rclone/fs/operations"                              // operations/* rc calls
-	_ "github.com/rclone/rclone/fs/sync"                                    // sync/* rc calls
+	_ "github.com/rclone/rclone/fs/operations"                              // `operations/*` rc calls
+	_ "github.com/rclone/rclone/fs/sync"                                    // `sync/*` rc calls
 	_ "github.com/rclone/rclone/lib/plugin"
 )
 

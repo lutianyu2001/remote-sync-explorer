@@ -73,7 +73,7 @@ impl From<NulError> for CallError {
 /// Initializes rclone once per process. Later calls do nothing.
 #[allow(unsafe_code)]
 pub fn initialize() {
-    // SAFETY: RcloneInitialize takes no arguments; OnceLock guarantees a single call.
+    // SAFETY: `RcloneInitialize` takes no arguments; `OnceLock` guarantees a single call.
     INIT.get_or_init(|| unsafe { RcloneInitialize() });
 }
 
@@ -82,7 +82,7 @@ pub fn initialize() {
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[allow(unsafe_code)]
 pub fn wait_for_go() {
-    // SAFETY: RcloneFreeString is `C.free` (librclone-rse/main.go), and freeing a null pointer does
+    // SAFETY: `RcloneFreeString` is `C.free` (`librclone-rse/main.go`), and freeing a null pointer does
     // nothing (C11 7.22.3.3); as an exported function it first waits for Go's initialisation.
     unsafe { RcloneFreeString(std::ptr::null_mut()) }
 }
@@ -98,9 +98,9 @@ pub fn finalize() {
         Err(TryLockError::WouldBlock) => return,
     };
     if !*finalized && INIT.get().is_some() {
-        // SAFETY: rclone was initialized, and with the lock held for writing no RcloneRPC is
+        // SAFETY: rclone was initialized, and with the lock held for writing no `RcloneRPC` is
         // running; `finalized` makes every later `rpc` refuse. In rclone v1.75.2
-        // RcloneFinalize only runs Go's garbage collector (librclone/librclone.go), so jobs
+        // `RcloneFinalize` only runs Go's garbage collector (`librclone/librclone.go`), so jobs
         // started with `_async` that are still running in Go are no matter either; a later
         // version that frees state would need them stopped first.
         unsafe { RcloneFinalize() }
@@ -129,18 +129,18 @@ pub fn rpc(method: &str, input: &str) -> Result<(i32, String), CallError> {
         return Err(CallError::ShutDown);
     }
     // SAFETY: both pointers are valid NUL-terminated strings that outlive the call, and Go
-    // copies them (C.GoString, librclone-rse/main.go) and keeps neither. The lock held for reading
+    // copies them (`C.GoString`, `librclone-rse/main.go`) and keeps neither. The lock held for reading
     // keeps `finalize` from running meanwhile.
     let ret = unsafe { RcloneRPC(method.as_ptr().cast_mut(), input.as_ptr().cast_mut()) };
     drop(finalized);
     let output = if ret.output.is_null() {
         String::new()
     } else {
-        // SAFETY: Go gives the caller a NUL-terminated copy made with C.CString (malloc),
+        // SAFETY: Go gives the caller a NUL-terminated copy made with `C.CString` (`malloc`),
         // valid until it is freed below.
         let s = unsafe { CStr::from_ptr(ret.output) }.to_string_lossy().into_owned();
-        // SAFETY: the pointer came from RcloneRPC and is freed exactly once, with the
-        // `free` it was allocated for (C.free in RcloneFreeString).
+        // SAFETY: the pointer came from `RcloneRPC` and is freed exactly once, with the
+        // `free` it was allocated for (`C.free` in `RcloneFreeString`).
         unsafe { RcloneFreeString(ret.output) };
         s
     };
@@ -161,8 +161,8 @@ pub fn open(input: &str) -> Result<(i32, String, Option<File>), CallError> {
         .and_then(|reply| reply.get("fd")?.as_i64())
         .and_then(|fd| i32::try_from(fd).ok())
         .filter(|fd| *fd >= 0);
-    // SAFETY: the descriptor is the one rse/open has just made for this call
-    // (F_DUPFD_CLOEXEC): it is open, and Go never uses or closes it, though the finished
+    // SAFETY: the descriptor is the one `rse/open` has just made for this call
+    // (`F_DUPFD_CLOEXEC`): it is open, and Go never uses or closes it, though the finished
     // job keeps its number in its output until it expires.
     let file = fd.map(|fd| unsafe { File::from_raw_fd(fd) });
     Ok((status, output, file))

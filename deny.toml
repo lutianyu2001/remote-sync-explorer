@@ -1,4 +1,4 @@
-# cargo deny check: where the Rust dependencies come from, their licenses, known
+# `cargo deny` check: where the Rust dependencies come from, their licenses, known
 # vulnerabilities and banned crates.
 [graph]
 all-features = true

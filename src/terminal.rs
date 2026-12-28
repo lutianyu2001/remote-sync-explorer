@@ -288,7 +288,7 @@ impl Session {
             loop {
                 match reader.read(&mut buf) {
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                    // EIO once the last process on the terminal ends.
+                    // `EIO` once the last process on the terminal ends.
                     Ok(0) | Err(_) => {
                         let _ = tx.send(Event::TermClosed { id });
                         break;
@@ -563,7 +563,7 @@ impl Session {
             return;
         }
         self.parser.set_size(rows, cols);
-        // The kernel tells the programs on it (SIGWINCH).
+        // The kernel tells the programs on it (`SIGWINCH`).
         let _ = set_winsize(&self.master, rows.get(), cols.get());
         self.scroll = self.parser.screen().scrollback();
     }
@@ -617,13 +617,13 @@ fn on_its_own_terminal(cmd: &mut Command) {
         rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
         Ok(())
     };
-    // SAFETY: `attach` makes two system calls, setsid and the TIOCSCTTY ioctl, and
-    // allocates nothing, its errors included (rustix's Errno becomes
-    // io::Error::from_raw_os_error), so it may run between fork and exec: on Linux rustix
-    // makes the calls itself (its linux_raw backend), on macOS through libc's thin
-    // wrappers, which make the system call and nothing else (ioctl: xnu-12377.121.6,
-    // libsyscall/wrappers/ioctl.c), as BSD's login_tty does after forkpty's fork (Apple's
-    // Libc-1752.120.2, util/login_tty.c and util/pty.c). std has made stdin the
+    // SAFETY: `attach` makes two system calls, `setsid` and the `TIOCSCTTY` ioctl, and
+    // allocates nothing, its errors included (rustix's `Errno` becomes
+    // `io::Error::from_raw_os_error`), so it may run between fork and exec: on Linux rustix
+    // makes the calls itself (its `linux_raw` backend), on macOS through libc's thin
+    // wrappers, which make the system call and nothing else (`ioctl`: xnu-12377.121.6,
+    // `libsyscall/wrappers/ioctl.c`), as BSD's `login_tty` does after `forkpty`'s fork (Apple's
+    // Libc-1752.120.2, `util/login_tty.c` and `util/pty.c`). std has made stdin the
     // pseudo-terminal by then.
     unsafe { cmd.pre_exec(attach) };
 }
@@ -631,8 +631,8 @@ fn on_its_own_terminal(cmd: &mut Command) {
 /// Opens the master side of a new pseudo-terminal, close-on-exec.
 fn open_master() -> io::Result<rustix::fd::OwnedFd> {
     // Close-on-exec from the moment it is open, so that no command another thread starts
-    // meanwhile inherits it. posix_openpt takes O_CLOEXEC on Linux and the BSDs that
-    // have it. macOS's is open("/dev/ptmx", flags) (Libc-1752.120.2, stdlib/grantpt.c),
+    // meanwhile inherits it. `posix_openpt` takes `O_CLOEXEC` on Linux and the BSDs that
+    // have it. macOS's is `open("/dev/ptmx", flags)` (Libc-1752.120.2, `stdlib/grantpt.c`),
     // so it would take it too, but rustix leaves the flag out there: the same call, with
     // it. Elsewhere the flag is set once the terminal is open, which leaves a moment in
     // which a command another thread starts inherits it; rse is built for Linux and macOS.
@@ -873,7 +873,7 @@ mod tests {
         let name = "it's a \\ \"dir\" $(x) %s\n";
         let dir = tmp.path().join(name);
         std::fs::create_dir(&dir).unwrap();
-        // pwd in place of the shell, to see where it would start.
+        // `pwd` in place of the shell, to see where it would start.
         let script = remote_command(&ShellDir::Absolute(dir.to_string_lossy().into_owned()))
             .replace(r#"exec "${SHELL:-/bin/sh}" -l"#, "pwd");
         let out = Command::new("/bin/sh").arg("-c").arg(script).output().unwrap();

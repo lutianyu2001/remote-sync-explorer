@@ -78,7 +78,7 @@ fn wanted(root: &Path) -> Result<Vec<String>, String> {
             .current_dir(root)
             .output()
             .map_err(|e| format!("git {}: {e}", args.join(" ")))?;
-        // git grep exits 1 when nothing matches.
+        // `git grep` exits 1 when nothing matches.
         match out.status.code() {
             Some(0 | 1) => {
                 Ok((out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned()))
@@ -525,7 +525,7 @@ mod tests {
         ] {
             assert!(!can_need(path), "{path}");
         }
-        // Still review's inputs, so that `unsafe` coming into their code is caught.
+        // Still `review`'s inputs, so that `unsafe` coming into their code is caught.
         for path in ONLY_IN_COMMENTS {
             assert!(can_need(path), "{path}");
         }

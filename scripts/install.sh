@@ -1,24 +1,24 @@
 #!/bin/sh
 # Installs the program from the release archive this script came in, or uninstalls it, as the
 # installers of Rust's release archives do, with the GNU directory names: POSIX sh, so that it
-# runs under dash, bash, BusyBox and macOS's /bin/sh.
+# runs under dash, bash, BusyBox and macOS's `/bin/sh`.
 #
 #   ./install.sh                        into /usr/local (needs sudo)
 #   ./install.sh --prefix=$HOME/.local  into a directory of your own
 #   ./install.sh --uninstall            takes out what it installed
 #
-# Each installed file (file:PATH) and directory (dir:PATH) is listed in LIBDIR/NAME/manifest,
+# Each installed file (`file:PATH`) and directory (`dir:PATH`) is listed in `LIBDIR/NAME/manifest`,
 # as in Rust's installer, and the script copies itself there
-# as uninstall.sh, which takes out every file the manifest lists without the archive. The
-# archive's uninstall.sh is this script too: run under that name, it uninstalls.
+# as `uninstall.sh`, which takes out every file the manifest lists without the archive. The
+# archive's `uninstall.sh` is this script too: run under that name, it uninstalls.
 #
-# Copied into a project as scripts/install.sh, changed only where marked Per project; the
-# release workflow packs it at the top of each archive as install.sh and as uninstall.sh.
+# Copied into a project as `scripts/install.sh`, changed only where marked Per project; the
+# release workflow packs it at the top of each archive as `install.sh` and as `uninstall.sh`.
 set -eu
 
-# Per project: the program's name (the file at the archive's top, installed as BINDIR/NAME),
-# the man pages as their paths in the archive under man/ (installed under MANDIR by the rest
-# of the path), and what else the archive holds for the user (installed in DOCDIR); a name the
+# Per project: the program's name (the file at the archive's top, installed as `BINDIR/NAME`),
+# the man pages as their paths in the archive under `man/` (installed under `MANDIR` by the rest
+# of the path), and what else the archive holds for the user (installed in `DOCDIR`); a name the
 # archive lacks is skipped.
 NAME=rse
 MAN_PAGES='man/man1/rse.1 man/zh_CN/man1/rse.1'
@@ -57,7 +57,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 prefix=/usr/local destdir='' bindir='' libdir='' mandir='' docdir='' verbose=0 mode=install
 case $self in uninstall.sh) mode=uninstall ;; esac
-# The copy an install leaves knows its own place: LIBDIR/NAME/uninstall.sh.
+# The copy an install leaves knows its own place: `LIBDIR/NAME/uninstall.sh`.
 installed=0
 if [ "$mode" = uninstall ] && [ -f "$here/manifest" ]; then installed=1; fi
 
@@ -117,7 +117,7 @@ fi
 [ -f "$here/$NAME" ] || die "$here/$NAME is missing: run the install.sh that came in the archive"
 [ "$destdir$prefix" != "$here" ] || die 'cannot install into the directory of the archive'
 
-# Whether the first directory that exists on the way to $1 is writable.
+# Whether the first directory that exists on the way to `$1` is writable.
 writable() {
     d=$1
     while [ ! -d "$d" ]; do d=$(dirname "$d"); done
@@ -132,8 +132,8 @@ if [ -f "$lib/manifest" ]; then uninstall; fi
 mkdir -p "$lib"
 : >"$lib/manifest"
 
-# Puts the file $1 at $2 with mode $3, through a name beside it, so that a running program
-# keeps its old file and nothing is left half written; then lists $2 in the manifest.
+# Puts the file `$1` at `$2` with mode `$3`, through a name beside it, so that a running program
+# keeps its old file and nothing is left half written; then lists `$2` in the manifest.
 put() {
     mkdir -p "$(dirname "$2")"
     cp "$1" "$2.tmp.$$"
@@ -143,7 +143,7 @@ put() {
     verbose "installed $2"
 }
 
-# Puts the directory $1 at $2, its files readable by all, and lists $2 in the manifest.
+# Puts the directory `$1` at `$2`, its files readable by all, and lists `$2` in the manifest.
 put_dir() {
     mkdir -p "$(dirname "$2")"
     rm -rf "$2.tmp.$$"

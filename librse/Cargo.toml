@@ -36,7 +36,7 @@ thiserror = "2.0.21"
 ureq = "3.5.0"
 
 [build-dependencies]
-# build.rs reads the hand-written C declarations as tokens.
+# `build.rs` reads the hand-written C declarations as tokens.
 proc-macro2 = { version = "1.0.107", optional = true }
 
 [dev-dependencies]
@@ -48,7 +48,7 @@ required-features = ["librclone"]
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# unsafe only where a function allows it by name: the calls into librclone.
+# `unsafe` only where a function allows it by name: the calls into librclone.
 unsafe_code = "deny"
 improper_ctypes = "deny"
 improper_ctypes_definitions = "deny"
@@ -62,7 +62,7 @@ expect_used = "deny"
 undocumented_unsafe_blocks = "deny"
 multiple_unsafe_ops_per_block = "deny"
 missing_safety_doc = "deny"
-# Pedantic noise: #[must_use] on nearly every getter, and # Errors / # Panics doc sections
+# Pedantic noise: `#[must_use]` on nearly every getter, and `# Errors` / `# Panics` doc sections
 # on every fallible function.
 must_use_candidate = "allow"
 return_self_not_must_use = "allow"

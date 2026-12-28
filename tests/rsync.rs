@@ -739,7 +739,7 @@ fn an_inline_key_logs_in_through_a_private_agent() {
     let server = work.path().join("server");
     fs::create_dir_all(server.join("in")).unwrap();
     fs::write(server.join("in/file"), "x").unwrap();
-    // As rclone keeps it: the key's line breaks as \n, in quotes.
+    // As rclone keeps it: the key's line breaks as `\n`, in quotes.
     let inline = |file: &Path, port_name: &str| {
         let pem = fs::read_to_string(file).unwrap().replace('\n', "\\n");
         format!(

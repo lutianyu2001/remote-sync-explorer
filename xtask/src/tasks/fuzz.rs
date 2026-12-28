@@ -23,8 +23,8 @@ const MALLOC_MB: u64 = 1024;
 /// The checks before a run: the fuzz workspace's dependencies, the targets, how many run
 /// at once and the memory of their scope, into `plan`; the most memory the run may take.
 pub fn prepare(root: &Path, plan: &mut Plan) -> Result<u64, String> {
-    // libfuzzer-sys compiles C++: its dependencies are checked before they are built,
-    // and fuzz/Cargo.lock found stale before cargo fuzz build, which has no --locked,
+    // `libfuzzer-sys` compiles C++: its dependencies are checked before they are built,
+    // and `fuzz/Cargo.lock` found stale before `cargo fuzz build`, which has no `--locked`,
     // rewrites it.
     status(deny::fuzz_workspace(root))
         .map_err(|e| format!("the fuzz workspace's dependencies: {e}"))?;
@@ -82,7 +82,7 @@ fn memory(jobs: usize) -> Result<String, String> {
 }
 
 pub fn run(root: &Path, dir: &Path, plan: &Plan) -> Result<(), String> {
-    // Built first in a scope of its own: compiling libfuzzer-sys's C++ takes as much
+    // Built first in a scope of its own: compiling `libfuzzer-sys`'s C++ takes as much
     // memory however many targets there are.
     status(capped(nightly(root, &["fuzz", "build"]), &limit("fuzz")))?;
     // One scope for all the targets, so that the limit holds for them together.

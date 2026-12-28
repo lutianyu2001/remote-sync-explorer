@@ -355,7 +355,7 @@ pub struct Plan {
 impl Plan {
     /// Bytes in the selected files (directory sizes are not known without a scan).
     pub fn file_bytes(&self) -> i64 {
-        // Sizes come from the server; a sum past i64::MAX must not stop rse.
+        // Sizes come from the server; a sum past `i64::MAX` must not stop rse.
         self.items.iter().filter(|e| !e.is_dir).fold(0, |n, e| n.saturating_add(e.size.max(0)))
     }
 

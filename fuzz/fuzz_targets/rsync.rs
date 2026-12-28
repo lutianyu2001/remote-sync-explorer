@@ -94,7 +94,7 @@ fn command_line(t: &Transfer) {
     let Some(r) = RsyncRemote::new(ssh, root) else { return };
     let (dest, command) = ssh.split_last().expect("a destination");
     assert_eq!(split_rsh(&r.rsh).as_deref(), Ok(command), "{}", r.rsh);
-    // rsync passes ssh the account with -l and the server after its options: as ssh
+    // rsync passes ssh the account with `-l` and the server after its options: as ssh
     // reads the destination.
     let probe = format!("{}:x", r.host);
     let Some(Spec::Remote { user, machine, path }) = hostspec(probe.as_bytes()) else {

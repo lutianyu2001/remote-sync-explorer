@@ -160,7 +160,7 @@ mod tests {
     fn what_cannot_be_seen_is_shown_as_a_mark() {
         assert!(matches!(shown("photos 2026.jpg"), Cow::Borrowed(_)));
         assert_eq!(shown("a\u{1b}[2Jb\tc"), "a\u{fffd}[2Jb\u{fffd}c");
-        // "invoice-\u{202e}fdp.exe" reads as "invoice-exe.pdf" where it is obeyed.
+        // `invoice-\u{202e}fdp.exe` reads as `invoice-exe.pdf` where it is obeyed.
         assert_eq!(shown("invoice-\u{202e}fdp.exe"), "invoice-\u{fffd}fdp.exe");
         assert_eq!(shown("\u{9b}31m\u{2066}"), "\u{fffd}31m\u{fffd}");
         assert_eq!(shown("中文 ñ é"), "中文 ñ é");

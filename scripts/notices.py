@@ -19,7 +19,7 @@ from pathlib import Path
 
 RULE = "=" * 80
 THIN = "-" * 80
-# The files of a library that hold its license and notices, as go-licenses saves them.
+# The files of a library that hold its license and notices, as `go-licenses` saves them.
 TEXT_FILES = re.compile(r"^(licen[cs]e|copying|notice)", re.IGNORECASE)
 
 
@@ -53,7 +53,7 @@ def go(path):
         files = sorted(p for p in Path(saved).glob("*") if p.is_file() and TEXT_FILES.match(p.name))
         if not files:
             fail(f"{lib}: no license file in {saved}")
-        # The address names the version: .../blob/<tag or commit>/LICENSE.
+        # The address names the version: `.../blob/<tag or commit>/LICENSE`.
         version = re.search(r"/blob/([^/]+)/", url)
         label = f"{lib} {version.group(1)}" if version else lib
         texts = [f.read_text(encoding="utf-8", errors="replace") for f in files]

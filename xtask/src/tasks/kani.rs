@@ -105,7 +105,7 @@ fn measure(root: &Path, dir: &Path, harness: &str, memory: &str) -> Result<(bool
         cmd.arg("--peak");
     }
     // When the proof runs out of memory, systemd's default policy would end the whole
-    // scope, this program's peak report included; with this one the kernel ends cbmc.
+    // scope, this program's peak report included; with this one the kernel ends `cbmc`.
     // Before systemd 253 a scope takes no such policy, and the report may then be lost.
     let policy: &[&str] = if oom_policy() { &["OOMPolicy=continue"] } else { &[] };
     let mut cmd = scoped(cmd, memory, policy);

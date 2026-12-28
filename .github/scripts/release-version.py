@@ -39,7 +39,7 @@ def rewrite(path, pattern, new):
 def cargo(new):
     with open("Cargo.toml", encoding="utf-8") as f:
         root = f.read()
-    # The first version line of [package] or [workspace.package], whichever the root has.
+    # The first version line of `[package]` or `[workspace.package]`, whichever the root has.
     table = re.search(
         r'^\[(?:workspace\.)?package\]\n(?:(?!\[).*\n)*?version\s*=\s*"([^"]*)"', root, re.M)
     if not table:
@@ -65,7 +65,7 @@ def cargo(new):
 def pyproject(new):
     with open("pyproject.toml", encoding="utf-8") as f:
         text = f.read()
-    # Dynamic (maturin takes Cargo.toml's, a plugin its own source): nothing stated here.
+    # Dynamic (maturin takes `Cargo.toml`'s, a plugin its own source): nothing stated here.
     table = re.search(r'^\[project\]\n(?:(?!\[).*\n)*?version\s*=\s*"([^"]*)"', text, re.M)
     if not table:
         return None

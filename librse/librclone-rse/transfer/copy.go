@@ -208,7 +208,7 @@ func (j *job) dir(ctx context.Context, srcDir, dstDir string) error {
 	if err != nil {
 		return err
 	}
-	// The remote of an entry under srcDir, on the destination.
+	// The remote of an entry under `srcDir`, on the destination.
 	target := func(remote string) string {
 		if srcDir != "" {
 			remote = strings.TrimPrefix(remote, srcDir+"/")

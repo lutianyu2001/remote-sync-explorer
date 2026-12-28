@@ -78,7 +78,7 @@ fn target_cc(goos: &str, goarch: &str) -> Option<String> {
     if goos == "darwin" {
         return Some(format!("clang -arch {}", if goarch == "amd64" { "x86_64" } else { goarch }));
     }
-    // The GNU triple's names: i686 for any x86, arm with its ABI (`gnueabihf`).
+    // The GNU triple's names: `i686` for any x86, `arm` with its ABI (`gnueabihf`).
     let arch = match env_or_panic("CARGO_CFG_TARGET_ARCH").as_str() {
         "x86" => "i686".to_owned(),
         arch => arch.to_owned(),

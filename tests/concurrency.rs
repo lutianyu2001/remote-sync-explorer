@@ -26,7 +26,7 @@ fn stats_latency_is_independent_of_concurrent_listing() {
     let dir = big_dir(20_000);
     let path = dir.path().to_str().unwrap().to_owned();
 
-    // Baseline: core/stats latency with nothing else running.
+    // Baseline: `core/stats` latency with nothing else running.
     let mut idle = Vec::new();
     for _ in 0..20 {
         let t = Instant::now();
@@ -69,7 +69,7 @@ fn stats_latency_is_independent_of_concurrent_listing() {
         busy.len()
     );
     assert!(lists >= 1);
-    // A blocking implementation would make core/stats wait for a whole listing, so the
+    // A blocking implementation would make `core/stats` wait for a whole listing, so the
     // slowest of its many samples would come near one. Against the listing, not a fixed
     // time: a shared runner, with other tests running, can take tens of milliseconds.
     assert!(

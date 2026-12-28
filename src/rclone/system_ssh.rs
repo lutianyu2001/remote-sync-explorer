@@ -733,7 +733,7 @@ impl SystemSsh {
         let file = dir.join(format!("known-{}-{n}", std::process::id()));
         let mut options = split_params(name);
         let base = options.remove(0).0;
-        // Not the key of another host than the one rclone.conf has for the remote.
+        // Not the key of another host than the one `rclone.conf` has for the remote.
         let elsewhere = options.iter().any(|(k, _)| k == "host" || k == "port");
         let persist_to = (!base.starts_with(':') && !elsewhere).then_some(base);
         let pins = Pins::new(file.clone(), keys, on_first_use, persist_to)?;
@@ -1250,7 +1250,7 @@ impl SystemSsh {
                 return Answer::Failed;
             };
             // rse's own reasons first, then whatever ssh said about the last answer.
-            // rclone.conf's answer, if it was given already, was wrong.
+            // `rclone.conf`'s answer, if it was given already, was wrong.
             let given =
                 |conf: &Option<String>, left: &Option<String>| conf.is_some() && left.is_none();
             let remote = login.remote.as_str();
@@ -1833,7 +1833,7 @@ fn algorithms(list: &str) -> Option<String> {
 fn ssh_target(params: &BTreeMap<String, String>) -> Result<Vec<String>, String> {
     let get = |k: &str| params.get(k).map(String::as_str).filter(|v| !v.is_empty());
     let host = get("host").ok_or("no host")?;
-    // ssh would read a leading `-` as an option, such as -oProxyCommand=…, not a name.
+    // ssh would read a leading `-` as an option, such as `-oProxyCommand=…`, not a name.
     if host.starts_with('-') || get("user").is_some_and(|u| u.starts_with('-')) {
         return Err("the host or user starts with -".to_owned());
     }
@@ -2092,9 +2092,9 @@ pub(super) fn in_a_session_of_its_own(cmd: &mut Command) {
         Ok(())
     };
     // SAFETY: `detach` makes one system call and allocates nothing, its error included
-    // (rustix's Errno becomes io::Error::from_raw_os_error), so it may run between fork and
-    // exec: on Linux rustix makes the call itself (its linux_raw backend), on macOS through
-    // libc's setsid, which POSIX lists as async-signal-safe.
+    // (rustix's `Errno` becomes `io::Error::from_raw_os_error`), so it may run between fork and
+    // exec: on Linux rustix makes the call itself (its `linux_raw` backend), on macOS through
+    // libc's `setsid`, which POSIX lists as async-signal-safe.
     unsafe { cmd.pre_exec(detach) };
 }
 
@@ -2302,7 +2302,7 @@ mod tests {
         assert_eq!(given(server), ("typed".to_owned(), Some(false), false));
         let other_key = "Enter passphrase for key '/k/other': ";
         assert_eq!(given(other_key), ("typed".to_owned(), Some(false), false));
-        // ssh-add's question about an inline key is not this key file's.
+        // `ssh-add`'s question about an inline key is not this key file's.
         let inline = "Enter passphrase for (stdin): ";
         assert_eq!(given(inline), ("typed".to_owned(), Some(false), false));
         // The login's own server asking for something other than its password.
@@ -2339,7 +2339,7 @@ mod tests {
         // Nothing new: nothing written.
         ssh.keep_accepted_keys(&mut pins);
         assert_eq!(fake.calls_to("config/update").len(), 1);
-        // A connection string has no rclone.conf entry to keep it in.
+        // A connection string has no `rclone.conf` entry to keep it in.
         let other = dir.path().join("known-2");
         let mut session = Pins::new(other.clone(), BTreeSet::new(), true, None).unwrap();
         fs::write(&other, format!("box {KEPT}\n")).unwrap();
@@ -2495,8 +2495,8 @@ mod tests {
         let file = file.to_string_lossy().into_owned();
         let found = Route::Checked(format!("nas,known_hosts_file={file}"));
         let missing = dir.path().join("missing").to_string_lossy().into_owned();
-        // ssh-keygen that runs at all can still fail to look a host up, for example as a user
-        // with no passwd entry (as in a container); the lookups are then unsure, as above.
+        // `ssh-keygen` that runs at all can still fail to look a host up, for example as a user
+        // with no `passwd` entry (as in a container); the lookups are then unsure, as above.
         let have_keygen = Command::new("ssh-keygen")
             .args(["-F", "absent.example", "-f", &file])
             .output()

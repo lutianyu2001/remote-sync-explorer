@@ -363,7 +363,7 @@ fn run_op(backend: &dyn Backend, op: &BrowseOp) -> Result<(), RpcError> {
         }
         BrowseOp::Rename { from, to, is_dir: true } => {
             api::move_dir(backend, &from.fs_string(), &to.fs_string())?;
-            // sync/move leaves the emptied source directory behind.
+            // `sync/move` leaves the emptied source directory behind.
             remove_empty_dir(backend, from)
         }
         BrowseOp::RemoveEmptyDir(dir) => remove_empty_dir(backend, dir),

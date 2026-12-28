@@ -1540,7 +1540,7 @@ impl Worker<'_> {
         if let Some(dir) = parent(part) {
             self.mkdirs(dir)?;
         }
-        // A link there would have cp write what it leads to.
+        // A link there would have `cp` write what it leads to.
         self.dst.remove(part)?;
         let op = HostOp::Copy {
             from: ShellDir::Absolute(from),

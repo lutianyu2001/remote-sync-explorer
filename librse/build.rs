@@ -179,8 +179,8 @@ mod embedded {
                 cmd.env("CC", cc);
             }
             if let Some(min) = &self.macos_min {
-                // A flag, not just the variable: Go's build cache keys on CGO_CFLAGS but not on
-                // MACOSX_DEPLOYMENT_TARGET, and would reuse objects built for another version.
+                // A flag, not just the variable: Go's build cache keys on `CGO_CFLAGS` but not on
+                // `MACOSX_DEPLOYMENT_TARGET`, and would reuse objects built for another version.
                 let base = env::var("CGO_CFLAGS").unwrap_or_else(|_| "-O2 -g".to_owned());
                 cmd.env("CGO_CFLAGS", format!("{base} -mmacosx-version-min={min}"));
             }
@@ -210,7 +210,7 @@ mod embedded {
                 if goarch == "amd64" { "x86_64" } else { goarch }
             ));
         }
-        // The GNU triple's names: i686 for any x86, arm with its ABI (`gnueabihf`).
+        // The GNU triple's names: `i686` for any x86, `arm` with its ABI (`gnueabihf`).
         let arch = match env_or_panic("CARGO_CFG_TARGET_ARCH").as_str() {
             "x86" => "i686".to_owned(),
             arch => arch.to_owned(),
@@ -255,7 +255,7 @@ mod embedded {
         fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("cannot create {}: {e}", dir.display()));
 
         let go = env::var("GO").unwrap_or_else(|_| "go".to_owned());
-        // The pinned version builds from librclone-rse/go.sum as it is; another one from a copy,
+        // The pinned version builds from `librclone-rse/go.sum` as it is; another one from a copy,
         // so that the package itself is never written to.
         let mut module_flags = vec!["-mod=readonly".to_owned()];
         if version != RCLONE_VERSION {
@@ -339,7 +339,7 @@ mod embedded {
     fn run(dir: &Path, target: &GoTarget, program: &str, args: &[&str]) {
         let command_line = format!("{program} {}", args.join(" "));
         let mut cmd = Command::new(program);
-        // Never a go.work from a directory above: the module builds as it is.
+        // Never a `go.work` from a directory above: the module builds as it is.
         cmd.args(args).current_dir(dir).env("CGO_ENABLED", "1").env("GOWORK", "off");
         target.apply(&mut cmd);
         if env::var_os("GOTOOLCHAIN").is_none() {

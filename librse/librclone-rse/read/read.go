@@ -193,7 +193,7 @@ func rcHash(ctx context.Context, in rc.Params) (rc.Params, error) {
 	it.add(group)
 	defer it.end(group)
 	// A remote that has no hash for the file, or does not find it by the name it lists
-	// it by, is no error, as for operations/stat.
+	// it by, is no error, as for `operations/stat`.
 	none := rc.Params{"hash": ""}
 	o, err := object(ctx, f, remote, group)
 	if errors.Is(err, fs.ErrorObjectNotFound) {

@@ -1,12 +1,12 @@
 #!/bin/sh
 # Checks that a release build prints the license texts it was built with: the end of
-# `PROGRAM --licenses` must be LICENSES (scripts/third-party-licenses.sh's licenses.txt)
+# `PROGRAM --licenses` must be `LICENSES` (`scripts/third-party-licenses.sh`'s `licenses.txt`)
 # byte for byte. The release job runs it after the build and before packaging, so that a
-# build without THIRD_PARTY_LICENSES, or with other texts, is never released.
+# build without `THIRD_PARTY_LICENSES`, or with other texts, is never released.
 #
 #   scripts/check-embedded-licenses.sh PROGRAM LICENSES
 #
-# Copied into a project as scripts/check-embedded-licenses.sh; nothing in it changes.
+# Copied into a project as `scripts/check-embedded-licenses.sh`; nothing in it changes.
 set -eu
 
 program=${1:?usage: $0 PROGRAM LICENSES}

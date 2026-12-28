@@ -1,4 +1,4 @@
-# English interface text. Every message here must also be in zh-CN/rse.ftl;
+# English interface text. Every message here must also be in `zh-CN/rse.ftl`;
 # `cargo test` checks that both files define the same messages and that all are used.
 
 ## Common

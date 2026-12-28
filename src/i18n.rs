@@ -99,7 +99,7 @@ pub unsafe fn set_system_messages() {
         if chinese { &[c"zh_CN.UTF-8", c"zh_CN.utf8"] } else { &[c"C"] };
     #[cfg(feature = "embedded")]
     librse::rclone::wait_for_go();
-    // Rust leaves LC_CTYPE at "C" (ASCII); without this glibc turns Chinese into "?".
+    // Rust leaves `LC_CTYPE` at "C" (ASCII); without this glibc turns Chinese into "?".
     // SAFETY: both strings are NUL-terminated literals; glibc takes its own lock for the
     // text domains.
     unsafe { bind_textdomain_codeset(c"libc".as_ptr(), c"UTF-8".as_ptr()) };

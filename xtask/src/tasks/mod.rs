@@ -28,8 +28,8 @@ pub mod vet;
 pub const KNOWN: [&str; 9] =
     ["review", "deny", "vet", "geiger", "miri", "asan", "coverage", "kani", "fuzz"];
 
-// Per project: the tasks of KNOWN this project runs, in the same order. Not kani before
-// the first proof, nor fuzz before the first target, nor asan without tests that call into
+// Per project: the tasks of `KNOWN` this project runs, in the same order. Not `kani` before
+// the first proof, nor `fuzz` before the first target, nor `asan` without tests that call into
 // C: a task with nothing to check fails.
 /// The tasks this project runs.
 pub const TASKS: &[&str] = &KNOWN;

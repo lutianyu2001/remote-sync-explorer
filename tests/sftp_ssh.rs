@@ -201,7 +201,7 @@ fn browse_and_copy_over_openssh() {
     eprintln!("listed viassh: in {:?}", t.elapsed());
     assert_eq!(names, ["notes.md", "photos"]);
 
-    // The same server typed as a connection string, with no rclone.conf entry.
+    // The same server typed as a connection string, with no `rclone.conf` entry.
     let typed = format!(":sftp,ssh='{}':{root}", ssh_cmd(&key, port, &user));
     let loc = Location::parse(&typed, Path::new("/"), Path::new("/")).unwrap();
     assert_eq!(loc.path, root);
@@ -301,7 +301,7 @@ fn builtin_sftp_remotes_share_one_system_ssh_login() {
     };
     let user = std::env::var("USER").unwrap_or_else(|_| "root".to_owned());
     let known = work.path().join("known_hosts");
-    // A known_hosts entry for the server with some other key.
+    // A `known_hosts` entry for the server with some other key.
     let wrong_known = work.path().join("wrong_known_hosts");
     let wrong_key = fs::read_to_string(format!("{}.pub", other_key.display())).unwrap();
     fs::write(&wrong_known, format!("[127.0.0.1]:{port} {wrong_key}")).unwrap();
@@ -425,7 +425,7 @@ fn passphrases_come_from_rclone_conf_or_the_user() {
         api::list(ssh, &format!("{remote}:{root}"), "").map(|l| l.len()).map_err(|e| e.message)
     };
 
-    // The passphrase kept in rclone.conf: nobody is asked.
+    // The passphrase kept in `rclone.conf`: nobody is asked.
     let asked = Arc::new(std::sync::Mutex::new(Vec::<SshQuestion>::new()));
     let ssh = Arc::new(SystemSsh::new(embedded.clone(), &sockets, Some(askpass())));
     let _close = CloseMasters(ssh.clone());

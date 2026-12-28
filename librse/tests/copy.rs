@@ -757,7 +757,7 @@ fn a_copy_inside_a_server_without_sh_goes_through_here() {
 fn a_stopped_copy_inside_a_server_ends_there() {
     let _turn = turn();
     let b = Reads::new();
-    // A cp that takes a minute to begin.
+    // A `cp` that takes a minute to begin.
     let slow = r#"exec sh -c "${last//cp -RPp/touch running; sleep 60; cp -RPp}""#;
     let Some(server) = Server::running(slow) else { return };
     write(&server.home.join("from/big"), &data(MIB, 17));

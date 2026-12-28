@@ -276,9 +276,9 @@ impl Http {
         // Go's, which rclone uses: plain http on to a proxy elsewhere would carry the
         // passwords in clear. An rc server never redirects, so none is followed.
         let proxy = if loopback(url) { None } else { ureq::Proxy::try_from_env() };
-        // A connect timeout has std connect without blocking and wait in poll, which goes
-        // on after a signal: a blocking connect that a signal (a window change, SIGWINCH)
-        // interrupts on macOS returns EINTR, std's retry finds the socket connecting, and
+        // A connect timeout has std connect without blocking and wait in `poll`, which goes
+        // on after a signal: a blocking connect that a signal (a window change, `SIGWINCH`)
+        // interrupts on macOS returns `EINTR`, std's retry finds the socket connecting, and
         // the first write then fails with "Socket is not connected".
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
@@ -880,7 +880,7 @@ mod tests {
         assert_eq!(b.rpc("rc/noop", json!({"a": 1})).unwrap(), json!({"a": 1}));
         let req = server.join().unwrap();
         assert!(req.starts_with("POST /rc/noop "), "{req}");
-        // base64("me:secret")
+        // `base64("me:secret")`
         assert!(req.contains("Basic bWU6c2VjcmV0"), "{req}");
         assert!(req.ends_with(r#"{"a":1}"#), "{req}");
     }

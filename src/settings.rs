@@ -372,7 +372,7 @@ fn set(text: &str, key: &str, value: &str) -> Result<String> {
         return Ok(format!("{}{value}{}", &text[..at.start], &text[at.end..]));
     }
     let (section, name) = key.split_once('.').unwrap_or(("", key));
-    // A host's name in login_scripts may hold dots, which a bare key would split.
+    // A host's name in `login_scripts` may hold dots, which a bare key would split.
     let bare = !name.is_empty()
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     let name =

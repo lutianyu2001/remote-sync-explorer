@@ -21,12 +21,12 @@ use std::mem::MaybeUninit;
 #[allow(unsafe_code)]
 fn current(signal: libc::c_int) -> io::Result<libc::sigaction> {
     let mut current = MaybeUninit::<libc::sigaction>::zeroed();
-    // SAFETY: with a null new action, sigaction only writes the current one to `current`,
-    // which is valid for writes and as large as a `struct sigaction` (POSIX sigaction()).
+    // SAFETY: with a null new action, `sigaction` only writes the current one to `current`,
+    // which is valid for writes and as large as a `struct sigaction` (POSIX `sigaction()`).
     if unsafe { libc::sigaction(signal, std::ptr::null(), current.as_mut_ptr()) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: sigaction succeeded, so it filled in `current`, which was also zeroed before:
+    // SAFETY: `sigaction` succeeded, so it filled in `current`, which was also zeroed before:
     // every field is initialised.
     Ok(unsafe { current.assume_init() })
 }
@@ -57,14 +57,14 @@ pub fn on_alternate_stack(signal: libc::c_int) -> io::Result<bool> {
         return Ok(true);
     }
     action.sa_flags |= libc::SA_ONSTACK;
-    // SAFETY: the handler, mask and flags the signal has now, with SA_ONSTACK besides, so
+    // SAFETY: the handler, mask and flags the signal has now, with `SA_ONSTACK` besides, so
     // the handler is called as before but on the thread's alternate stack, where it has
     // one: 32 KiB on Go's threads. Rust's threads have none here, as std sets them up only
-    // when it installs its own SIGSEGV handler, which Go's comes before; the handler runs
+    // when it installs its own `SIGSEGV` handler, which Go's comes before; the handler runs
     // on the thread's stack there, as without the flag. A handler needing more than 32 KiB
     // would overrun Go's, as it would a goroutine's stack without the flag; rse's, the
     // registry's, takes far less (atomics and a write to a pipe). A null old action is
-    // allowed (POSIX sigaction()). What another thread set in between would be replaced:
+    // allowed (POSIX `sigaction()`). What another thread set in between would be replaced:
     // rse calls this before it starts one, or for a signal no other code sets.
     if unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) } != 0 {
         return Err(io::Error::last_os_error());
@@ -91,7 +91,7 @@ pub fn on_alternate_stack(signal: libc::c_int) -> io::Result<bool> {
 #[allow(unsafe_code)]
 pub fn install_on_alternate_stack(signal: libc::c_int) -> io::Result<()> {
     // SAFETY: an action that does nothing is async-signal-safe and cannot panic, as
-    // signal_hook_registry::register's # Safety asks.
+    // `signal_hook_registry::register`'s `# Safety` asks.
     unsafe { signal_hook_registry::register(signal, || {}) }?;
     if on_alternate_stack(signal)? {
         Ok(())
@@ -108,7 +108,7 @@ mod tests {
     /// Reads, or with `new` also sets, the action for `signal`.
     #[allow(unsafe_code)]
     fn action(signal: libc::c_int, new: Option<&libc::sigaction>) -> libc::sigaction {
-        // SAFETY: an all-zero sigaction is a valid value: no handler, empty mask, no flags.
+        // SAFETY: an all-zero `sigaction` is a valid value: no handler, empty mask, no flags.
         let mut old = unsafe { std::mem::zeroed::<libc::sigaction>() };
         let new = new.map_or(std::ptr::null(), std::ptr::from_ref);
         // SAFETY: `new` is null or a valid action, and `old` is valid for writes.
@@ -131,7 +131,7 @@ mod tests {
         let before = ours;
         ours.sa_sigaction = handler as *const () as libc::sighandler_t;
         ours.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
-        // SAFETY: the mask is a valid sigset_t, from sigaction.
+        // SAFETY: the mask is a valid `sigset_t`, from `sigaction`.
         assert_eq!(unsafe { libc::sigaddset(&raw mut ours.sa_mask, libc::SIGUSR2) }, 0);
         action(libc::SIGUSR1, Some(&ours));
         assert!(on_alternate_stack(libc::SIGUSR1).is_ok_and(|found| found));
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(now.sa_flags & ours.sa_flags, ours.sa_flags);
         assert_ne!(now.sa_flags & libc::SA_ONSTACK, 0);
         assert_eq!(now.sa_sigaction, ours.sa_sigaction);
-        // SAFETY: the mask is a valid sigset_t, from sigaction.
+        // SAFETY: the mask is a valid `sigset_t`, from `sigaction`.
         assert_eq!(unsafe { libc::sigismember(&raw const now.sa_mask, libc::SIGUSR2) }, 1);
         assert!(on_alternate_stack(-1).is_err());
     }

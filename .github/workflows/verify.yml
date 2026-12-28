@@ -1,32 +1,32 @@
 name: Verify
 
-# The security audit of SECURITY.md, kept out of the pipeline that builds and tests. The
+# The security audit of `SECURITY.md`, kept out of the pipeline that builds and tests. The
 # maintainer's decision is to run on GitHub's runners every task that is short or whose
 # length is known before it starts, and so make full use of GitHub Actions; and only those:
 #
-# - At each release published on GitHub, the tasks of ON_RELEASE run by themselves: review,
-#   deny, vet, geiger, asan, coverage and fuzz, and Kani and Miri where their runs are known
-#   to be short. Fuzzing runs FUZZ_SECONDS a target, the targets at once on a runner's four cores
-#   (up to four of them), stopping on time whatever it finds: four hours, well within the
+# - At each release published on GitHub, the tasks of `ON_RELEASE` run by themselves: `review`,
+#   `deny`, `vet`, `geiger`, `asan`, `coverage` and `fuzz`, and Kani and Miri where their runs are
+#   known to be short. Fuzzing runs `FUZZ_SECONDS` a target, the targets at once on a runner's four
+#   cores (up to four of them), stopping on time whatever it finds: four hours, well within the
 #   six a job may take.
 # - How long Kani and Miri take depends on the proofs and tests, and one change can take
 #   them from seconds to hours (a single test took Miri from a minute to three hours). A run
 #   left to time out, release after release, would waste the runners and could draw
 #   GitHub's notice. After a change to the proofs or to what Miri tests, see how long they
-#   take first: on a workstation (cargo xtask kani --no-record), or by starting this
-#   workflow by hand with tasks "kani miri". Where they are not short, they stay out of
-#   ON_RELEASE, and run on a workstation or by hand.
+#   take first: on a workstation (`cargo xtask kani --no-record`), or by starting this
+#   workflow by hand with tasks `kani miri`. Where they are not short, they stay out of
+#   `ON_RELEASE`, and run on a workstation or by hand.
 # - Never on a push: it takes hours, and a push does not need it.
 # - A release does not wait for it, and a result out of date holds no release back; the
-#   README's badges, kept by advisories.yml, show which results stand.
+#   README's badges, kept by `advisories.yml`, show which results stand.
 #
-# Each task that the commit does not already hold a standing result for (cargo xtask needed)
+# Each task that the commit does not already hold a standing result for (`cargo xtask needed`)
 # runs as on a workstation, with the tools and nightly toolchain pinned in
-# xtask/src/pins.rs. A newer run on the same release or branch cancels the one in progress.
-# The results are committed to audit/ on the default branch by record, the only job that may
+# `xtask/src/pins.rs`. A newer run on the same release or branch cancels the one in progress.
+# The results are committed to `audit/` on the default branch by `record`, the only job that may
 # write to the repository, which runs none of the project's code; the code under test runs in
-# jobs that cannot write. Last, badges starts advisories.yml to show them. Actions are
-# pinned to commits, which cargo xtask outdated checks against their releases.
+# jobs that cannot write. Last, `badges` starts `advisories.yml` to show them. Actions are
+# pinned to commits, which `cargo xtask outdated` checks against their releases.
 on:
   release:
     types: [published]
@@ -35,7 +35,7 @@ on:
       tasks:
         description: "Tasks to run, among: review deny vet geiger miri asan coverage kani fuzz"
         type: string
-        # Per project: what a release runs, as ON_RELEASE below.
+        # Per project: what a release runs, as `ON_RELEASE` below.
         default: "review deny vet geiger miri asan coverage kani fuzz"
 
 concurrency: { group: "verify-${{ github.ref }}", cancel-in-progress: true }
@@ -46,7 +46,7 @@ env:
   # ends the job alone.
   RUST_XTASK_NO_SCOPE: "1"
   # Four hours a fuzz target, against one on a workstation: a run at least as long as
-  # cargo xtask fuzz's default stands for the task.
+  # `cargo xtask fuzz`'s default stands for the task.
   FUZZ_SECONDS: "14400"
 
 permissions:
@@ -62,8 +62,8 @@ jobs:
     steps:
       - id: plan
         env:
-          # Per project: TASKS in xtask/src/tasks/mod.rs, and those of them a release runs:
-          # those whose length is known before they start, and kani and miri where their
+          # Per project: `TASKS` in `xtask/src/tasks/mod.rs`, and those of them a release runs:
+          # those whose length is known before they start, and `kani` and `miri` where their
           # runs are known to be short.
           KNOWN: "review deny vet geiger miri asan coverage kani fuzz"
           ON_RELEASE: "review deny vet geiger miri asan coverage kani fuzz"
@@ -94,7 +94,7 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     runs-on: ubuntu-latest
     # Per project: well past each task's usual time, for a run that hangs, not to stop one
-    # that is merely slow: fuzz takes FUZZ_SECONDS and its building. Kani and Miri, where a
+    # that is merely slow: `fuzz` takes `FUZZ_SECONDS` and its building. Kani and Miri, where a
     # release runs them, a few times theirs, so that one grown long ends early.
     timeout-minutes: ${{ matrix.task == 'fuzz' && 300 || contains(fromJSON('["kani", "miri"]'), matrix.task) && 30 || 120 }}
     permissions:
@@ -123,7 +123,7 @@ jobs:
           else
             echo "no corpus to go on from"
           fi
-      # Per project: with vendor/ (an application), restore it first, the fuzz workspace's
+      # Per project: with `vendor/` (an application), restore it first, the fuzz workspace's
       # dependencies too; xtask itself builds from it. A library has no such steps.
       # This runs on a release or by hand, and so restores only caches written on the default
       # branch or on its own ref, which a pull request's code cannot write.
@@ -148,7 +148,7 @@ jobs:
           ARGS: ${{ steps.args.outputs.args }}
         run: |
           set +e
-          # shellcheck disable=SC2086 # ARGS is empty or one number, and nothing when empty
+          # shellcheck disable=SC2086 # `ARGS` is empty or one number, and nothing when empty
           why=$(cargo xtask needed "$TASK" $ARGS)
           c=$?
           echo "$why"
@@ -159,8 +159,8 @@ jobs:
                echo "- $TASK: skipped, as the committed result stands" >> "$GITHUB_STEP_SUMMARY" ;;
           esac
           [ "$c" -le 1 ]
-      # Per project: what building with the default features needs. geiger, asan and
-      # coverage build rse with them, which compile librclone with Go (see ci.yml); Miri,
+      # Per project: what building with the default features needs. `geiger`, `asan` and
+      # coverage build rse with them, which compile librclone with Go (see `ci.yml`); Miri,
       # Kani and fuzzing build it without them.
       - id: go
         if: >
@@ -177,7 +177,7 @@ jobs:
           version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' librse/build.rs | grep -o 'v[0-9.]*')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "RSE_LIBRCLONE_DIR=$HOME/librclone" >> "$GITHUB_ENV"
-      # As the vendor/ cache above.
+      # As the `vendor/` cache above.
       - name: Cache librclone # zizmor: ignore[cache-poisoning]
         id: librclone
         if: steps.go.outcome == 'success'
@@ -196,11 +196,11 @@ jobs:
         env:
           ARGS: ${{ steps.args.outputs.args }}
         run: |
-          # shellcheck disable=SC2086 # ARGS is empty or one number, and nothing when empty
+          # shellcheck disable=SC2086 # `ARGS` is empty or one number, and nothing when empty
           cargo xtask "$TASK" $ARGS
       # The artifact holds the task's directory itself, not just what is in it: the record job
       # finds each task's results under the task's name, however many tasks ran, as
-      # download-artifact puts a lone artifact's files straight into its path.
+      # `download-artifact` puts a lone artifact's files straight into its path.
       - if: ${{ !cancelled() && steps.task.outcome != 'skipped' }}
         run: |
           rm -rf target/results
@@ -225,10 +225,10 @@ jobs:
           name: fuzz-crashes
           path: fuzz/artifacts
 
-  # Commits the results to audit/ on the default branch, as results for the commit the run
+  # Commits the results to `audit/` on the default branch, as results for the commit the run
   # was for: a release's, or the branch's when started by hand. Results committed there since
   # that commit are newer, and stand; and a commit not on the default branch is not recorded.
-  # When the code there has changed since, cargo xtask status shows the results out of date.
+  # When the code there has changed since, `cargo xtask status` shows the results out of date.
   # Restores no cache: what the jobs above wrote must not run here, with the token.
   record:
     needs: check
@@ -249,9 +249,9 @@ jobs:
           merge-multiple: true
       - name: Commit the results to audit/
         env:
-          # Per project: the same tasks as plan's KNOWN. The jobs that wrote the results ran
-          # the project's code, so a directory of any other name (audit/reviews/ above all,
-          # which review trusts) is refused.
+          # Per project: the same tasks as `plan`'s `KNOWN`. The jobs that wrote the results ran
+          # the project's code, so a directory of any other name (`audit/reviews/` above all,
+          # which `review` trusts) is refused.
           KNOWN: "review deny vet geiger miri asan coverage kani fuzz"
           BRANCH: ${{ github.event.repository.default_branch }}
           # The release's tag, or the branch the run was started on.
@@ -268,7 +268,7 @@ jobs:
             git checkout --quiet --detach "origin/$BRANCH"
             # Results committed since this run's commit are newer: theirs stand.
             mapfile -t keep < <(git diff --name-only "$sha" "origin/$BRANCH" -- audit/ | cut -d/ -f2 | sort -u)
-            # Before the first results are committed, there is no audit/ to copy into.
+            # Before the first results are committed, there is no `audit/` to copy into.
             mkdir -p audit
             for dir in results/*/; do
               task=$(basename "$dir")
@@ -304,11 +304,11 @@ jobs:
           echo "$BRANCH kept moving; not recorded." >&2
           exit 1
 
-  # Starts advisories.yml on the default branch, which writes the README's badges from what
-  # record committed. Its workflow_run trigger would not do: GitHub starts no workflow_run for
-  # a run started with a GITHUB_TOKEN, as this one is when a project's CI publishes the
-  # release and starts it by workflow_dispatch. A job of its own, so that no job holds both
-  # this token and record's: it checks nothing out and downloads nothing, and runs gh alone.
+  # Starts `advisories.yml` on the default branch, which writes the README's badges from what
+  # `record` committed. Its `workflow_run` trigger would not do: GitHub starts no `workflow_run` for
+  # a run started with a `GITHUB_TOKEN`, as this one is when a project's CI publishes the
+  # release and starts it by `workflow_dispatch`. A job of its own, so that no job holds both
+  # this token and `record`'s: it checks nothing out and downloads nothing, and runs `gh` alone.
   badges:
     needs: record
     if: ${{ !cancelled() }}

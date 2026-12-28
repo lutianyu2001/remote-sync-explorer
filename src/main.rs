@@ -268,15 +268,15 @@ extern "C" fn before_go(
 // Constructors run in the order of their sections: those with a priority first, in its
 // order, then the others (the GNU linker's default script, and LLVM's lld, which links
 // rse by default, sorts them the same way), among them Go's,
-// which librclone.a's go.o has in a plain `.init_array`; on macOS in the order of the
+// which `librclone.a`'s `go.o` has in a plain `.init_array`; on macOS in the order of the
 // objects on the command line, where rse's come before the libraries. A test checks it.
 #[cfg(all(target_os = "linux", feature = "embedded"))]
 #[allow(unsafe_code)]
 #[used]
 // SAFETY: one aligned function pointer, as the loader reads `.init_array`, of the type
-// glibc calls it with, (argc, argv, envp). It runs before main, where std promises only its
-// best: before_go uses allocation, `Once`, a lock and sigaction, none of which needs what
-// main sets up, and it aborts rather than unwinds.
+// glibc calls it with, `(argc, argv, envp)`. It runs before `main`, where std promises only its
+// best: `before_go` uses allocation, `Once`, a lock and `sigaction`, none of which needs what
+// `main` sets up, and it aborts rather than unwinds.
 #[unsafe(link_section = ".init_array.00200")]
 static BEFORE_GO: Constructor = before_go;
 #[cfg(all(target_os = "macos", feature = "embedded"))]
@@ -291,7 +291,7 @@ type Constructor =
     extern "C" fn(libc::c_int, *const *const libc::c_char, *const *const libc::c_char);
 
 fn main() {
-    // ssh runs rse as its SSH_ASKPASS program to ask the running rse a question.
+    // ssh runs rse as its `SSH_ASKPASS` program to ask the running rse a question.
     if let Some(socket) = system_ssh::askpass_socket() {
         std::process::exit(system_ssh::askpass_main(&socket));
     }
@@ -325,7 +325,7 @@ fn main() {
 
 fn make_backend(cli: &Cli) -> Result<Arc<dyn Backend>> {
     if let Some(url) = &cli.rcd {
-        // As `rclone rc` reads them; unlike --rc-pass, others cannot see them in `ps`.
+        // As `rclone rc` reads them; unlike `--rc-pass`, others cannot see them in `ps`.
         let env = |name| std::env::var(name).ok();
         let user = cli.rc_user.clone().or_else(|| env("RCLONE_RC_USER"));
         let pass = cli.rc_pass.clone().or_else(|| env("RCLONE_RC_PASS"));
@@ -685,7 +685,7 @@ fn redirect_stderr(path: Option<&Path>) {
         return;
     };
     let Ok(mut slot) = SAVED_STDERR.lock() else { return };
-    // Close-on-exec (F_DUPFD_CLOEXEC, in one step): the programs rse starts must not
+    // Close-on-exec (`F_DUPFD_CLOEXEC`, in one step): the programs rse starts must not
     // inherit the terminal through it.
     let Ok(saved) = io::stderr().as_fd().try_clone_to_owned() else { return };
     // fd 2 is replaced in one step; on failure the copy is closed as it drops.
@@ -778,9 +778,9 @@ fn event_loop(
 ) -> Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     terminal.clear()?;
-    // crossterm registers for SIGWINCH with its event source, on the first poll: the
-    // handler is the one BEFORE_GO installed, which this only checks; it adds the flag
-    // where BEFORE_GO failed, or on a system it does not run on.
+    // crossterm registers for `SIGWINCH` with its event source, on the first poll: the
+    // handler is the one `BEFORE_GO` installed, which this only checks; it adds the flag
+    // where `BEFORE_GO` failed, or on a system it does not run on.
     #[cfg(all(unix, feature = "embedded"))]
     {
         ct::poll(Duration::ZERO)?;

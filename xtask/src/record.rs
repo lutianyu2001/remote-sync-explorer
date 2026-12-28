@@ -122,7 +122,7 @@ impl Run {
         }
         scrub(&self.dir, &self.root)?;
         let last = self.dir.join(LAST);
-        // Without --no-record, the last success is kept beside a failure.
+        // Without `--no-record`, the last success is kept beside a failure.
         if self.record && outcome != "succeeded" {
             // The last success: the latest run when it succeeded, else the one it kept.
             let kept = if succeeded(&self.base) { self.base.clone() } else { self.base.join(LAST) };
@@ -276,7 +276,7 @@ fn results(path: &str) -> bool {
 pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
     let index = git(root, &["rev-parse", "--git-path", "index"])
         .ok_or("not in a git repository: the runs are recorded by the commit they ran on")?;
-    // Under target/, not the shared temporary directory, where another user could put a
+    // Under `target/`, not the shared temporary directory, where another user could put a
     // link at this name beforehand.
     let dir = root.join("target").join("audit");
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -327,7 +327,7 @@ pub fn uncommitted(root: &Path) -> Vec<String> {
     else {
         return vec!["(git status failed)".to_owned()];
     };
-    // git status gives paths from the top of the repository, which is above the workspace
+    // `git status` gives paths from the top of the repository, which is above the workspace
     // when the workspace is in a subdirectory of it.
     let prefix = git(root, &["rev-parse", "--show-prefix"]).unwrap_or_default();
     // `XY <path>`, each ended by a NUL; a rename is followed by its old path.
@@ -335,7 +335,7 @@ pub fn uncommitted(root: &Path) -> Vec<String> {
     let mut entries = out.split('\0').filter(|e| !e.is_empty());
     while let Some(entry) = entries.next() {
         let path = from_workspace(entry.get(3..).unwrap_or(entry), prefix.trim_end());
-        // A directory untracked as a whole is listed file by file (--untracked-files=all).
+        // A directory untracked as a whole is listed file by file (`--untracked-files=all`).
         if !results(path) {
             paths.push(path.to_owned());
         }

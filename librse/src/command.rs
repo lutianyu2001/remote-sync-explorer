@@ -659,7 +659,7 @@ mod tests {
     fn a_copy_keeps_permissions_or_takes_the_umask_away() {
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
         let tmp = tempfile::tempdir().unwrap();
-        // The umask sh runs with, which this process passes on.
+        // The umask `sh` runs with, which this process passes on.
         let probe = tmp.path().join("probe");
         fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(&probe).unwrap();
         let umask = 0o666 & !fs::metadata(&probe).unwrap().mode() & 0o777;
@@ -964,7 +964,7 @@ mod tests {
         let hosts = Hosts::default();
         assert!(hosts.has_sh(&sh()));
         assert!(hosts.has_sh(&sh()));
-        // One whose shell runs nothing as sh would.
+        // One whose shell runs nothing as `sh` would.
         let other = vec!["/bin/sh".to_owned(), "-c".to_owned(), "true".to_owned()];
         assert!(!hosts.has_sh(&other));
         assert!(!hosts.has_sh(&["/nonexistent/program".to_owned()]));

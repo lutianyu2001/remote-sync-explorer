@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         overwrite: true,
         keep_permissions: false,
     };
-    // None: neither side has an rsync 3.1 or newer, so the transfer is the caller's.
+    // `None`: neither side has an rsync 3.1 or newer, so the transfer is the caller's.
     let started =
         engines.start(&transfer).ok_or("rsync 3.1 or newer is needed on both sides")??;
     let mut active = started.active;
