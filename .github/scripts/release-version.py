@@ -12,6 +12,7 @@ dropped), the version is rewritten in each of these the directory has:
                   members that share it, and their entries in Cargo.lock, so --locked holds
   pyproject.toml  [project]'s version, when it is stated there
   build.zig.zon   .version
+  package.json    "version", and the root package's in package-lock.json, so npm ci holds
 The files are changed in place and never committed: run it in a checkout made for the build.
 
 Usage: RELEASE_VERSION=<version> release-version.py   (in the checkout's root)
@@ -84,13 +85,40 @@ def zig(new):
     return found.group(1)
 
 
+def npm(new):
+    # Rewritten whole, as npm writes it (two spaces, a newline at the end): the files are not committed.
+    def load(name):
+        with open(name, encoding="utf-8") as f:
+            return json.load(f)
+
+    def dump(name, data):
+        with open(name, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+    manifest = load("package.json")
+    old = manifest.get("version")
+    if old is None:
+        sys.exit("`package.json`: no `version`")
+    manifest["version"] = new
+    dump("package.json", manifest)
+    if os.path.exists("package-lock.json"):
+        lock = load("package-lock.json")
+        lock["version"] = new
+        root = lock.get("packages", {}).get("")
+        if root is not None:
+            root["version"] = new
+        dump("package-lock.json", lock)
+    return old
+
+
 def main():
     new = os.environ.get("RELEASE_VERSION", "").removeprefix("v")
     if not new:
         return
     if not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", new):
         sys.exit(f"`RELEASE_VERSION`: `{new}` is not a version")
-    manifests = (("Cargo.toml", cargo), ("pyproject.toml", pyproject), ("build.zig.zon", zig))
+    manifests = (("Cargo.toml", cargo), ("pyproject.toml", pyproject), ("build.zig.zon", zig),
+                 ("package.json", npm))
     seen = False
     for name, set_version in manifests:
         if os.path.exists(name):
@@ -99,7 +127,7 @@ def main():
             if old is not None:
                 print(f"`{name}`: {old} -> {new}")
     if not seen:
-        sys.exit("no `Cargo.toml`, `pyproject.toml` or `build.zig.zon` here")
+        sys.exit("no `Cargo.toml`, `pyproject.toml`, `build.zig.zon` or `package.json` here")
 
 
 if __name__ == "__main__":
