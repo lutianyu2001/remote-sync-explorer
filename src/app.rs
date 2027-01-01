@@ -1716,7 +1716,8 @@ impl App {
                     let effects = self.queue.retry_chunked(job.id);
                     self.run_effects(effects);
                 } else {
-                    self.say(tr!("job-not-chunkable", job = job_label(job)));
+                    let key = quoted(self.keymap.label(Action::QueueRetry));
+                    self.say(tr!("job-not-chunkable", job = job_label(job), key = key));
                 }
             }
             Action::QueueClear => {

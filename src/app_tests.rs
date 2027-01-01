@@ -4296,6 +4296,13 @@ fn a_failed_job_is_retried_by_itself_before_the_user_is_asked() {
     // Without a target that takes chunks, no chunked retry is offered.
     assert!(!h.render().contains("Retry in chunks"));
     assert!(h.screen.contains("after 1 automatic retries each"), "{}", h.screen);
+    // Asked for in the queue, it is refused with the key that retries the job as it is.
+    h.press(KeyCode::Esc);
+    h.press(KeyCode::Char('5'));
+    h.press_mod(KeyCode::Char('R'), KeyModifiers::SHIFT);
+    let said = h.app.status.as_deref().unwrap_or_default();
+    assert!(said.ends_with("cannot take files in chunks; 'r' retries it as it is"), "{said}");
+    assert_eq!(h.calls("rse/copy").len(), 2);
 }
 
 /// The transfer window shows the newest jobs first, and unfocused, the newest that is
