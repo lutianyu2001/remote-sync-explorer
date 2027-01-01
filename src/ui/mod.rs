@@ -17,7 +17,7 @@ use ratatui::widgets::Widget;
 
 use crate::app::{App, Dialog, Drag, Focus, InputPurpose, TextArea};
 use crate::hitmap::HitMap;
-use crate::keymap::Action;
+use crate::keymap::{Action, quoted};
 use text::width;
 
 /// The key hints, in their order on the row. A row too narrow for all of them leaves out
@@ -296,7 +296,7 @@ fn draw_overwrite_mode(buf: &mut Buffer, area: Rect, app: &App) {
     let w = usize::from(area.width);
     let label = format!(" {} ", tr!("overwrite-mode"));
     let (x, _) = buf.set_stringn(area.x, area.y, &label, w, style.add_modifier(Modifier::BOLD));
-    let key = app.keymap.label(Action::OverwriteMode);
+    let key = quoted(app.keymap.label(Action::OverwriteMode));
     let note = format!(" {}", tr!("overwrite-mode-note", key = key));
     buf.set_stringn(x, area.y, &note, w.saturating_sub(usize::from(x - area.x)), style);
 }

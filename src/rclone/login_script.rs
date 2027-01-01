@@ -169,7 +169,7 @@ mod tests {
         let same =
             format!("f() {{ [ \"$1\" = '{}' ] && echo same; }}; f", prompt.replace('\'', "'\\''"));
         assert_eq!(ask(&same, prompt), Ok("same".to_owned()));
-        // Nothing printed is an empty answer, which is Enter.
+        // Nothing printed is an empty answer, which is "Enter".
         assert_eq!(ask("true", prompt), Ok(String::new()));
     }
 

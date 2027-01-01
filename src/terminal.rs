@@ -723,7 +723,7 @@ fn shell_state(run: &[String], pid: u32) -> (Option<bool>, Option<(String, Strin
 pub fn key_bytes(key: &KeyEvent, app_cursor: bool) -> Vec<u8> {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let alt = key.modifiers.contains(KeyModifiers::ALT);
-    // xterm's modifier parameter: 1 + Shift 1 + Alt 2 + Ctrl 4.
+    // xterm's modifier parameter: 1 + "Shift" 1 + "Alt" 2 + "Ctrl" 4.
     let m = 1
         + u8::from(key.modifiers.contains(KeyModifiers::SHIFT))
         + 2 * u8::from(alt)
@@ -772,7 +772,7 @@ pub fn key_bytes(key: &KeyEvent, app_cursor: bool) -> Vec<u8> {
         _ => return Vec::new(),
     };
     let mut bytes = Vec::new();
-    // Alt puts ESC before a character; the other keys carry it in their parameter.
+    // "Alt" puts ESC before a character; the other keys carry it in their parameter.
     if alt && matches!(key.code, KeyCode::Char(_) | KeyCode::Enter | KeyCode::Backspace) {
         bytes.push(0x1b);
     }

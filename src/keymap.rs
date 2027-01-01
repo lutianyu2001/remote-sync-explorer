@@ -421,7 +421,7 @@ impl Key {
     pub fn from_event(ev: &KeyEvent) -> Self {
         let mut mods = ev.modifiers & (KeyModifiers::CONTROL | KeyModifiers::ALT);
         let code = match ev.code {
-            // Terminals report Ctrl+U as either 'u' or 'U' with Ctrl.
+            // Terminals report "Ctrl+U" as either 'u' or 'U' with "Ctrl".
             KeyCode::Char(c) if mods.contains(KeyModifiers::CONTROL) => {
                 KeyCode::Char(c.to_ascii_lowercase())
             }
@@ -726,6 +726,20 @@ pub fn key_name(key: Key) -> String {
     KeyLabel(key).to_string()
 }
 
+/// A key's label as a sentence names it, in quotation marks: single ones around a single
+/// character (`'q'`), double ones around a longer label (`"F5"`, `":co"`). Chinese has its own
+/// marks for both. An action with no key has none to quote.
+pub fn quoted(label: &str) -> String {
+    let single = label.chars().count() == 1;
+    match (single, crate::i18n::is_chinese()) {
+        _ if label.is_empty() => String::new(),
+        (true, false) => format!("'{label}'"),
+        (false, false) => format!("\"{label}\""),
+        (true, true) => format!("‘{label}’"),
+        (false, true) => format!("“{label}”"),
+    }
+}
+
 /// The Fluent message describing the action named `name` (`key-copy`).
 fn help_id(name: &str) -> String {
     format!("key-{name}")
@@ -790,6 +804,14 @@ impl fmt::Display for KeyLabel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_in_a_sentence_is_quoted_by_its_length() {
+        let all = || ["q", "F5", ":co", ""].map(quoted);
+        assert_eq!(all(), ["'q'", "\"F5\"", "\":co\"", ""]);
+        crate::i18n::set_for_this_thread(crate::config::Language::ZhCn);
+        assert_eq!(all(), ["‘q’", "“F5”", "“:co”", ""]);
+    }
 
     fn ev(code: KeyCode, mods: KeyModifiers) -> KeyEvent {
         KeyEvent::new(code, mods)
@@ -864,7 +886,7 @@ mod tests {
         );
         assert_eq!(k.pane_action(&ev(KeyCode::Char('o'), KeyModifiers::NONE)), None);
         assert_eq!(k.label(Action::Copy), "F5");
-        // F10 quits and F9 chooses a remote, as F10 quits and F9 opens the menu in mc.
+        // "F10" quits and "F9" chooses a remote, as "F10" quits and "F9" opens the menu in mc.
         assert_eq!(k.pane_action(&ev(KeyCode::F(10), KeyModifiers::NONE)), Some(Action::Quit));
         assert_eq!(k.queue_action(&ev(KeyCode::F(10), KeyModifiers::NONE)), Some(Action::Quit));
         assert_eq!(k.pane_action(&ev(KeyCode::F(9), KeyModifiers::NONE)), Some(Action::Remote));

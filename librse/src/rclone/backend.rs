@@ -545,7 +545,7 @@ impl Http {
     /// such an address cannot name.
     fn file_url(&self, fs: &str, remote: &str) -> Option<String> {
         use std::fmt::Write;
-        // The fs ends at the first `]`, and a path that ends in `/` is a directory.
+        // The fs ends at the first ']', and a path that ends in '/' is a directory.
         if fs.contains(']') || remote.is_empty() || remote.ends_with('/') {
             return None;
         }

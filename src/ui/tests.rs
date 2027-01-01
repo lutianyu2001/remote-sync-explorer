@@ -172,7 +172,7 @@ fn overwrite_mode_row_in_chinese() {
     h.press(KeyCode::Char('O'));
     let screen = h.render().to_owned();
     let top = screen.lines().next().unwrap_or_default();
-    assert_eq!(top, " 覆写模式  已有的文件会被直接覆盖，不再询问；按 O 关闭", "{screen}");
+    assert_eq!(top, " 覆写模式  已有的文件会被直接覆盖，不再询问；按‘O’关闭", "{screen}");
     // The panes move down a row.
     assert!(screen.lines().nth(1).is_some_and(|l| l.starts_with("╭──────╮")), "{screen}");
 }

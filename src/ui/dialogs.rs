@@ -13,7 +13,7 @@ use super::text::{
 use crate::app::{App, Dialog, InputPurpose, Plan, TextArea, job_label};
 use crate::event::{Entry, JobId, Mark};
 use crate::jobs::{JobState, OpKind, same_name};
-use crate::keymap::Action;
+use crate::keymap::{Action, quoted};
 use crate::location::Location;
 
 /// What a drawn dialog occupies.
@@ -330,10 +330,10 @@ fn job_failed_text(app: &App, ids: &[JobId], chunkable: bool) -> Vec<(String, St
         let text = tr!("failed-chunked-note", size = size, count = can, total = jobs.len());
         lines.push(note(&text));
     }
-    let key = |action| app.keymap.label(action).to_owned();
+    let key = |action| quoted(app.keymap.label(action));
     lines.push(note(&tr!(
         "failed-later-note",
-        queue = app.keymap.window_key(Action::FocusQueue),
+        queue = quoted(app.keymap.window_key(Action::FocusQueue)),
         retry = key(Action::QueueRetry),
         chunked = key(Action::QueueRetryChunked)
     )));
@@ -342,7 +342,7 @@ fn job_failed_text(app: &App, ids: &[JobId], chunkable: bool) -> Vec<(String, St
 
 fn help_text(app: &App) -> Vec<(String, Style)> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let key = |action| app.keymap.label(action);
+    let key = |action| quoted(app.keymap.label(action));
     let mut lines = vec![
         (format!("rse {}", app.version), Style::new().add_modifier(Modifier::DIM)),
         plain(String::new()),
@@ -724,7 +724,7 @@ fn remotes(buf: &mut Buffer, screen: Rect, app: &App, filter: &str, cursor: usiz
     let w = 50u16.min(screen.width);
     // With no remote in rclone.conf, how to get one, and how to open a server without.
     let note = if app.remotes.is_empty() {
-        let how = tr!("remotes-how", key = app.keymap.label(Action::Goto));
+        let how = tr!("remotes-how", key = quoted(app.keymap.label(Action::Goto)));
         super::panes::wrap(&how, usize::from(w.saturating_sub(4)))
     } else {
         Vec::new()

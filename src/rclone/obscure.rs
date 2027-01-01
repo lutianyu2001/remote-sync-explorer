@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn decodes_only_the_text_rclone_writes() {
         assert_eq!(base64_url_decode("QQ"), Some(b"A".to_vec()));
-        // Go's `RawURLEncoding`, which `rclone reveal` uses, reads each of these as "A".
+        // Go's `RawURLEncoding`, which `rclone reveal` uses, reads each of these as 'A'.
         for text in ["QR", "QQ\n", "Q\rQ"] {
             assert_eq!(base64_url_decode(text), None, "{text:?}");
         }

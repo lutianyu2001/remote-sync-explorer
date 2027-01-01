@@ -1837,7 +1837,7 @@ fn algorithms(list: &str) -> Option<String> {
 fn ssh_target(params: &BTreeMap<String, String>) -> Result<Vec<String>, String> {
     let get = |k: &str| params.get(k).map(String::as_str).filter(|v| !v.is_empty());
     let host = get("host").ok_or("no host")?;
-    // ssh would read a leading `-` as an option, such as `-oProxyCommand=…`, not a name.
+    // ssh would read a leading '-' as an option, such as `-oProxyCommand=…`, not a name.
     if host.starts_with('-') || get("user").is_some_and(|u| u.starts_with('-')) {
         return Err("the host or user starts with -".to_owned());
     }

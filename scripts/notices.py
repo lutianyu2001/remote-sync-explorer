@@ -17,8 +17,8 @@ import re
 import sys
 from pathlib import Path
 
-RULE = "=" * 80
-THIN = "-" * 80
+RULE = '=' * 80
+THIN = '-' * 80
 # The files of a library that hold its license and notices, as `go-licenses` saves them.
 TEXT_FILES = re.compile(r"^(licen[cs]e|copying|notice)", re.IGNORECASE)
 
@@ -48,9 +48,9 @@ def go(path):
     rows = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         if line.strip():
-            rows.append(line.split("\t"))
+            rows.append(line.split('\t'))
     for lib, url, license, saved in sorted(rows):
-        files = sorted(p for p in Path(saved).glob("*") if p.is_file() and TEXT_FILES.match(p.name))
+        files = sorted(p for p in Path(saved).glob('*') if p.is_file() and TEXT_FILES.match(p.name))
         if not files:
             fail(f"{lib}: no license file in \"{saved}\"")
         # The address names the version: .../blob/<tag or commit>/LICENSE.
@@ -61,7 +61,7 @@ def go(path):
 
 
 def block(title, license, source, texts):
-    body = "\n\n".join(t.strip("\n") for t in dict.fromkeys(texts))
+    body = "\n\n".join(t.strip('\n') for t in dict.fromkeys(texts))
     return f"{RULE}\n{title}\nLicense: {license}\nSource: {source}\n{THIN}\n\n{body}\n\n"
 
 
@@ -70,9 +70,9 @@ def main():
         fail(__doc__.split("Usage: ")[1].splitlines()[0])
     out, rust_json, go_index = sys.argv[1:]
     blocks = []
-    if rust_json != "-":
+    if rust_json != '-':
         blocks += [block(*c) for c in rust(rust_json)]
-    if go_index != "-":
+    if go_index != '-':
         blocks += [block(*m) for m in go(go_index)]
     head = (
         "THIRD-PARTY SOFTWARE NOTICES\n\n"

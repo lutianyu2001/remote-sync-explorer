@@ -92,7 +92,7 @@ fn enter_and_parent_restore_the_cursor() {
     h.press(KeyCode::Backspace);
     assert_eq!(h.app.panes[0].loc, home());
     assert_eq!(cursor_name(&h, 0), "projects");
-    // `..` with Enter also goes up.
+    // ".." with "Enter" also goes up.
     h.press(KeyCode::Home);
     h.press(KeyCode::Enter);
     assert_eq!(h.app.panes[0].loc, Location::new("/", "home"));
@@ -584,7 +584,7 @@ fn protocol_tags_in_titles_and_go_to() {
     assert!(h.screen.contains("│ Local ││ ☆ ││ /home/sky"), "{}", h.screen);
 
     // On the local disk Go to takes a whole address. A protocol typed becomes the tag;
-    // Backspace at the start removes it, keeping the text.
+    // "Backspace" at the start removes it, keeping the text.
     h.press(KeyCode::Char(':'));
     h.press_mod(KeyCode::Char('u'), KeyModifiers::CONTROL);
     h.type_text("sftp://me@box/srv");
@@ -623,7 +623,7 @@ fn protocol_tags_in_titles_and_go_to() {
     h.type_text("nas:backup");
     h.press(KeyCode::Enter);
     assert_eq!(h.app.panes[0].loc.fs_string(), ":sftp,host=box,user=me:nas:backup");
-    // Home on the server is `~`.
+    // Home on the server is '~'.
     h.press(KeyCode::Char(':'));
     h.press_mod(KeyCode::Char('u'), KeyModifiers::CONTROL);
     h.type_text("~");
@@ -718,7 +718,7 @@ fn address_bar_is_edited_below_it_with_one_refresh_or_go_button() {
     h.click(button.x, button.y);
     assert_eq!(h.app.panes[1].loc, Location::new("nas:", "backup/photos"));
 
-    // A long address scrolls, with `<` / `>` where text is cut off.
+    // A long address scrolls, with '<' / '>' where text is cut off.
     h.press(KeyCode::Char(':'));
     h.press_mod(KeyCode::Char('u'), KeyModifiers::CONTROL);
     h.type_text(&"x".repeat(50));
@@ -825,7 +825,7 @@ fn ssh_questions_are_asked_in_a_dialog() {
     assert_eq!(answer.try_recv(), Ok(Some(typed("hunter2", false))));
     assert_eq!(h.app.dialog, None);
 
-    // Esc cancels.
+    // "Esc" cancels.
     let answer = ssh_asks(&mut h, "Verification code:");
     h.press(KeyCode::Esc);
     assert_eq!(answer.try_recv(), Ok(None));
@@ -882,7 +882,7 @@ fn a_login_is_answered_in_its_terminal_until_it_ends() {
     login_ends(&mut h, 7);
     assert!(h.screen.contains("Token:") && !h.screen.contains(url), "{}", h.screen);
 
-    // Esc gives the login up.
+    // "Esc" gives the login up.
     h.press(KeyCode::Esc);
     assert_eq!(other.try_recv(), Ok(None));
     assert!(h.screen.contains("Token: ^C"), "{}", h.screen);
@@ -1009,7 +1009,7 @@ fn number_keys_focus_the_windows_named_in_their_corners() {
     h.press(KeyCode::Char('2'));
     assert_eq!((h.app.active, h.app.focus), (0, Focus::Panes));
     // An address window's key focuses that pane's address bar, which lights up with the
-    // boxes beside it. The entries' keys wait; Enter edits it, Esc goes back.
+    // boxes beside it. The entries' keys wait; "Enter" edits it, "Esc" goes back.
     h.press(KeyCode::Char('3'));
     assert_eq!((h.app.dialog.is_none(), h.app.active, h.app.focus), (true, 1, Focus::Address));
     let (bar, button) = (h.app.hitmap.panes[1].bar, h.app.hitmap.panes[1].button);
@@ -1297,7 +1297,7 @@ fn mkdir_rejects_existing_and_slash() {
     h.press(KeyCode::Char('n'));
     h.type_text("a/b");
     h.press(KeyCode::Enter);
-    assert_eq!(h.app.status.as_deref(), Some("a name cannot contain \"/\""));
+    assert_eq!(h.app.status.as_deref(), Some("a name cannot contain '/'"));
     assert_eq!(h.calls("operations/mkdir").len(), 0);
 }
 
@@ -1831,7 +1831,7 @@ fn overwrite_mode_copies_without_checking_and_says_so() {
     let top = h.screen.lines().next().unwrap_or_default().to_owned();
     assert_eq!(
         top,
-        " Overwrite mode  existing files are overwritten without asking; O turns it off"
+        " Overwrite mode  existing files are overwritten without asking; 'O' turns it off"
     );
     assert_eq!((h.fg(1, 0), h.bg(1, 0), h.bg(79, 0)), (Color::White, Color::Red, Color::Red));
     let listed =
@@ -2160,7 +2160,7 @@ fn alt_modifier_can_replace_ctrl() {
     let (x, y) = h.find(" a ");
     h.click_mod(x + 1, y, KeyModifiers::ALT);
     assert_eq!(h.app.panes[0].marks.len(), 1);
-    // Ctrl is now the key of ranges: from the cursor, on a, to b.
+    // "Ctrl" is now the key of ranges: from the cursor, on a, to b.
     let (bx, by) = h.find(" b ");
     h.click_mod(bx + 1, by, KeyModifiers::CONTROL);
     assert_eq!(h.app.panes[0].marks.len(), 2);
@@ -2188,11 +2188,11 @@ fn shift_click_and_alt_click_mark_a_range() {
     assert_eq!(names(&h).len(), last_row);
     assert!(names(&h).contains(&first) && names(&h).contains(&last));
     assert_eq!(h.app.panes[0].cursor, last_row);
-    // A plain click clears the marks; Shift marks back up from there.
+    // A plain click clears the marks; "Shift" marks back up from there.
     h.click(x, at(last_row));
     h.click_mod(x, at(last_row - 1), KeyModifiers::SHIFT);
     assert_eq!(names(&h).len(), 2);
-    // A single one more with Ctrl.
+    // A single one more with "Ctrl".
     h.click_mod(x, at(1), KeyModifiers::CONTROL);
     assert_eq!(names(&h).len(), 3);
 }
@@ -2221,7 +2221,7 @@ fn alt_and_esc_with_a_digit_stand_for_function_keys() {
     h.press(KeyCode::Char('4'));
     assert!(settings(&h), "Esc 4 is F4");
     h.press(KeyCode::Esc);
-    // Too long after Esc, 4 is the key of the right pane again.
+    // Too long after "Esc", '4' is the key of the right pane again.
     let now = Instant::now();
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)), now);
     let later = now + Duration::from_secs(2);
@@ -2229,7 +2229,7 @@ fn alt_and_esc_with_a_digit_stand_for_function_keys() {
     h.settle();
     assert!(!settings(&h));
     assert_eq!((h.app.active, h.app.focus), (1, Focus::Panes));
-    // Esc 0 is F10, which quits.
+    // "Esc" '0' is "F10", which quits.
     h.press(KeyCode::Esc);
     h.press(KeyCode::Char('0'));
     assert_ne!(h.app.quit, QuitState::Running);
@@ -3520,7 +3520,7 @@ fn the_terminal_opens_on_the_local_disk() {
     tick_until(&mut h, "in the pane's directory", |a| {
         running(a).is_some_and(|s| ends_a_line(&s.screen().contents(), &path))
     });
-    // Ctrl+C reaches the command running in it, not rse.
+    // "Ctrl+C" reaches the command running in it, not rse.
     type_in(&mut h, "sleep 30\r");
     h.press_mod(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert_eq!(h.app.quit, QuitState::Running);
@@ -3915,7 +3915,7 @@ fn a_batch_with_failures_says_where_to_look() {
     h.press(KeyCode::Enter);
     h.wait_until(|a| a.queue.jobs.len() == 2 && a.queue.jobs.iter().all(|j| j.state.is_finished()));
     h.app.handle(Event::Tick, Instant::now());
-    let key = h.app.keymap.label(Action::ErrorLog).to_owned();
+    let key = crate::keymap::quoted(h.app.keymap.label(Action::ErrorLog));
     let expected = format!("copy: 2 of 2 failed; {key} shows why");
     assert_eq!(h.app.status.as_deref(), Some(expected.as_str()));
 }
@@ -4019,7 +4019,7 @@ fn the_settings_page_writes_a_change_to_the_file_and_it_holds_at_once() {
     h.press(KeyCode::Down);
     h.press(KeyCode::Up);
     assert_eq!(settings_page(&h).rows[0].key, "rclone.config");
-    // Enter opens the list of the setting's values, the cursor on the one it has, joined
+    // "Enter" opens the list of the setting's values, the cursor on the one it has, joined
     // to the setting's row: the arrows beside the value give way to one pointing down.
     to_setting(&mut h, "ui.show_hidden");
     assert!(h.render().contains("show_hidden              ◂ Off ▸  false"), "{}", h.render());
@@ -4031,7 +4031,7 @@ fn the_settings_page_writes_a_change_to_the_file_and_it_holds_at_once() {
         screen.contains("│ ( ) On   true  │") && screen.contains("│ (*) Off  false │"),
         "{screen}"
     );
-    // The page's cursor stays where it is while the list is open; Esc closes the list.
+    // The page's cursor stays where it is while the list is open; "Esc" closes the list.
     h.press(KeyCode::Down);
     assert_eq!(settings_page(&h).menu, Some(1));
     h.press(KeyCode::Esc);
@@ -4055,7 +4055,7 @@ fn the_settings_page_writes_a_change_to_the_file_and_it_holds_at_once() {
     assert_eq!(h.app.ui.drop_action, DropAction::Copy);
     h.press(KeyCode::Left);
     assert_eq!(h.app.ui.drop_action, DropAction::Ask);
-    // Del takes the setting out of the file, for its default.
+    // "Del" takes the setting out of the file, for its default.
     to_setting(&mut h, "ui.show_hidden");
     h.press(KeyCode::Delete);
     assert!(!h.app.show_hidden);
@@ -4101,7 +4101,7 @@ fn a_typed_value_that_is_none_of_its_setting_stays_to_be_corrected() {
     h.press(KeyCode::Enter);
     assert_eq!(settings_page(&h).edit, None);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[jobs]\nmax_concurrent = 3\n");
-    // Esc leaves a value as it was.
+    // "Esc" leaves a value as it was.
     h.press(KeyCode::Enter);
     h.type_text("9");
     h.press(KeyCode::Esc);
@@ -4145,7 +4145,7 @@ fn the_settings_page_shows_what_the_environment_sets_and_takes_clicks() {
     let screen = h.render().to_owned();
     assert!(screen.contains("mouse                    ◂ On ▸  → Off"), "{screen}");
     assert!(screen.contains("for this run Off, from the environment variable `RSE_UI_MOUSE`"));
-    // The file's value changes; this run keeps the environment's. Space takes the next
+    // The file's value changes; this run keeps the environment's. "Space" takes the next
     // value without the list.
     h.press(KeyCode::Char(' '));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[ui]\nmouse = false\n");
@@ -4353,7 +4353,7 @@ fn vi_moves_by_counts_and_key_sequences() {
     h.press(KeyCode::Esc);
     h.type_text("j");
     assert_eq!(cursor_name(&h, 0), "Docs", "Esc dropped the count");
-    // A digit right after Esc is a count, not an F key as in the default mode.
+    // A digit right after "Esc" is a count, not an F key as in the default mode.
     h.type_text("gg");
     h.press(KeyCode::Esc);
     h.type_text("2j");
@@ -4393,7 +4393,7 @@ fn vi_sequences_reach_the_actions() {
     h.press_mod(KeyCode::Char('w'), KeyModifiers::CONTROL);
     h.type_text("x");
     assert_eq!((h.app.panes[0].loc.clone(), h.app.panes[1].loc.clone()), (nas(), home()));
-    // t marks, as Space does in the default mode, where Space here switches panes.
+    // 't' marks, as "Space" does in the default mode, where "Space" here switches panes.
     h.press(KeyCode::Char(' '));
     assert_eq!(h.app.active, 0);
     h.type_text("jt");

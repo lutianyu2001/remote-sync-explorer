@@ -48,7 +48,7 @@ impl App {
     /// A key for the panes in vi mode.
     pub(super) fn vi_key(&mut self, key: KeyEvent, now: Instant) {
         if key.code == KeyCode::Esc {
-            // As in vifm, Esc drops what has been typed and the marks.
+            // As in vifm, "Esc" drops what has been typed and the marks.
             self.panes[self.active].marks.clear();
             self.vi.keys.clear();
             self.vi.count = None;
@@ -98,14 +98,14 @@ impl App {
         match action {
             Action::Up => self.panes[pane].move_cursor(-signed),
             Action::Down => self.panes[pane].move_cursor(signed),
-            // `5G` and `5gg` go to the fifth line.
+            // "5G" and "5gg" go to the fifth line.
             Action::Home | Action::End if count.is_some() => {
                 self.panes[pane].set_cursor(times - 1);
             }
             Action::SearchNext | Action::SearchPrev => {
                 self.search_again(action == Action::SearchPrev, times);
             }
-            // vifm's `t` marks or unmarks the entry and leaves the cursor on it.
+            // vifm's 't' marks or unmarks the entry and leaves the cursor on it.
             Action::Mark => {
                 let p = &mut self.panes[pane];
                 if let Some(mark) = p.current().map(Entry::mark)
@@ -133,7 +133,7 @@ impl App {
         now: Instant,
     ) -> bool {
         match key.code {
-            // As in vifm, Backspace on an empty line closes it too.
+            // As in vifm, "Backspace" on an empty line closes it too.
             KeyCode::Esc => false,
             KeyCode::Backspace if text.is_empty() => false,
             KeyCode::Enter => {

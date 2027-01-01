@@ -13,7 +13,7 @@ use crate::event::{BrowseOp, Entry, Event, JobId, JobSnapshot, Mark, PaneId, Req
 use crate::exec::Exec;
 use crate::hitmap::{HitMap, ScrollbarArea, Target};
 use crate::jobs::{Checked, Effect, Engine, JobState, OpKind, Queue, Transfer, same_name};
-use crate::keymap::{Action, KeyMode, Keymap};
+use crate::keymap::{Action, KeyMode, Keymap, quoted};
 use crate::listings::Listings;
 use crate::location::{Destination, Location, endpoint_key, remote_colon, safe_name};
 use crate::rclone::RpcError;
@@ -1585,7 +1585,7 @@ impl App {
             return key;
         }
         if key.code == KeyCode::Esc && key.modifiers.is_empty() {
-            // An Esc that closes a dialog is only that: the key after it is often a
+            // An "Esc" that closes a dialog is only that: the key after it is often a
             // window's number.
             self.esc_at = self.dialog.is_none().then_some(now);
             return key;
@@ -1600,7 +1600,7 @@ impl App {
         let bound = || self.keymap.pane_action(&key).or(self.keymap.queue_action(&key)).is_some();
         let stands = match key.modifiers {
             KeyModifiers::ALT => !bound(),
-            // In vi mode a digit after Esc starts a count.
+            // In vi mode a digit after "Esc" starts a count.
             KeyModifiers::NONE => after_esc && self.keymap.mode() == KeyMode::Default,
             _ => false,
         };
@@ -1621,7 +1621,7 @@ impl App {
         let ctrl_c =
             key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL);
         if self.dialog.is_some() {
-            // A login's terminal takes Ctrl+C as a terminal does: it gives the login up.
+            // A login's terminal takes "Ctrl+C" as a terminal does: it gives the login up.
             if ctrl_c && self.dialog != Some(Dialog::SshTerminal) {
                 self.dialog = None;
             } else if matches!(self.dialog, Some(Dialog::Bookmarks { .. })) {
@@ -1749,7 +1749,7 @@ impl App {
             }
             Action::Home => self.panes[pane].set_cursor(0),
             Action::End => self.panes[pane].set_cursor(usize::MAX),
-            // The error covers the entries: Enter is for the host under it.
+            // The error covers the entries: "Enter" is for the host under it.
             Action::Enter if !self.hitmap.panes[pane].host.is_empty() => self.edit_host(pane),
             Action::Enter => self.enter(pane, self.panes[pane].cursor),
             Action::Parent => self.go_parent(pane),
@@ -3022,7 +3022,7 @@ impl App {
                 let done = ours.iter().filter(|s| **s == &JobState::Done).count();
                 let failed = ours.iter().filter(|s| matches!(s, JobState::Failed(_))).count();
                 if failed > 0 {
-                    let key = self.keymap.label(Action::ErrorLog).to_owned();
+                    let key = quoted(self.keymap.label(Action::ErrorLog));
                     let message =
                         tr!("batch-failed", op = op.verb(), count = n, failed = failed, key = key);
                     self.show(message, Life::Long);

@@ -398,7 +398,7 @@ pub fn breadcrumb(loc: &Location, room: usize) -> String {
     let segs = loc.segments();
     let mut text = String::new();
     for (i, (label, _)) in segs.iter().enumerate() {
-        // Roots end in `/` or `:` ("/", "nas:"), or not ("box", "me@box/~").
+        // Roots end in '/' or ':' ('/', "nas:"), or not ("box", "me@box/~").
         if i > 0 && !text.ends_with(['/', ':']) {
             text.push('/');
         }
@@ -446,7 +446,7 @@ fn draw_error(buf: &mut Buffer, area: Rect, app: &App, id: PaneId, message: &str
         _ => None,
     };
     let border = if edit.is_some() { super::FOCUSED } else { Style::new() };
-    // Enter edits it in the pane that has the focus, so only there it is named after it.
+    // "Enter" edits it in the pane that has the focus, so only there it is named after it.
     let focused = id == app.active && app.focus == Focus::Panes;
     let key = if focused { app.keymap.label(Action::Enter) } else { "" };
     let title = tr!("window-host");

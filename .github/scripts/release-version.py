@@ -33,7 +33,7 @@ def rewrite(path, pattern, new):
     text, count = re.subn(
         pattern, lambda m: m.group(1) + new + m.group(3), text, count=1, flags=re.M)
     if count:
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, 'w', encoding="utf-8") as f:
             f.write(text)
     return bool(count)
 
@@ -49,7 +49,7 @@ def cargo(new):
     old = table.group(1)
     line = r'^(version\s*=\s*")(' + re.escape(old) + r')(")'
     meta = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--no-deps", "--format-version", "1"]))
+        ["cargo", "metadata", "--no-deps", "--format-version", '1']))
     rewrite("Cargo.toml", line, new)
     for package in meta["packages"]:
         if package["version"] != old:
@@ -60,7 +60,7 @@ def cargo(new):
         entry = (r'^(name = "' + re.escape(package["name"]) + r'"\nversion = ")('
                  + re.escape(old) + r')(")')
         if os.path.exists("Cargo.lock") and not rewrite("Cargo.lock", entry, new):
-            sys.exit(f"Cargo.lock: no entry of {package['name']} {old}")
+            sys.exit(f'Cargo.lock: no entry of {package["name"]} {old}')
     return old
 
 
@@ -93,8 +93,8 @@ def npm(new):
             return json.load(f)
 
     def dump(name, data):
-        with open(name, "w", encoding="utf-8") as f:
-            f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        with open(name, 'w', encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
 
     manifest = load("package.json")
     old = manifest.get("version")
@@ -114,7 +114,7 @@ def npm(new):
 
 
 def main():
-    new = os.environ.get("RELEASE_VERSION", "").removeprefix("v")
+    new = os.environ.get("RELEASE_VERSION", "").removeprefix('v')
     if not new:
         return
     if not re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", new):

@@ -138,7 +138,7 @@ impl Side {
         match self {
             Self::Local(dir) => {
                 let dir = dir.as_os_str().as_bytes();
-                // A relative path could start with `-`, or hold a `:` before any `/`,
+                // A relative path could start with '-', or hold a ':' before any '/',
                 // which would make rsync read it as a server's.
                 let mut arg = if dir.starts_with(b"/") { Vec::new() } else { b"./".to_vec() };
                 arg.extend_from_slice(dir);
@@ -268,12 +268,12 @@ fn build(
         args.push(format!("--rsh={rsh}").into());
     }
     args.push("--".into());
-    // No trailing `/`, which would copy what is in the directory rather than it.
+    // No trailing '/', which would copy what is in the directory rather than it.
     let mut src = src_dir.arg(name);
     while src.len() > 1 && src.ends_with(b"/") {
         src.pop();
     }
-    // A trailing `/`: into the directory, even for a single file.
+    // A trailing '/': into the directory, even for a single file.
     let mut dst = dst_dir.arg("");
     if !dst.ends_with(b"/") {
         dst.push(b'/');
@@ -466,9 +466,9 @@ pub fn host_spec(dest: &str) -> Option<String> {
         Some((user, host)) => (Some(user), host),
         None => (None, dest),
     };
-    // A `/` before the `:` makes the argument a local path; a `[` starts a bracketed
-    // server only right after the `@`, and anywhere else a local path too. rsync passes
-    // the server to ssh after its options, where a leading `-` would be one.
+    // A '/' before the ':' makes the argument a local path; a '[' starts a bracketed
+    // server only right after the '@', and anywhere else a local path too. rsync passes
+    // the server to ssh after its options, where a leading '-' would be one.
     let bad_user = user.is_some_and(|u| u.is_empty() || u.contains([':', '/', '[']));
     if host.is_empty() || host.starts_with('-') || host.contains(['/', '[', ']']) || bad_user {
         return None;
@@ -1437,7 +1437,7 @@ mod tests {
         assert_eq!(local("/a:b"), "/a:b/x");
         assert_eq!(local("box:dir"), "./box:dir/x");
         assert_eq!(local("-rf"), "./-rf/x");
-        // A directory's trailing `/` would copy what is in it.
+        // A directory's trailing '/' would copy what is in it.
         let up =
             args(Op::Copy, &Side::Local("/a/".into()), &box_.side("b/"), "", &Options::default());
         assert_eq!(strings(&up[up.len() - 2..]), ["/a", "me@box:b/"]);
@@ -1493,7 +1493,7 @@ mod tests {
         );
         assert_eq!(p.wire(), None);
 
-        // On to the name with a line break and an `é`.
+        // On to the name with a line break and an 'é'.
         let cut = FIRST.find("\n\r        3000001").unwrap();
         p.feed(&FIRST.as_bytes()[FIRST.find("\r        3000000").unwrap()..=cut]);
         let s = p.stats();

@@ -399,7 +399,7 @@ func (j *job) suffix() string {
 }
 
 // validSuffix says whether s can end the names of partial files: one path component of
-// ASCII letters, digits, ".", "_" and "-", as the Rust side takes.
+// ASCII letters, digits, '.', '_' and '-', as the Rust side takes.
 func validSuffix(s string) bool {
 	if s == "" || s == "." || s == ".." {
 		return false

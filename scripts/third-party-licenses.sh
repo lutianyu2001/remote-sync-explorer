@@ -4,7 +4,7 @@
 #   OUT/rust-licenses.html   Rust dependencies (`cargo-about`, with about.toml and about.hbs
 #                            at the repository's root)
 #   OUT/go/<dir>/            Go dependencies of each package in `GO_MODULES` (`go-licenses`;
-#                            <dir> is its directory with / as `_`, `root` for `.`),
+#                            <dir> is its directory with '/' as '_', "root" for '.'),
 #   OUT/go-licenses.csv      with the list of them; first each is checked: a license not in
 #                            `GO_ALLOWED` fails the run, but in `GO_ALLOWED_MODULES`
 #   OUT/GPL-3.0.txt          the GPL-3.0's text, when an LGPL-3.0 library is among them,
@@ -84,7 +84,7 @@ if [ -n "$GO_MODULES" ]; then
     : > "$out/.go-index"
     for module in $GO_MODULES; do
         # `go-licenses save` refuses a save path that exists, so no entry may lie inside
-        # another's: cmd/a becomes `cmd_a`, and `.` `root`.
+        # another's: cmd/a becomes "cmd_a", and '.' "root".
         dir=$(printf '%s' "$module" | tr / _)
         [ "$dir" != . ] || dir=root
         set --
