@@ -722,7 +722,7 @@ fn menu_row(buf: &mut Buffer, r: Rect, label: &str, style: Style) {
 fn remotes(buf: &mut Buffer, screen: Rect, app: &App, filter: &str, cursor: usize) -> Drawn {
     let choices = app.remote_choices(filter);
     let w = 50u16.min(screen.width);
-    // With no remote in `rclone.conf`, how to get one, and how to open a server without.
+    // With no remote in rclone.conf, how to get one, and how to open a server without.
     let note = if app.remotes.is_empty() {
         let how = tr!("remotes-how", key = app.keymap.label(Action::Goto));
         super::panes::wrap(&how, usize::from(w.saturating_sub(4)))

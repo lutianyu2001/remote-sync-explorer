@@ -128,7 +128,7 @@ impl Endpoint {
         let mut params = Vec::new();
         match self.scheme {
             // `rclone::system_ssh` turns this into a system ssh command, so that
-            // `~/.ssh/config` applies as it does for scp.
+            // ~/.ssh/config applies as it does for scp.
             Scheme::Sftp => {
                 params.push(("host", self.host.clone()));
                 if let Some(p) = self.port {

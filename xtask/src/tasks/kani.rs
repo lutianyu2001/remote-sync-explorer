@@ -124,7 +124,7 @@ fn measure(root: &Path, dir: &Path, harness: &str, memory: &str) -> Result<(bool
         "succeeded".to_owned()
     } else {
         let full = if full { ", at the memory limit" } else { "" };
-        format!("failed ({exit}{full}; see `{name}`)")
+        format!("failed ({exit}{full}; see \"{name}\")")
     };
     Ok((exit.success(), format!("{outcome}, {secs} s, peak memory {peak}")))
 }

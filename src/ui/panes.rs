@@ -398,7 +398,7 @@ pub fn breadcrumb(loc: &Location, room: usize) -> String {
     let segs = loc.segments();
     let mut text = String::new();
     for (i, (label, _)) in segs.iter().enumerate() {
-        // Roots end in `/` or `:` (`/`, `nas:`), or not (`box`, `me@box/~`).
+        // Roots end in `/` or `:` ("/", "nas:"), or not ("box", "me@box/~").
         if i > 0 && !text.ends_with(['/', ':']) {
             text.push('/');
         }

@@ -35,7 +35,7 @@ fn lock(root: &Path, shared: bool, tools: bool) -> Result<Session, String> {
         } else {
             "; `RUST_XTASK_PARALLEL=1` for both lets tasks run side by side when the memory allows"
         };
-        return Err(format!("another `cargo xtask` is running (`{}`){hint}", path.display()));
+        return Err(format!("another `cargo xtask` is running ({}){hint}", path.display()));
     }
     Ok(Session(lock))
 }

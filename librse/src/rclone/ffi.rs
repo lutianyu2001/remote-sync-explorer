@@ -30,7 +30,7 @@ unsafe extern "C" {
 
 // The declarations above as the compiler resolves them, every type by its absolute path:
 // a name that a `use … as`, a module or a macro made mean another type fails here, which
-// `build.rs`, reading tokens, cannot see; and `build.rs` checks that this is still here as
+// build.rs, reading tokens, cannot see; and build.rs checks that this is still here as
 // written. The struct's layout is C's for `{ char *output; int status; }`.
 const _: () = {
     let _: unsafe extern "C" fn() = RcloneInitialize;
@@ -82,7 +82,7 @@ pub fn initialize() {
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[allow(unsafe_code)]
 pub fn wait_for_go() {
-    // SAFETY: `RcloneFreeString` is `C.free` (`librclone-rse/main.go`), and freeing a null pointer does
+    // SAFETY: `RcloneFreeString` is `C.free` (librclone-rse/main.go), and freeing a null pointer does
     // nothing (C11 7.22.3.3); as an exported function it first waits for Go's initialisation.
     unsafe { RcloneFreeString(std::ptr::null_mut()) }
 }
@@ -100,7 +100,7 @@ pub fn finalize() {
     if !*finalized && INIT.get().is_some() {
         // SAFETY: rclone was initialized, and with the lock held for writing no `RcloneRPC` is
         // running; `finalized` makes every later `rpc` refuse. In rclone v1.75.2
-        // `RcloneFinalize` only runs Go's garbage collector (`librclone/librclone.go`), so jobs
+        // `RcloneFinalize` only runs Go's garbage collector (librclone/librclone.go), so jobs
         // started with `_async` that are still running in Go are no matter either; a later
         // version that frees state would need them stopped first.
         unsafe { RcloneFinalize() }
@@ -129,7 +129,7 @@ pub fn rpc(method: &str, input: &str) -> Result<(i32, String), CallError> {
         return Err(CallError::ShutDown);
     }
     // SAFETY: both pointers are valid NUL-terminated strings that outlive the call, and Go
-    // copies them (`C.GoString`, `librclone-rse/main.go`) and keeps neither. The lock held for reading
+    // copies them (`C.GoString`, librclone-rse/main.go) and keeps neither. The lock held for reading
     // keeps `finalize` from running meanwhile.
     let ret = unsafe { RcloneRPC(method.as_ptr().cast_mut(), input.as_ptr().cast_mut()) };
     drop(finalized);

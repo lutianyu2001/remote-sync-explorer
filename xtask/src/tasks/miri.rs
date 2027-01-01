@@ -33,19 +33,19 @@ const SKIP: &[&str] = &["base64_round_trips_every_short_input"];
 pub fn run(root: &Path) -> Result<(), String> {
     // Filters that match nothing run nothing, and pass.
     if MODULES.is_empty() {
-        return Err("no module to test: list them in `xtask/src/tasks/miri.rs`".to_owned());
+        return Err("no module to test: list them in xtask/src/tasks/miri.rs".to_owned());
     }
     // Miri's standard library is built first, outside the repository: built inside, it
-    // follows `.cargo/config.toml`, which may take crates from `vendor/` alone, offline, where
-    // the versions the standard library locks are missing. From `/`, not the shared temporary
-    // directory, where another user may leave a `.cargo/config.toml`. Once built, it is reused.
+    // follows .cargo/config.toml, which may take crates from vendor/ alone, offline, where
+    // the versions the standard library locks are missing. From /, not the shared temporary
+    // directory, where another user may leave a .cargo/config.toml. Once built, it is reused.
     status(nightly(Path::new("/"), &["miri", "setup"]))?;
     let mut miri = nightly(root, &["miri", "test", "--locked"]);
     miri.args(BUILD).arg("--").args(MODULES);
     for test in SKIP {
         miri.args(["--skip", test]);
     }
-    // Tests read and write temporary files and `/dev/urandom`.
+    // Tests read and write temporary files and /dev/urandom.
     miri.env("MIRIFLAGS", "-Zmiri-disable-isolation");
     status(capped(miri, &limit("miri")))
 }

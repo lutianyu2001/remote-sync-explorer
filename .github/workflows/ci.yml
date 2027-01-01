@@ -4,18 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
-  # `release.yml` runs these before it builds a release.
+  # release.yml runs these before it builds a release.
   workflow_call:
 
 env:
   CARGO_TERM_COLOR: always
 
-# Read-only: nothing here publishes (`release.yml` does).
+# Read-only: nothing here publishes (release.yml does).
 permissions:
   contents: read
 
-# Cargo builds offline from `vendor/` (see `SUPPLY_CHAIN.md`). Each job downloads it per
-# `Cargo.lock` and `fuzz/Cargo.lock`, or restores it from the cache keyed by both.
+# Cargo builds offline from vendor/ (see SUPPLY_CHAIN.md). Each job downloads it per
+# Cargo.lock and fuzz/Cargo.lock, or restores it from the cache keyed by both.
 
 jobs:
   test:
@@ -67,7 +67,7 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
           go test ./...
-      # The build directory, per OS, toolchain and `Cargo.lock`; release builds without it.
+      # The build directory, per OS, toolchain and Cargo.lock; release builds without it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target

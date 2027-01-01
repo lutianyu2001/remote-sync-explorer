@@ -268,7 +268,7 @@ extern "C" fn before_go(
 // Constructors run in the order of their sections: those with a priority first, in its
 // order, then the others (the GNU linker's default script, and LLVM's lld, which links
 // rse by default, sorts them the same way), among them Go's,
-// which `librclone.a`'s `go.o` has in a plain `.init_array`; on macOS in the order of the
+// which librclone.a's go.o has in a plain `.init_array`; on macOS in the order of the
 // objects on the command line, where rse's come before the libraries. A test checks it.
 #[cfg(all(target_os = "linux", feature = "embedded"))]
 #[allow(unsafe_code)]

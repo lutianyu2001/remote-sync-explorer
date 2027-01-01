@@ -323,16 +323,16 @@ fn relative(root: &Path, path: &Path) -> Result<String, String> {
     let base = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let inside: PathBuf = full
         .strip_prefix(&base)
-        .map_err(|_| format!("`{}`: not in the repository", path.display()))?
+        .map_err(|_| format!("{}: not in the repository", path.display()))?
         .to_owned();
     if !full.is_file() {
-        return Err(format!("`{}`: not a file", path.display()));
+        return Err(format!("{}: not a file", path.display()));
     }
     let parts: Vec<String> = inside
         .components()
         .map(|c| match c {
             Component::Normal(p) => Ok(p.to_string_lossy().into_owned()),
-            _ => Err(format!("`{}`: not a path in the repository", path.display())),
+            _ => Err(format!("{}: not a path in the repository", path.display())),
         })
         .collect::<Result<_, _>>()?;
     Ok(parts.join("/"))

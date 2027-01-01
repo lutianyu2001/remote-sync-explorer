@@ -622,8 +622,8 @@ fn on_its_own_terminal(cmd: &mut Command) {
     // `io::Error::from_raw_os_error`), so it may run between fork and exec: on Linux rustix
     // makes the calls itself (its `linux_raw` backend), on macOS through libc's thin
     // wrappers, which make the system call and nothing else (`ioctl`: xnu-12377.121.6,
-    // `libsyscall/wrappers/ioctl.c`), as BSD's `login_tty` does after `forkpty`'s fork (Apple's
-    // Libc-1752.120.2, `util/login_tty.c` and `util/pty.c`). std has made stdin the
+    // libsyscall/wrappers/ioctl.c), as BSD's `login_tty` does after `forkpty`'s fork (Apple's
+    // Libc-1752.120.2, util/login_tty.c and util/pty.c). std has made stdin the
     // pseudo-terminal by then.
     unsafe { cmd.pre_exec(attach) };
 }
@@ -632,7 +632,7 @@ fn on_its_own_terminal(cmd: &mut Command) {
 fn open_master() -> io::Result<rustix::fd::OwnedFd> {
     // Close-on-exec from the moment it is open, so that no command another thread starts
     // meanwhile inherits it. `posix_openpt` takes `O_CLOEXEC` on Linux and the BSDs that
-    // have it. macOS's is `open("/dev/ptmx", flags)` (Libc-1752.120.2, `stdlib/grantpt.c`),
+    // have it. macOS's is `open("/dev/ptmx", flags)` (Libc-1752.120.2, stdlib/grantpt.c),
     // so it would take it too, but rustix leaves the flag out there: the same call, with
     // it. Elsewhere the flag is set once the terminal is open, which leaves a moment in
     // which a command another thread starts inherits it; rse is built for Linux and macOS.

@@ -125,7 +125,7 @@ pub fn own_target(root: &Path, dir: &str) -> Result<(), String> {
         _ if !target.exists() => {}
         _ => {
             record::say(&format!(
-                "`target/{dir}`: built for other packages, or none recorded; emptied"
+                "\"target/{dir}\": built for other packages, or none recorded; emptied"
             ));
             fs::remove_dir_all(&target).or_else(|e| match e.kind() {
                 io::ErrorKind::NotFound => Ok(()),

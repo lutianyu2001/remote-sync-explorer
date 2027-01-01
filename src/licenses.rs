@@ -7,7 +7,7 @@ use std::io::{self, IsTerminal as _, Write as _};
 use std::process::{Command, Stdio};
 
 // Per project: the project's license files, relative to this file, in the order they are
-// printed (LGPL: `COPYING`, then `COPYING.LESSER`).
+// printed (LGPL: COPYING, then COPYING.LESSER).
 const OWN: &[&str] = &[include_str!("../LICENSE")];
 
 /// Empty unless the release build set `THIRD_PARTY_LICENSES`.

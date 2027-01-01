@@ -7,10 +7,10 @@ description = "Remote sync explorer: a dual-pane terminal file manager that tran
 license = "Apache-2.0"
 repository = "https://github.com/lutianyu2001/remote-sync-explorer"
 readme = "README.md"
-# Only for working in this repository: the offline `vendor/` setup does not apply to an
+# Only for working in this repository: the offline vendor/ setup does not apply to an
 # install from crates.io, which downloads the dependencies itself; the results of the
-# security audit in `audit/`, its records and documents are read in the repository, `scripts/`
-# and `cargo-about`'s `about.*` are run by CI and the release job alone (librse's `build.rs` builds
+# security audit in audit/, its records and documents are read in the repository, scripts/
+# and `cargo-about`'s about.* are run by CI and the release job alone (librse's build.rs builds
 # librclone itself), and the other files listed only by the repository's tools.
 exclude = [
     ".cargo/", ".github/", ".gitignore", "about.hbs", "about.toml", "audit/", "clippy.toml", "deny.toml",
@@ -21,9 +21,9 @@ categories = ["command-line-utilities"]
 build = "build.rs"
 
 [workspace]
-# `xtask/` holds the security audit (`cargo xtask`, see `SECURITY.md`): no crate rse does not
+# xtask/ holds the security audit (`cargo xtask`, see SECURITY.md): no crate rse does not
 # already depend on, and never built by `cargo build` or `cargo test`, which build rse alone.
-# `fuzz/` is a workspace of its own (see `SUPPLY_CHAIN.md`): its tools stay out of this `Cargo.lock`
+# fuzz/ is a workspace of its own (see SUPPLY_CHAIN.md): its tools stay out of this Cargo.lock
 # and out of what users build.
 members = [".", "librse", "xtask"]
 exclude = ["fuzz"]
@@ -68,7 +68,7 @@ unicode-segmentation = "1.13.3"
 vt100 = "0.18.1"
 
 [build-dependencies]
-# `build.rs` reads the hand-written C declarations as tokens.
+# build.rs reads the hand-written C declarations as tokens.
 proc-macro2 = "1.0.107"
 
 [dev-dependencies]

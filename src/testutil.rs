@@ -379,7 +379,7 @@ impl Harness {
             .find(|(_, col)| *col < half)
             .or(found.first())
             .copied()
-            .unwrap_or_else(|| panic!("`{text}` not on screen:\n{}", self.screen));
+            .unwrap_or_else(|| panic!("\"{text}\" not on screen:\n{}", self.screen));
         (u16::try_from(col).unwrap_or(0), u16::try_from(y).unwrap_or(0))
     }
 

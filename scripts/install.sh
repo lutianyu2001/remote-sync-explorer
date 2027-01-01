@@ -1,23 +1,23 @@
 #!/bin/sh
 # Installs the program from the release archive this script came in, or uninstalls it, as the
 # installers of Rust's release archives do, with the GNU directory names: POSIX sh, so that it
-# runs under dash, bash, BusyBox and macOS's `/bin/sh`.
+# runs under dash, bash, BusyBox and macOS's /bin/sh.
 #
 #   ./install.sh                        into /usr/local (needs sudo)
 #   ./install.sh --prefix=$HOME/.local  into a directory of your own
 #   ./install.sh --uninstall            takes out what it installed
 #
-# Each installed file (`file:PATH`) and directory (`dir:PATH`) is listed in `LIBDIR/NAME/manifest`,
+# Each installed file (`file:PATH`) and directory (`dir:PATH`) is listed in LIBDIR/NAME/manifest,
 # as in Rust's installer, and the script copies itself there
-# as `uninstall.sh`, which takes out every file the manifest lists without the archive. The
-# archive's `uninstall.sh` is this script too: run under that name, it uninstalls.
+# as uninstall.sh, which takes out every file the manifest lists without the archive. The
+# archive's uninstall.sh is this script too: run under that name, it uninstalls.
 #
-# Copied into a project as `scripts/install.sh`, changed only where marked Per project; the
-# release workflow packs it at the top of each archive as `install.sh` and as `uninstall.sh`.
+# Copied into a project as scripts/install.sh, changed only where marked Per project; the
+# release workflow packs it at the top of each archive as install.sh and as uninstall.sh.
 set -eu
 
-# Per project: the program's name (the file at the archive's top, installed as `BINDIR/NAME`),
-# the man pages as their paths in the archive under `man/` (installed under `MANDIR` by the rest
+# Per project: the program's name (the file at the archive's top, installed as BINDIR/NAME),
+# the man pages as their paths in the archive under man/ (installed under `MANDIR` by the rest
 # of the path), and what else the archive holds for the user (installed in `DOCDIR`); a name the
 # archive lacks is skipped.
 NAME=rse
@@ -57,12 +57,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 prefix=/usr/local destdir='' bindir='' libdir='' mandir='' docdir='' verbose=0 mode=install
 case $self in uninstall.sh) mode=uninstall ;; esac
-# The copy an install leaves knows its own place: `LIBDIR/NAME/uninstall.sh`.
+# The copy an install leaves knows its own place: LIBDIR/NAME/uninstall.sh.
 installed=0
 if [ "$mode" = uninstall ] && [ -f "$here/manifest" ]; then installed=1; fi
 
 for arg in "$@"; do
-    if [ "$installed" = 1 ]; then die "\`$self\` does not take any arguments"; fi
+    if [ "$installed" = 1 ]; then die "$self does not take any arguments"; fi
     case $arg in
         --prefix=*) prefix=${arg#*=} ;;
         --destdir=*) destdir=${arg#*=} ;;
@@ -90,7 +90,7 @@ fi
 # Takes out each file and directory the manifest lists, then the directories they were in
 # that are left empty, the deepest first.
 uninstall() {
-    [ -f "$lib/manifest" ] || die "$NAME is not installed there: no \`$lib/manifest\`"
+    [ -f "$lib/manifest" ] || die "$NAME is not installed there: no $lib/manifest"
     while IFS= read -r entry; do
         case $entry in
             file:*) rm -f "${entry#file:}" ;;
@@ -114,7 +114,7 @@ if [ "$mode" = uninstall ]; then
     exit 0
 fi
 
-[ -f "$here/$NAME" ] || die "\`$here/$NAME\` is missing: run the \`install.sh\` that came in the archive"
+[ -f "$here/$NAME" ] || die "\"$here/$NAME\" is missing: run the install.sh that came in the archive"
 [ "$destdir$prefix" != "$here" ] || die 'cannot install into the directory of the archive'
 
 # Whether the first directory that exists on the way to `$1` is writable.
@@ -125,7 +125,7 @@ writable() {
 }
 for dir in "$destdir$bindir" "$destdir$libdir" "$destdir$mandir" "$destdir$docdir"; do
     writable "$dir" ||
-        die "can't write to \`$dir\`: run it with \`sudo\`, or install elsewhere with \`--prefix=\$HOME/.local\`"
+        die "can't write to \"$dir\": run it with \`sudo\`, or install elsewhere with \`--prefix=\$HOME/.local\`"
 done
 
 # An earlier install's files go first, so that none it had and this one has not stays.
@@ -171,9 +171,9 @@ cp "$0" "$lib/uninstall.sh.tmp.$$"
 chmod 755 "$lib/uninstall.sh.tmp.$$"
 mv -f "$lib/uninstall.sh.tmp.$$" "$lib/uninstall.sh"
 
-say "$NAME is installed in \`$bindir\`."
+say "$NAME is installed in \"$bindir\"."
 say "to uninstall: \`$libdir/$NAME/uninstall.sh\`"
 case ":${PATH:-}:" in
     *":$bindir:"*) ;;
-    *) say "\`$bindir\` is not on your \`PATH\`; add it in your shell's profile" ;;
+    *) say "\"$bindir\" is not on your \`PATH\`; add it in your shell's profile" ;;
 esac

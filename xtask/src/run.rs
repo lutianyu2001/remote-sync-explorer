@@ -148,7 +148,7 @@ pub fn bytes(size: &str) -> Option<u64> {
 
 /// `bytes`, failing on what is not a size.
 pub fn size(memory: &str) -> Result<u64, String> {
-    bytes(memory).ok_or_else(|| format!("not a size of memory: `{memory}`"))
+    bytes(memory).ok_or_else(|| format!("not a size of memory: {memory}"))
 }
 
 pub fn status(mut cmd: impl BorrowMut<Command>) -> Result<(), String> {

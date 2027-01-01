@@ -1,4 +1,4 @@
-# Fuzz targets for rse's parsers (see `SECURITY.md`): `cargo +nightly fuzz run <target>`
+# Fuzz targets for rse's parsers (see SECURITY.md): `cargo +nightly fuzz run <target>`
 [package]
 name = "rse-fuzz"
 version = "0.0.0"
@@ -9,7 +9,7 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
-# A workspace of its own, with its own `Cargo.lock`: libfuzzer and the fuzz targets never
+# A workspace of its own, with its own Cargo.lock: libfuzzer and the fuzz targets never
 # enter rse's dependencies.
 [workspace]
 

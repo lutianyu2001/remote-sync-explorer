@@ -36,7 +36,7 @@ thiserror = "2.0.21"
 ureq = "3.5.0"
 
 [build-dependencies]
-# `build.rs` reads the hand-written C declarations as tokens.
+# build.rs reads the hand-written C declarations as tokens.
 proc-macro2 = { version = "1.0.107", optional = true }
 
 [dev-dependencies]

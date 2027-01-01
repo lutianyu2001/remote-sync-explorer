@@ -170,12 +170,12 @@ fn forget_password_deletes_a_remembered_one() {
 
     let (ok, out, err) = rse(&["--forget-password", "me@box"], &env);
     assert!(ok, "{err}");
-    assert!(out.contains("Forgot the password for `me@box`"), "{out}");
+    assert!(out.contains("Forgot the password for me@box"), "{out}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "# mine\nroot@nas:2222 x\n");
 
     let (ok, _, err) = rse(&["--forget-password", "me@box"], &env);
     assert!(!ok);
-    assert!(err.contains("no password is remembered for `me@box`"), "{err}");
+    assert!(err.contains("no password is remembered for me@box"), "{err}");
 }
 
 /// What the options that only print write into a pipe closed before they write: they end

@@ -131,7 +131,7 @@ fn install_and_uninstall_under_each_posix_shell() {
         }
         assert!(prefix.join("bin/other").exists(), "{shell:?}: another program removed");
 
-        // The archive's `uninstall.sh`, once nothing is installed.
+        // The archive's uninstall.sh, once nothing is installed.
         let out = run(&shell, &a.join("uninstall.sh"), &["--prefix=prefix"], dir.path());
         assert!(!out.status.success() && text(&out).contains("not installed"), "{shell:?}");
     }

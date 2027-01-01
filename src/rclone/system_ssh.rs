@@ -603,7 +603,7 @@ impl SystemSsh {
         let dest = match ssh_dest(&params, self.askpass.is_some()) {
             Ok(dest) => dest,
             Err(why) => {
-                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
                 // Still checking host keys as ssh would, where ssh can be asked how.
                 let fallback = ssh_target(&params)
                     .ok()
@@ -622,7 +622,7 @@ impl SystemSsh {
         let (agent, pins) = match self.own_files(name, dir, &params, &mut dest) {
             Ok(own) => own,
             Err(why) => {
-                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
                 return Ok(fallback.map_or(Route::Builtin, |keys| keys.route()));
             }
         };
@@ -670,7 +670,7 @@ impl SystemSsh {
         };
         if let Some((agent, key)) = agent {
             if let Err(why) = self.add_key(&agent, &key, &login)? {
-                note(&format!("`{}`: using rclone's built-in ssh: {why}", redacted(name)));
+                note(&format!("{}: using rclone's built-in ssh: {why}", redacted(name)));
                 return Ok(login.fallback());
             }
             self.agents.lock().map_err(|_| poisoned())?.push(agent);
@@ -735,7 +735,7 @@ impl SystemSsh {
         let file = dir.join(format!("known-{}-{n}", std::process::id()));
         let mut options = split_params(name);
         let base = options.remove(0).0;
-        // Not the key of another host than the one `rclone.conf` has for the remote.
+        // Not the key of another host than the one rclone.conf has for the remote.
         let elsewhere = options.iter().any(|(k, _)| k == "host" || k == "port");
         let persist_to = (!base.starts_with(':') && !elsewhere).then_some(base);
         let pins = Pins::new(file.clone(), keys, on_first_use, persist_to)?;
@@ -788,7 +788,7 @@ impl SystemSsh {
         let mut keys = match pinned_keys::parse(stored) {
             Ok(keys) => keys,
             Err(e) => {
-                note(&format!("`{remote}`: not keeping the new host key in `host_keys`: {e}"));
+                note(&format!("{remote}: not keeping the new host key in `host_keys`: {e}"));
                 return;
             }
         };
@@ -803,9 +803,9 @@ impl SystemSsh {
             "opt": { "nonInteractive": true, "noObscure": true },
         });
         match self.inner.rpc("config/update", update) {
-            Ok(_) => note(&format!("`{remote}`: host key pinned in `host_keys`")),
+            Ok(_) => note(&format!("{remote}: host key pinned in `host_keys`")),
             Err(e) => {
-                note(&format!("`{remote}`: not keeping the new host key in `host_keys`: {e}"));
+                note(&format!("{remote}: not keeping the new host key in `host_keys`: {e}"));
             }
         }
     }
@@ -876,7 +876,7 @@ impl SystemSsh {
                 Err(OpenError::Cancelled) => return Err(RpcError::new(500, tr!("ssh-cancelled"))),
                 Err(OpenError::TimedOut) => return Err(RpcError::new(500, tr!("ssh-timed-out"))),
                 Err(OpenError::Other(m)) => {
-                    note(&format!("`{}`: using rclone's built-in ssh: {m}", redacted(name)));
+                    note(&format!("{}: using rclone's built-in ssh: {m}", redacted(name)));
                     return Ok(false);
                 }
             }
@@ -1201,7 +1201,7 @@ impl SystemSsh {
             Err(NoAnswer::Gone) => Scripted::Gone,
             Err(NoAnswer::Failed(why)) => {
                 asked.script_done = true;
-                note(&format!("`{}`: the login script for `{host}`: {why}", login.remote));
+                note(&format!("{}: the login script for {host}: {why}", login.remote));
                 Scripted::No(Some(tr!("login-script-failed", host = host, error = why)))
             }
         }
@@ -1254,7 +1254,7 @@ impl SystemSsh {
                 return Answer::Failed;
             };
             // rse's own reasons first, then whatever ssh said about the last answer.
-            // `rclone.conf`'s answer, if it was given already, was wrong.
+            // rclone.conf's answer, if it was given already, was wrong.
             let given =
                 |conf: &Option<String>, left: &Option<String>| conf.is_some() && left.is_none();
             let remote = login.remote.as_str();
@@ -2343,7 +2343,7 @@ mod tests {
         // Nothing new: nothing written.
         ssh.keep_accepted_keys(&mut pins);
         assert_eq!(fake.calls_to("config/update").len(), 1);
-        // A connection string has no `rclone.conf` entry to keep it in.
+        // A connection string has no rclone.conf entry to keep it in.
         let other = dir.path().join("known-2");
         let mut session = Pins::new(other.clone(), BTreeSet::new(), true, None).unwrap();
         fs::write(&other, format!("box {KEPT}\n")).unwrap();
@@ -2442,11 +2442,11 @@ mod tests {
         let mut asked = ssh.asking(&login);
         assert_eq!(askpass(&ssh, &login, &mut asked, PASSWORD).as_deref(), Some("pw"));
         assert_eq!(askpass(&ssh, &login, &mut asked, PASSWORD).as_deref(), Some("typed"));
-        assert_eq!(notice(), "The server refused the `pass` set for `nas`.");
+        assert_eq!(notice(), "The server refused the `pass` set for nas.");
         let key = "Enter passphrase for key '/k/id': ";
         assert_eq!(askpass(&ssh, &login, &mut asked, key).as_deref(), Some("phrase"));
         assert_eq!(askpass(&ssh, &login, &mut asked, key).as_deref(), Some("typed"));
-        assert_eq!(notice(), "The `key_file_pass` set for `nas` does not unlock the key.");
+        assert_eq!(notice(), "The `key_file_pass` set for nas does not unlock the key.");
     }
 
     /// When the system ssh fails, rclone's built-in ssh checks the host key against ssh's
@@ -2500,7 +2500,7 @@ mod tests {
         let found = Route::Checked(format!("nas,known_hosts_file={file}"));
         let missing = dir.path().join("missing").to_string_lossy().into_owned();
         // `ssh-keygen` that runs at all can still fail to look a host up, for example as a user
-        // with no `passwd` entry (as in a container); the lookups are then unsure, as above.
+        // with no passwd entry (as in a container); the lookups are then unsure, as above.
         let have_keygen = Command::new("ssh-keygen")
             .args(["-F", "absent.example", "-f", &file])
             .output()

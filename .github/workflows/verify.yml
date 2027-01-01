@@ -1,6 +1,6 @@
 name: Verify
 
-# The security audit of `SECURITY.md`, kept out of the pipeline that builds and tests. The
+# The security audit of SECURITY.md, kept out of the pipeline that builds and tests. The
 # maintainer's decision is to run on GitHub's runners every task that is short or whose
 # length is known before it starts, and so make full use of GitHub Actions; and only those:
 #
@@ -18,14 +18,14 @@ name: Verify
 #   `ON_RELEASE`, and run on a workstation or by hand.
 # - Never on a push: it takes hours, and a push does not need it.
 # - A release does not wait for it, and a result out of date holds no release back; the
-#   README's badges, kept by `advisories.yml`, show which results stand.
+#   README's badges, kept by advisories.yml, show which results stand.
 #
 # Each task that the commit does not already hold a standing result for (`cargo xtask needed`)
 # runs as on a workstation, with the tools and nightly toolchain pinned in
-# `xtask/src/pins.rs`. A newer run on the same release or branch cancels the one in progress.
-# The results are committed to `audit/` on the default branch by `record`, the only job that may
+# xtask/src/pins.rs. A newer run on the same release or branch cancels the one in progress.
+# The results are committed to audit/ on the default branch by `record`, the only job that may
 # write to the repository, which runs none of the project's code; the code under test runs in
-# jobs that cannot write. Last, `badges` starts `advisories.yml` to show them. Actions are
+# jobs that cannot write. Last, `badges` starts advisories.yml to show them. Actions are
 # pinned to commits, which `cargo xtask outdated` checks against their releases.
 on:
   release:
@@ -62,7 +62,7 @@ jobs:
     steps:
       - id: plan
         env:
-          # Per project: `TASKS` in `xtask/src/tasks/mod.rs`, and those of them a release runs:
+          # Per project: `TASKS` in xtask/src/tasks/mod.rs, and those of them a release runs:
           # those whose length is known before they start, and `kani` and `miri` where their
           # runs are known to be short.
           KNOWN: "review deny vet geiger miri asan coverage kani fuzz"
@@ -123,7 +123,7 @@ jobs:
           else
             echo "no corpus to go on from"
           fi
-      # Per project: with `vendor/` (an application), restore it first, the fuzz workspace's
+      # Per project: with vendor/ (an application), restore it first, the fuzz workspace's
       # dependencies too; xtask itself builds from it. A library has no such steps.
       # This runs on a release or by hand, and so restores only caches written on the default
       # branch or on its own ref, which a pull request's code cannot write.
@@ -160,7 +160,7 @@ jobs:
           esac
           [ "$c" -le 1 ]
       # Per project: what building with the default features needs. `geiger`, `asan` and
-      # coverage build rse with them, which compile librclone with Go (see `ci.yml`); Miri,
+      # coverage build rse with them, which compile librclone with Go (see ci.yml); Miri,
       # Kani and fuzzing build it without them.
       - id: go
         if: >
@@ -177,7 +177,7 @@ jobs:
           version=$(grep -o 'RCLONE_VERSION: &str = "v[^"]*"' librse/build.rs | grep -o 'v[0-9.]*')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "RSE_LIBRCLONE_DIR=$HOME/librclone" >> "$GITHUB_ENV"
-      # As the `vendor/` cache above.
+      # As the vendor/ cache above.
       - name: Cache librclone # zizmor: ignore[cache-poisoning]
         id: librclone
         if: steps.go.outcome == 'success'
@@ -225,7 +225,7 @@ jobs:
           name: fuzz-crashes
           path: fuzz/artifacts
 
-  # Commits the results to `audit/` on the default branch, as results for the commit the run
+  # Commits the results to audit/ on the default branch, as results for the commit the run
   # was for: a release's, or the branch's when started by hand. Results committed there since
   # that commit are newer, and stand; and a commit not on the default branch is not recorded.
   # When the code there has changed since, `cargo xtask status` shows the results out of date.
@@ -250,7 +250,7 @@ jobs:
       - name: Commit the results to audit/
         env:
           # Per project: the same tasks as `plan`'s `KNOWN`. The jobs that wrote the results ran
-          # the project's code, so a directory of any other name (`audit/reviews/` above all,
+          # the project's code, so a directory of any other name (audit/reviews/ above all,
           # which `review` trusts) is refused.
           KNOWN: "review deny vet geiger miri asan coverage kani fuzz"
           BRANCH: ${{ github.event.repository.default_branch }}
@@ -268,7 +268,7 @@ jobs:
             git checkout --quiet --detach "origin/$BRANCH"
             # Results committed since this run's commit are newer: theirs stand.
             mapfile -t keep < <(git diff --name-only "$sha" "origin/$BRANCH" -- audit/ | cut -d/ -f2 | sort -u)
-            # Before the first results are committed, there is no `audit/` to copy into.
+            # Before the first results are committed, there is no audit/ to copy into.
             mkdir -p audit
             for dir in results/*/; do
               task=$(basename "$dir")
@@ -304,7 +304,7 @@ jobs:
           echo "$BRANCH kept moving; not recorded." >&2
           exit 1
 
-  # Starts `advisories.yml` on the default branch, which writes the README's badges from what
+  # Starts advisories.yml on the default branch, which writes the README's badges from what
   # `record` committed. Its `workflow_run` trigger would not do: GitHub starts no `workflow_run` for
   # a run started with a `GITHUB_TOKEN`, as this one is when a project's CI publishes the
   # release and starts it by `workflow_dispatch`. A job of its own, so that no job holds both

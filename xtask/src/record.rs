@@ -94,7 +94,7 @@ impl Run {
         }
         let head = git(&self.root, &["rev-parse", "HEAD"]).unwrap_or_default();
         if head != self.commit {
-            return Some(format!("the commit changed during the run, to `{head}`"));
+            return Some(format!("the commit changed during the run, to {head}"));
         }
         let paths = uncommitted(&self.root);
         (!paths.is_empty()).then(|| format!("files changed during the run: {}", paths.join(", ")))
@@ -276,7 +276,7 @@ fn results(path: &str) -> bool {
 pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
     let index = git(root, &["rev-parse", "--git-path", "index"])
         .ok_or("not in a git repository: the runs are recorded by the commit they ran on")?;
-    // Under `target/`, not the shared temporary directory, where another user could put a
+    // Under target/, not the shared temporary directory, where another user could put a
     // link at this name beforehand.
     let dir = root.join("target").join("audit");
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -444,7 +444,7 @@ pub fn status(root: &Path, tasks: &[&str], needed: impl Fn(&str) -> Vec<String>)
                 let _ = write!(line, "succeeded {}", shown(&f));
             }
             Some(f) => {
-                let _ = write!(line, "failed {} (`audit/{task}/`)", shown(&f));
+                let _ = write!(line, "failed {} (\"audit/{task}/\")", shown(&f));
                 match fields(&base.join(LAST)) {
                     Some(last) => {
                         let _ = write!(line, "; last succeeded {}", shown(&last));

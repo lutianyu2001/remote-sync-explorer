@@ -481,7 +481,7 @@ impl fmt::Display for NotStarted {
         match self {
             Self::Rsync(e) => write!(f, "rsync could not be started: {e}"),
             Self::Command(e) => write!(f, "the command could not be started: {e}"),
-            Self::NoEntry(entry) => write!(f, "the command could not be started: `{entry}`"),
+            Self::NoEntry(entry) => write!(f, "the command could not be started: {entry}"),
             Self::NoTarget => f.write_str("a copy or move without a target"),
             Self::Rclone(e) => write!(f, "{e}"),
         }

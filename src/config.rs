@@ -506,13 +506,13 @@ move = ["F6", "m"]
         assert_eq!(message(&error), "config.toml:2:1: unknown setting: ui.show_hiden");
         let error = Config::parse("[ui]\ndrop_action = \"move\"\n").unwrap_err();
         assert!(
-            message(&error).starts_with("in `config.toml`: unknown variant `move`"),
+            message(&error).starts_with("in \"config.toml\": unknown variant `move`"),
             "{error:#}"
         );
         let error = Config::parse("[jobs]\nmax_concurrent = 0\n").unwrap_err();
-        assert_eq!(message(&error), "in `config.toml`: `jobs.max_concurrent` must be at least 1");
+        assert_eq!(message(&error), "in \"config.toml\": `jobs.max_concurrent` must be at least 1");
         let error = Config::parse("[jobs]\nchunk_size = 0\n").unwrap_err();
-        assert_eq!(message(&error), "in `config.toml`: `jobs.chunk_size` must be at least 1");
+        assert_eq!(message(&error), "in \"config.toml\": `jobs.chunk_size` must be at least 1");
         assert!(Config::parse("[jobs]\nretries = -1\n").is_err());
         assert!(Config::parse("[keys]\nnope = [\"x\"]\n").is_err());
         assert!(Config::parse("[rclone]\ntransfers = -1\n").is_err());
@@ -554,7 +554,7 @@ move = ["F6", "m"]
             "on the command line (`--set`): `jobs.poll_ms` must be at least 50"
         );
         let error = layered(None, &[], &["ui.mouse"]).unwrap_err();
-        assert_eq!(message(&error), "`--set` takes `KEY=VALUE`, not `ui.mouse`");
+        assert_eq!(message(&error), "`--set` takes `KEY=VALUE`, not \"ui.mouse\"");
         let error = layered(None, &[], &["ui.nope=1"]).unwrap_err();
         assert_eq!(message(&error), "on the command line (`--set`): unknown setting: ui.nope");
     }

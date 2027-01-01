@@ -87,7 +87,7 @@ pub unsafe fn set_system_messages() {
         ) -> *mut libc::c_char;
     }
     // The declaration as the compiler resolves it, by absolute paths (see the same check in
-    // `rclone/ffi.rs`).
+    // rclone/ffi.rs).
     const _: () = {
         let _: unsafe extern "C" fn(
             *const ::core::ffi::c_char,

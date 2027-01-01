@@ -20,7 +20,7 @@ pub fn check(task: &str) -> Result<(), String> {
         let found = installed.get(*krate).map_or("not installed", String::as_str);
         if found != *version {
             return Err(format!(
-                "`{task}` needs `{krate}` {version} ({found}); run `cargo xtask setup {task}`"
+                "`{task}` needs {krate} {version} ({found}); run `cargo xtask setup {task}`"
             ));
         }
         if sub == "kani" && !kani_ready(version) {
@@ -33,11 +33,11 @@ pub fn check(task: &str) -> Result<(), String> {
         let installed = nightly_components();
         if let Some(missing) = components.iter().find(|c| !installed.contains(**c)) {
             return Err(format!(
-                "`{task}` needs `{NIGHTLY}` with `{missing}`; run `cargo xtask setup {task}`"
+                "`{task}` needs {NIGHTLY} with {missing}; run `cargo xtask setup {task}`"
             ));
         }
         if installed.is_empty() {
-            return Err(format!("`{task}` needs `{NIGHTLY}`; run `cargo xtask setup {task}`"));
+            return Err(format!("`{task}` needs {NIGHTLY}; run `cargo xtask setup {task}`"));
         }
     }
     Ok(())

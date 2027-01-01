@@ -1,11 +1,11 @@
 # rse's settings and their defaults, which say each one's type. A setting is taken from the
-# highest layer that has it: these defaults, then the user's `~/.config/rse/config.toml` (or
+# highest layer that has it: these defaults, then the user's ~/.config/rse/config.toml (or
 # `--config`), then the environment (`RSE_` and the key upper-cased, dots made underscores:
 # `RSE_JOBS_MAX_CONCURRENT` for `jobs.max_concurrent`), then `--set KEY=VALUE` on the command line.
-# `[keys]` is added from the key map (`keymap.rs`): every action with its default keys.
+# `[keys]` is added from the key map (keymap.rs): every action with its default keys.
 
 [rclone]
-config = ""                     # `rclone.conf` path; empty = rclone's default
+config = ""                     # rclone.conf path; empty = rclone's default
 transfers = 4                   # rclone `--transfers`
 checkers = 8                    # rclone `--checkers`
 browse_threads = 2              # threads for listings and other short calls

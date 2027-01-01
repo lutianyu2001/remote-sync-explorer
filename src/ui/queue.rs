@@ -242,7 +242,7 @@ fn draw_header(buf: &mut Buffer, area: Rect, app: &App, focused: bool) {
             parts.push((tr!("queue-elsewhere", count = elsewhere), bold));
         }
     }
-    // `2 running · 1 queued`, each part in its own style.
+    // "2 running · 1 queued", each part in its own style.
     let mut x = area.x + 1;
     let end = area.x + area.width;
     for (i, (text, style)) in parts.iter().enumerate() {

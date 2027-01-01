@@ -29,7 +29,7 @@ pub const BUILD: &[&str] = &[
 ];
 /// The tests run, as test-name filters: the modules end in `::`, since a filter matches any
 /// part of a name. Here every test of BUILD's.
-const FILTER: &[&str] = &[""];
+const FILTER: &[&str] = &[];
 
 /// The hosts `AddressSanitizer` runs on here: Rust supports it on more, but these are the ones
 /// its runtime is known to work on without building the standard library.
@@ -44,12 +44,12 @@ const HOSTS: &[&str] = &["x86_64-unknown-linux-", "aarch64-unknown-linux-"];
 pub fn run(root: &Path) -> Result<(), String> {
     // Filters that match nothing run nothing, and pass.
     if FILTER.is_empty() {
-        return Err("no test to run: list them in `xtask/src/tasks/asan.rs`".to_owned());
+        return Err("no test to run: list them in xtask/src/tasks/asan.rs".to_owned());
     }
     let host = host(root)?;
     if !HOSTS.iter().any(|h| host.starts_with(h)) {
         return Err(format!(
-            "AddressSanitizer runs only on Linux, on x86_64 or aarch64; this host is `{host}`"
+            "AddressSanitizer runs only on Linux, on x86_64 or aarch64; this host is {host}"
         ));
     }
     own_target(root, "asan")?;

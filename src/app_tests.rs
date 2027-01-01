@@ -128,7 +128,7 @@ fn stale_listing_does_not_overwrite_a_newer_one() {
     );
     let mut h = Harness::new(backend, home(), nas());
     select(&mut h, "slow");
-    // Enter `slow`, then immediately go back and into `fast` while `slow` is still listing.
+    // Enter "slow", then immediately go back and into "fast" while "slow" is still listing.
     let now = Instant::now();
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), now);
     h.app.handle(Event::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), now);
@@ -336,7 +336,7 @@ fn listing_error_is_shown_in_the_pane_and_logged() {
     assert!(h.screen.contains("error: directory not found"), "{}", h.screen);
     assert_eq!(h.app.errors.len(), 1);
     h.press(KeyCode::Char('E'));
-    assert!(h.screen.contains("listing `/nope`: directory not found"), "{}", h.screen);
+    assert!(h.screen.contains("listing \"/nope\": directory not found"), "{}", h.screen);
 }
 
 /// A server could list names such as `..` or `a/../b`: they are left out, saying so. Names
@@ -399,7 +399,7 @@ fn a_file_and_a_directory_of_one_name_are_marked_apart() {
     p.rebuild(true);
     assert_eq!(p.selection(), [Entry::file("x", 1)]);
     let marked: Vec<bool> = (0..p.view.len()).map(|r| p.is_marked(r)).collect();
-    assert_eq!(marked, [false, false, true], "`..`, the directory, the file");
+    assert_eq!(marked, [false, false, true], ".., the directory, the file");
 }
 
 /// The cursor stays on the one of a file and a directory of one name it was on, across a
@@ -641,7 +641,7 @@ fn login_asks_once_per_server_and_again_after_a_failure() {
     let mut h = Harness::new(backend, home(), nas());
     goto(&mut h, "smb://me@nas/share");
     assert!(asks_password(&h));
-    assert!(h.screen.contains("Password for `smb://me@nas`"), "{}", h.screen);
+    assert!(h.screen.contains("Password for smb://me@nas"), "{}", h.screen);
     h.type_text("pw");
     assert!(h.screen.contains("••") && !h.screen.contains("pw"), "{}", h.screen);
     h.press(KeyCode::Enter);
@@ -948,7 +948,7 @@ fn a_login_script_at_work_is_said() {
     h.app.handle(Event::Login(news), Instant::now());
     h.render();
     assert!(
-        h.screen.contains("Logging in to `login.example.org` with its login script"),
+        h.screen.contains("Logging in to login.example.org with its login script"),
         "{}",
         h.screen
     );
@@ -1168,8 +1168,8 @@ fn conflicts_ask_per_item() {
     assert!(
         matches!(&h.app.dialog, Some(Dialog::Conflict { conflicts, .. }) if conflicts.len() == 1)
     );
-    assert!(h.screen.contains("`a.pdf` already exists in `nas:backup`"), "{}", h.screen);
-    // Skip is the default: only `b.txt` is copied.
+    assert!(h.screen.contains("\"a.pdf\" already exists in \"nas:backup\""), "{}", h.screen);
+    // Skip is the default: only b.txt is copied.
     assert!(matches!(&h.app.dialog, Some(Dialog::Conflict { focus: 1, .. })));
     h.press(KeyCode::Enter);
     h.wait_until(|a| a.queue.jobs.first().is_some_and(|j| j.state == JobState::Done));
@@ -1209,7 +1209,7 @@ fn conflict_check_lists_the_target_again() {
 #[test]
 fn conflict_check_lists_a_target_no_pane_shows() {
     let mut h = standard();
-    // Drop target that is not shown: copy into `nas:backup/photos` via a drag later; here
+    // Drop target that is not shown: copy into nas:backup/photos via a drag later; here
     // simulate by pointing the other pane elsewhere and checking a probe happens.
     h.app.panes[1].status = PaneStatus::Loading;
     select(&mut h, "b.txt");
@@ -1293,11 +1293,11 @@ fn mkdir_rejects_existing_and_slash() {
     h.press(KeyCode::Char('n'));
     h.type_text("Docs");
     h.press(KeyCode::Enter);
-    assert_eq!(h.app.status.as_deref(), Some("`Docs` already exists"));
+    assert_eq!(h.app.status.as_deref(), Some("\"Docs\" already exists"));
     h.press(KeyCode::Char('n'));
     h.type_text("a/b");
     h.press(KeyCode::Enter);
-    assert_eq!(h.app.status.as_deref(), Some("a name cannot contain `/`"));
+    assert_eq!(h.app.status.as_deref(), Some("a name cannot contain \"/\""));
     assert_eq!(h.calls("operations/mkdir").len(), 0);
 }
 
@@ -1421,7 +1421,7 @@ fn quit_with_a_job_that_cannot_resume_asks_and_q_again_pauses_it() {
     h.press(KeyCode::Char('q'));
     assert!(matches!(h.app.dialog, Some(Dialog::Quit { focus: 1, .. })));
     h.render();
-    assert!(h.screen.contains("`big.bin`: 4 B of 10 B would be sent again"), "{}", h.screen);
+    assert!(h.screen.contains("big.bin: 4 B of 10 B would be sent again"), "{}", h.screen);
     h.press(KeyCode::Enter); // "Back" is the default
     assert_eq!(h.app.quit, QuitState::Running);
 
@@ -1563,7 +1563,7 @@ fn a_file_that_arrives_before_the_job_starts_is_not_overwritten() {
     assert!(matches!(h.app.dialog, Some(Dialog::JobConflict { focus: 1, .. })), "Skip");
     for text in [
         "copy b.txt → nas:backup did not start:",
-        "`b.txt` already exists in `nas:backup`",
+        "\"b.txt\" already exists in \"nas:backup\"",
         "existing  1 B, modified 2026-10-20 08:15",
         "new       2.0 KB",
         "Cancel leaves the job failed in the queue;",
@@ -1572,8 +1572,11 @@ fn a_file_that_arrives_before_the_job_starts_is_not_overwritten() {
         assert!(h.screen.contains(text), "{text}\n{}", h.screen);
     }
     // An error, in the queue and the log; nothing is copied.
-    assert_eq!(h.app.queue.jobs[0].state, JobState::Failed("`b.txt` already exists there".into()));
-    assert_eq!(h.app.errors[0].message, "copy b.txt → nas:backup: `b.txt` already exists there");
+    assert_eq!(
+        h.app.queue.jobs[0].state,
+        JobState::Failed("\"b.txt\" already exists there".into())
+    );
+    assert_eq!(h.app.errors[0].message, "copy b.txt → nas:backup: \"b.txt\" already exists there");
     assert_eq!(h.calls("rse/copy").len(), 0);
 
     h.press(KeyCode::Left);
@@ -1717,7 +1720,7 @@ fn a_job_waits_for_an_earlier_one_writing_its_name() {
     h.wait_until(|a| a.dialog.is_some());
     assert_eq!(job_conflicts(&h.app), 1);
     assert!(h.screen.contains("copy img.jpg → nas:backup did not start:"), "{}", h.screen);
-    assert!(h.screen.contains("`IMG.JPG` already exists in `nas:backup`"), "{}", h.screen);
+    assert!(h.screen.contains("\"IMG.JPG\" already exists in \"nas:backup\""), "{}", h.screen);
     assert_eq!(h.calls("rse/copy").len(), 1);
     assert_eq!(h.app.queue.jobs[0].state, JobState::Done);
 }
@@ -1868,7 +1871,7 @@ fn a_rename_onto_a_name_only_the_server_has_is_refused() {
     let mut h = Harness::new(backend, home(), nas());
     tree.lock().unwrap().entry("/home/sky".to_owned()).or_default().push(file("B2.txt", 1));
     rename(&mut h, "b.txt", "b2.txt");
-    assert_eq!(h.app.status.as_deref(), Some("`B2.txt` already exists"));
+    assert_eq!(h.app.status.as_deref(), Some("\"B2.txt\" already exists"));
     assert_eq!(h.calls("operations/movefile").len(), 0);
     assert_eq!(names(&h, 0), ["..", "b.txt", "B2.txt"], "the pane shows it now");
 
@@ -1913,7 +1916,7 @@ fn entries_gone_before_confirming_are_named_and_can_be_skipped() {
     h.wait_until(|a| a.panes[0].status == PaneStatus::Ready);
     for text in [
         "No longer there",
-        "`/home/sky` no longer has:",
+        "\"/home/sky\" no longer has:",
         "  b.txt",
         "The pane now shows the directory as it is.",
         "Skip them: copy the other item.",
@@ -2003,14 +2006,14 @@ fn a_job_whose_source_went_while_it_waited_asks_what_to_do() {
     for text in [
         "No longer there",
         "copy b.txt → nas:backup:",
-        "`/home/sky` no longer has `b.txt`",
+        "\"/home/sky\" no longer has \"b.txt\"",
         "Skip: leave the job undone. Keep failed: it stays failed in the queue;",
         "job 1 of 1",
         "[ Skip ]  [ Skip all ]  [ Keep failed ]",
     ] {
         assert!(h.render().contains(text), "{text}\n{}", h.screen);
     }
-    assert!(h.app.errors[0].message.contains("`/home/sky` no longer has `b.txt`"));
+    assert!(h.app.errors[0].message.contains("\"/home/sky\" no longer has \"b.txt\""));
     h.press(KeyCode::Enter);
     assert_eq!(h.app.dialog, None);
     h.wait_until(|a| a.queue.jobs[1].state == JobState::Done);
@@ -2079,7 +2082,7 @@ fn a_job_that_fails_as_its_source_goes_is_not_retried() {
     assert_eq!(h.calls("rse/copy").len(), 1);
     assert_eq!(h.app.queue.jobs[0].attempts, 0);
     assert!(h.app.errors.iter().all(|e| !e.message.contains("retry")));
-    assert!(h.render().contains("`/home/sky` no longer has `a`"), "{}", h.screen);
+    assert!(h.render().contains("\"/home/sky\" no longer has \"a\""), "{}", h.screen);
 }
 
 /// A rename of an entry that has gone is not attempted: a dialog says so, and the pane
@@ -2092,7 +2095,7 @@ fn a_rename_of_an_entry_that_has_gone_says_so() {
     remove(&tree, "/home/sky", "b.txt");
     rename(&mut h, "b.txt", "c.txt");
     assert!(matches!(h.app.dialog, Some(Dialog::SourceMissing { rest: None, .. })));
-    assert!(h.render().contains("`/home/sky` no longer has:"), "{}", h.screen);
+    assert!(h.render().contains("\"/home/sky\" no longer has:"), "{}", h.screen);
     assert_eq!(h.calls("operations/movefile").len(), 0);
     assert_eq!(names(&h, 0), [".."]);
 }
@@ -2178,7 +2181,7 @@ fn shift_click_and_alt_click_mark_a_range() {
     let first = h.app.panes[0].entry(1).unwrap().name.clone();
     let last_row = rows - 1;
     let last = h.app.panes[0].entry(last_row).unwrap().name.clone();
-    // The row of the last entry, counted from the one `a.pdf` is on.
+    // The row of the last entry, counted from the one a.pdf is on.
     let a_row = (0..rows).find(|r| h.app.panes[0].entry(*r).is_some_and(|e| e.name == "a.pdf"));
     let at = |row: usize| y + u16::try_from(row).unwrap() - u16::try_from(a_row.unwrap()).unwrap();
     h.click_mod(x, at(last_row), KeyModifiers::ALT);
@@ -3208,7 +3211,7 @@ fn drag_follows_the_entry_not_the_row() {
     let (x, y) = h.find("b.txt");
     let t = Instant::now();
     h.mouse_at(MouseEventKind::Down(MouseButton::Left), x, y, KeyModifiers::NONE, t);
-    // A reload adds an entry above `b.txt` before the pointer moves.
+    // A reload adds an entry above b.txt before the pointer moves.
     h.app.panes[0].entries.push(Entry::file("aa.txt", 1));
     h.app.panes[0].rebuild(false);
     h.mouse_at(MouseEventKind::Drag(MouseButton::Left), 50, 12, KeyModifiers::NONE, t);
@@ -3394,7 +3397,7 @@ fn the_terminal_opens_in_the_pane_directory_and_follows_it() {
     });
     assert!(h.screen.contains("Terminal"), "{}", h.screen);
 
-    // Back to the panes, into `sub dir`: the shell follows.
+    // Back to the panes, into "sub dir": the shell follows.
     h.press_mod(KeyCode::Char('o'), KeyModifiers::CONTROL);
     assert_eq!(h.app.focus, Focus::Panes);
     h.press(KeyCode::Enter);
@@ -3948,7 +3951,7 @@ fn a_refresh_says_when_and_what_changed() {
     assert_eq!(h.app.panes[0].refresh, Some(Refresh::Running));
     assert!(h.render().contains(" refreshing…"), "{}", h.screen);
     h.wait_until(|a| matches!(a.panes[0].refresh, Some(Refresh::Done { .. })));
-    // The hidden `.e` is not counted.
+    // The hidden .e is not counted.
     let Some(Refresh::Done { added, removed, changed, .. }) = h.app.panes[0].refresh else {
         unreachable!()
     };
@@ -4092,7 +4095,7 @@ fn a_typed_value_that_is_none_of_its_setting_stays_to_be_corrected() {
     h.press(KeyCode::Backspace);
     h.type_text("x");
     h.press(KeyCode::Enter);
-    assert_eq!(h.app.status.as_deref(), Some("Not saved: `x` is not a number"));
+    assert_eq!(h.app.status.as_deref(), Some("Not saved: \"x\" is not a number"));
     h.press(KeyCode::Backspace);
     h.type_text("3");
     h.press(KeyCode::Enter);
@@ -4445,7 +4448,7 @@ fn vi_commands() {
         Some("Of ranges, rse has only `%` before `select`: `d` takes none")
     );
     vi_line(&mut h, ":nope");
-    assert_eq!(h.app.status.as_deref(), Some("Not a command: `nope`"));
+    assert_eq!(h.app.status.as_deref(), Some("Not a command: nope"));
     vi_line(&mut h, ":co /tmp");
     assert_eq!(h.app.status.as_deref(), Some("`:co` takes nothing after it"));
     h.type_text(":mkdir");
@@ -4514,7 +4517,7 @@ fn the_star_bookmarks_the_address_for_its_pane() {
     assert!(!h.app.bookmarks.contains(&home(), 1), "only for the left pane");
     h.render();
     assert_eq!(h.find("★"), (x, y));
-    assert_eq!(h.app.status.as_deref(), Some("Bookmarked `/home/sky`"));
+    assert_eq!(h.app.status.as_deref(), Some("Bookmarked \"/home/sky\""));
     h.click(x, y);
     assert!(!h.app.bookmarks.contains(&home(), 0));
     // The right pane's star is its own.
@@ -4579,7 +4582,7 @@ fn the_menu_lists_each_panes_server_and_opens_in_that_pane() {
     h.app.bookmarks.set(&projects, 0, true).unwrap();
     h.app.bookmarks.set(&Location::new("/", "home"), 0, true).unwrap();
     h.app.bookmarks.set(&Location::new("nas:", "backup/photos"), 1, true).unwrap();
-    // A left bookmark of `nas:` is not the right pane's.
+    // A left bookmark of "nas:" is not the right pane's.
     h.app.bookmarks.set(&Location::new("nas:", "elsewhere"), 0, true).unwrap();
     h.press(KeyCode::Char('b'));
     assert!(matches!(h.app.dialog, Some(Dialog::Bookmarks { side: 0, .. })));

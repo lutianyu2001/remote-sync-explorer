@@ -11,7 +11,7 @@ pub fn run(root: &Path) -> Result<(), String> {
     if !crate::tasks::TASKS.contains(&"fuzz") {
         return Ok(());
     }
-    // `fuzz/` is a workspace of its own, outside `cargo vet`: at least no known
+    // fuzz/ is a workspace of its own, outside `cargo vet`: at least no known
     // vulnerability and no foreign source.
     status(fuzz_workspace(root))
 }

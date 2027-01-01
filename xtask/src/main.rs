@@ -241,7 +241,7 @@ fn refused(task: &str, why: &str) -> Outcome {
     outcome
 }
 
-// Per project: the files the code reads as data (with `include_str!`, from `build.rs`, or as a
+// Per project: the files the code reads as data (with `include_str!`, from build.rs, or as a
 // test's sample): never documentation, whatever their names, and hashed as they are.
 const READ_AS_DATA: [&str; 0] = [];
 
@@ -249,18 +249,18 @@ const READ_AS_DATA: [&str; 0] = [];
 const PROOFS: [&str; 0] = [];
 
 // Per project: a workspace member that some of the tasks reading code never build, with the
-// tasks that do: its files are no input of the others (its `Cargo.toml` still is).
+// tasks that do: its files are no input of the others (its Cargo.toml still is).
 const BUILT_ONLY_BY: [(&str, &[&str]); 0] = [];
 
 // Per project: what can change what a task finds besides the files and the pinned tools, as
 // a command (run with `sh -c` from the root) whose output says it, and the tasks it is an
-// input of. `inputs.txt` keeps the output, or how the command failed, as `<output>\t(<name>)`.
+// input of. inputs.txt keeps the output, or how the command failed, as `<output>\t(<name>)`.
 const PROBES: [(&str, &str, &[&str]); 0] = [];
 
 // Per project: files that are no documentation yet that no task reads, such as what only a
 // release uses (the script collecting the dependencies' license texts, its configuration): a
 // change to them changes no result. A directory counts with all under it. What every task
-// reads (the manifests, `.cargo/`, `xtask/`) counts whether listed or not. Here what the release
+// reads (the manifests, .cargo/, xtask/) counts whether listed or not. Here what the release
 // job runs to collect the license texts, and the script it packs to install the program.
 const READ_BY_NO_TASK: [&str; 7] = [
     "about.hbs",
@@ -299,10 +299,10 @@ fn affects(task: &str, path: &str) -> bool {
     let none =
         ["record.rs", "digest.rs", "pins.rs", "lock.rs", "setup.rs", "outdated.rs", "badges.rs"]
             .map(|f| format!("xtask/src/{f}"));
-    // Every member's manifest too: licenses, dependency kinds and versions that `Cargo.lock`
+    // Every member's manifest too: licenses, dependency kinds and versions that Cargo.lock
     // does not show.
     let manifest = path == "Cargo.toml" || path.ends_with("/Cargo.toml") && !under(&["fuzz"]);
-    // How code is formatted and linted, wherever it is (`xtask/` has its own): no run reads it.
+    // How code is formatted and linted, wherever it is (xtask/ has its own): no run reads it.
     let style = Path::new(path).file_name().is_some_and(|n| {
         ["rustfmt.toml", ".rustfmt.toml", "clippy.toml", ".clippy.toml"].iter().any(|s| n == *s)
     });
@@ -327,15 +327,15 @@ fn affects(task: &str, path: &str) -> bool {
         || name == ".gitignore"
         || under(&[".github"])
         || style;
-    // The integration tests: a `tests/` directory of the workspace or of a member, not a module
-    // of `src/` named so, whose unit tests `--lib` builds.
+    // The integration tests: a tests/ directory of the workspace or of a member, not a module
+    // of src/ named so, whose unit tests `--lib` builds.
     let integration = {
         let dirs: Vec<&str> = path.split('/').collect();
         let dirs = &dirs[..dirs.len() - 1];
         dirs.iter().position(|d| *d == "tests").is_some_and(|i| !dirs[..i].contains(&"src"))
     };
     let unbuilt = BUILT_ONLY_BY.iter().any(|(dir, by)| under(&[dir]) && !by.contains(&task));
-    // What the code reads counts for every code task, wherever it is: a sample under `tests/`
+    // What the code reads counts for every code task, wherever it is: a sample under tests/
     // that a unit test reads too.
     let code = |also: &[&str], tests: bool| {
         READ_AS_DATA.contains(&path)
@@ -349,7 +349,7 @@ fn affects(task: &str, path: &str) -> bool {
         "deny" => under(&["deny.toml", "fuzz/Cargo.toml", "fuzz/Cargo.lock"]),
         "vet" => under(&["supply-chain"]),
         "fuzz" => code(&[], false),
-        // `geiger` counts every Rust file under the package, the tests and `fuzz/` among them.
+        // `geiger` counts every Rust file under the package, the tests and fuzz/ among them.
         "geiger" => code(&[], true),
         "kani" => code(&["fuzz"], false),
         // Of the integration tests, all but the Python ones, which are left to `coverage`: the
@@ -427,7 +427,7 @@ fn plan(task: &str, args: &[String], record: bool) -> Result<Plan, String> {
     match (task, args) {
         ("fuzz", []) => plan.seconds = fuzz::SECONDS,
         ("fuzz", [s]) => {
-            plan.seconds = s.parse().map_err(|_| format!("not a number of seconds: `{s}`"))?;
+            plan.seconds = s.parse().map_err(|_| format!("not a number of seconds: {s}"))?;
             if plan.seconds == 0 {
                 // libFuzzer reads `-max_total_time=0` as no limit at all.
                 return Err("`fuzz 0` would never end; give a number of seconds".to_owned());
@@ -538,15 +538,15 @@ fn run(root: &Path, task: &str, args: &[String], opts: Opts) -> Outcome {
         return outcome;
     }
     if opts.record {
-        eprintln!("xtask: {task}: output kept in `audit/{task}/`");
+        eprintln!("xtask: {task}: output kept in \"audit/{task}/\"");
         if root.join("audit").join(task).join(record::LAST).is_dir() {
             eprintln!(
-                "xtask: {task}: the last run that succeeded is in `audit/{task}/{}/`",
+                "xtask: {task}: the last run that succeeded is in \"audit/{task}/{}/\"",
                 record::LAST
             );
         }
     } else {
-        eprintln!("xtask: {task}: output in `target/audit/{task}/`, not recorded");
+        eprintln!("xtask: {task}: output in \"target/audit/{task}/\", not recorded");
     }
     eprintln!("{line}");
     outcome
@@ -600,7 +600,7 @@ mod tests {
         assert_eq!(reads("xtask/src/tasks/asan.rs"), only(&["asan"]));
         assert_eq!(reads("xtask/src/tasks/fuzz.rs"), only(&["fuzz"]));
         // A member's integration tests are `coverage`'s and `geiger`'s, and Miri's and `asan`'s
-        // when they run them, and the Rust can want a review; a module of `src/` named `tests` is
+        // when they run them, and the Rust can want a review; a module of src/ named `tests` is
         // code.
         let tests: Vec<&str> = [
             ("review", true),

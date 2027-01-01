@@ -16,7 +16,7 @@ use crate::tasks::{limit, own_target};
 const COPY: &str = "target/geiger-src";
 
 pub fn run(root: &Path, dir: &Path) -> Result<(), String> {
-    // `geiger` reads the dependencies' sources, which a build without `vendor/` has fetched
+    // `geiger` reads the dependencies' sources, which a build without vendor/ has fetched
     // only for the host's targets.
     status(cargo(root, &["fetch", "--locked"]))?;
     own_target(root, "geiger")?;
@@ -62,7 +62,7 @@ fn members(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
         }
         let manifest = Path::new(field("manifest_path")?);
         let relative = manifest.strip_prefix(&base).map_err(|_| {
-            format!("`cargo metadata`: `{}` is outside the workspace", manifest.display())
+            format!("`cargo metadata`: \"{}\" is outside the workspace", manifest.display())
         })?;
         members.push((field("name")?.to_owned(), relative.to_path_buf()));
     }
@@ -84,7 +84,7 @@ fn scan(
 ) -> Result<(), String> {
     let path = dir.join(name);
     let file = fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    // `geiger` cleans before it builds; in `target/debug` that would take everyone's build.
+    // `geiger` cleans before it builds; in target/debug that would take everyone's build.
     let mut scan = cargo(copy, &["geiger", "--locked", "--offline", "--output-format", "Ascii"]);
     scan.arg("--manifest-path").arg(copy.join(manifest));
     scan.env("CARGO_TARGET_DIR", root.join("target/geiger"));
@@ -97,13 +97,13 @@ fn scan(
     // `geiger` exits non-zero when files it was shown are not Rust (READMEs, included
     // text), so the table itself tells whether it ran; a signal says it did not finish.
     if ended.code().is_none() {
-        return Err(format!("`cargo geiger` did not finish on `{package}`: {ended}"));
+        return Err(format!("`cargo geiger` did not finish on {package}: {ended}"));
     }
     if !complete(&table) {
-        return Err(format!("`cargo geiger` wrote no whole table of `{package}`: {ended}"));
+        return Err(format!("`cargo geiger` wrote no whole table of {package}: {ended}"));
     }
     if !ended.success() {
-        record::say(&format!("`cargo geiger`: {ended}, with a whole table of `{package}`"));
+        record::say(&format!("`cargo geiger`: {ended}, with a whole table of {package}"));
     }
     Ok(())
 }
@@ -152,7 +152,7 @@ fn copy(root: &Path) -> Result<PathBuf, String> {
         if name.starts_with("target") {
             continue;
         }
-        // git 2.43 lists a directory with a `.gitignore` of its own (pytest's `*`), then its
+        // git 2.43 lists a directory with a .gitignore of its own (pytest's `*`), then its
         // files as well: they are there through the directory's link, and a link made for
         // one of them would go through it, into the work tree.
         if linked.iter().any(|dir| name.starts_with(dir)) {

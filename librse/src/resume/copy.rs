@@ -502,7 +502,7 @@ fn run(
     let item = job
         .item(&job.req.src_fs, &job.req.src_remote, None)?
         .filter(|item| !item.is_dir)
-        .ok_or_else(|| Failure::Said(format!("`{}`: object not found", job.req.src_remote)))?;
+        .ok_or_else(|| Failure::Said(format!("{}: object not found", job.req.src_remote)))?;
     let remote = match job.req.dst_remote.as_str() {
         "" => job.req.src_remote.clone(),
         remote => remote.to_owned(),
@@ -1173,7 +1173,7 @@ impl Worker<'_> {
         };
         match src.stat(&path)? {
             Some(stat) => Ok(Some(stat.mode)),
-            None => Err(Failure::Said(format!("`{path}`: no such file"))),
+            None => Err(Failure::Said(format!("{path}: no such file"))),
         }
     }
 

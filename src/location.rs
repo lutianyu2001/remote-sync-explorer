@@ -498,7 +498,7 @@ mod tests {
         assert!(matches!(address("ftp://mirror.example/pub"), Destination::Login(_)));
         assert!(matches!(address("webdav://h/x"), Destination::Ready(_)));
         let err = Location::parse_address("nfs://h/x", None, home, home).unwrap_err();
-        assert!(err.contains("unknown protocol `nfs://`"), "{err}");
+        assert!(err.contains("unknown protocol nfs://"), "{err}");
         // A connection string holding a URL is not a protocol prefix.
         assert!(matches!(address(":webdav,url='http://h':x"), Destination::Ready(_)));
     }
