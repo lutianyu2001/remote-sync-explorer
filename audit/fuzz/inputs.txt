@@ -9,7 +9,7 @@ a17bf5de702e2e027809e2f09b327ef7fcd3cc14	fuzz/fuzz_targets/address.rs
 2ac7bb384c7b2f9ddcdab48dbacb69703082a255	fuzz/fuzz_targets/config.rs
 2f2e39bb282f5461df4748a934b3489f4327780b	fuzz/fuzz_targets/rsync.rs
 7191cc4e98b0952ca62611da96c07f65fb6c39ac	fuzz/fuzz_targets/secrets.rs
-1031ac760e5ebd3892918662f49529c1c27e0cfc	fuzz/fuzz_targets/ssh_command.rs
+8cb59da00b13056a9c77a0e31915215804541ef1	fuzz/fuzz_targets/ssh_command.rs
 d22e8b1e5717eecfba775306f091545bf8f006c5	fuzz/fuzz_targets/text.rs
 c4560e2464e22deba3b24b3b52b1a4ac24772eb9	librse/Cargo.toml
 a70a17dc6beabc1edcdc0b0170f3f50da8103adf	librse/build.rs
@@ -54,7 +54,7 @@ cb136e413e7893ee272003fbeb38119ebf38e037	scripts/build-librclone.sh
 970ef2f515ac616294b126bc686862195ba3f800	src/app/settings.rs
 dd288d7b7f75dc8ef22b753f37ea36d7903ae97d	src/app/term.rs
 c920d94504756f0b5846bd0ef828067710b47298	src/app/vi.rs
-dc8c5eb2db4c26579f049e27a443b138bfeafce6	src/app_tests.rs
+11b68179e9688c4f75996ebfccfbe9915c351740	src/app_tests.rs
 f276fa7ad643cee541800537c70e9c09eaf2be3b	src/bookmarks.rs
 6dc5df8c60327ff44d68fe8bc713eb3d85ae444f	src/config.rs
 da8ac8120f37e4c6639553fb6b7a25353c4d5d21	src/defaults.toml

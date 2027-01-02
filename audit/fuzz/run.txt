@@ -1,6 +1,6 @@
-result: failed: fuzz targets failed; see run.log and fuzz-<target>.log
-started: 2027-01-02 01:01 UTC
-seconds: 15158
-commit: 5d1e6b9fec0131f456d90e1104e770a7a10773b5
+result: succeeded
+started: 2027-01-02 05:47 UTC
+seconds: 15225
+commit: e9bc6d23dbcd8e9cb004fc5233bc5de0b9ec31df
 args: seconds=14400
 tools: cargo-fuzz 0.13.2, nightly-2026-10-28
