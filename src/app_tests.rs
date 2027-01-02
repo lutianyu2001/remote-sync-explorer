@@ -3524,9 +3524,11 @@ fn the_terminal_opens_on_the_local_disk() {
     type_in(&mut h, "sleep 30\r");
     h.press_mod(KeyCode::Char('c'), KeyModifiers::CONTROL);
     assert_eq!(h.app.quit, QuitState::Running);
-    type_in(&mut h, "echo stopped\r");
+    // Typed before the shell is back, the command is echoed beside "^C" and its output shares a
+    // line with the prompt: the line that ends in the output is not the one typed.
+    type_in(&mut h, "echo stopped; true\r");
     tick_until(&mut h, "sleep interrupted", |a| {
-        running(a).is_some_and(|s| s.screen().contents().contains("\nstopped\n"))
+        running(a).is_some_and(|s| ends_a_line(&s.screen().contents(), "stopped"))
     });
     type_in(&mut h, "exit\r");
     tick_until(&mut h, "closed", |a| a.terminals.iter().all(Option::is_none));
