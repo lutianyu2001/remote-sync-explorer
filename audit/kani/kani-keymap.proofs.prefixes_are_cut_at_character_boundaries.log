@@ -25,7 +25,7 @@ warning: Found the following unsupported constructs:
          Verification will fail if one or more of these constructs is reachable.
          See https://model-checking.github.io/kani/rust-feature-support.html for more details.
 
-[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 3.89s
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 2.92s
 Checking harness keymap::proofs::prefixes_are_cut_at_character_boundaries...
 CBMC 6.11.0 (cbmc-6.11.0)
 CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
@@ -540,76 +540,76 @@ Unwinding loop memcmp.0 iteration 6 file <builtin-library-memcmp> line 25 functi
 Unwinding loop memcmp.0 iteration 7 file <builtin-library-memcmp> line 25 function memcmp thread 0
 Unwinding loop memcmp.0 iteration 8 file <builtin-library-memcmp> line 25 function memcmp thread 0
 Not unwinding loop memcmp.0 iteration 9 file <builtin-library-memcmp> line 25 function memcmp thread 0
-Runtime Symex: 16.1816s
+Runtime Symex: 11.1272s
 size of program expression: 173824 steps
 slicing removed 132977 assignments
 Generated 3681 VCC(s), 2259 remaining after simplification
-Runtime Postprocess Equation: 0.374451s
+Runtime Postprocess Equation: 0.234455s
 Passing problem to propositional reduction
 converting SSA
-Runtime Convert SSA: 0.961394s
+Runtime Convert SSA: 0.757457s
 Running propositional reduction
 Post-processing
-Runtime Post-process: 0.0272507s
+Runtime Post-process: 0.0205028s
 Solving with CaDiCaL 3.0.0
 573410 variables, 1908161 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 5.09412s
-Runtime decision procedure: 6.09227s
+Runtime Solver: 3.75926s
+Runtime decision procedure: 4.55151s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573411 variables, 1908162 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.258943s
-Runtime decision procedure: 0.274662s
+Runtime Solver: 0.183963s
+Runtime decision procedure: 0.196681s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573412 variables, 1908163 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.172872s
-Runtime decision procedure: 0.183605s
+Runtime Solver: 0.140698s
+Runtime decision procedure: 0.149277s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573413 variables, 1908164 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.0874529s
-Runtime decision procedure: 0.0976959s
+Runtime Solver: 0.0715184s
+Runtime decision procedure: 0.0794421s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573414 variables, 1908165 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.0967739s
-Runtime decision procedure: 0.106784s
+Runtime Solver: 0.0819752s
+Runtime decision procedure: 0.0897964s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573415 variables, 1908166 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.426545s
-Runtime decision procedure: 0.43687s
+Runtime Solver: 0.307322s
+Runtime decision procedure: 0.315209s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573416 variables, 1908167 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.171342s
-Runtime decision procedure: 0.181333s
+Runtime Solver: 0.145967s
+Runtime decision procedure: 0.153855s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573417 variables, 1908168 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.389772s
-Runtime decision procedure: 0.400094s
+Runtime Solver: 0.308428s
+Runtime decision procedure: 0.315579s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573418 variables, 1908169 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.187347s
-Runtime decision procedure: 0.194951s
+Runtime Solver: 0.11516s
+Runtime decision procedure: 0.120663s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 573419 variables, 1908170 clauses
 SAT checker: instance is UNSATISFIABLE
-Runtime Solver: 4.5886s
-Runtime decision procedure: 4.59034s
+Runtime Solver: 3.43931s
+Runtime decision procedure: 3.44067s
 
 RESULTS:
 Check 1: keymap::proofs::prefixes_are_cut_at_character_boundaries.unreachable.1
@@ -1912,7 +1912,7 @@ SUMMARY:
  ** 0 of 259 failed (17 unreachable)
 
 VERIFICATION:- SUCCESSFUL
-Verification Time: 34.248737s
+Verification Time: 25.411087s
 
 Manual Harness Summary:
 Complete - 1 successfully verified harnesses, 0 failures, 1 total.

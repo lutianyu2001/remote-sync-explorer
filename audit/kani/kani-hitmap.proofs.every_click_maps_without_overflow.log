@@ -25,7 +25,7 @@ warning: Found the following unsupported constructs:
          Verification will fail if one or more of these constructs is reachable.
          See https://model-checking.github.io/kani/rust-feature-support.html for more details.
 
-[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 3.93s
+[1m[92m    Finished[0m `dev` profile [unoptimized + debuginfo] target(s) in 3.02s
 Checking harness hitmap::proofs::every_click_maps_without_overflow...
 CBMC 6.11.0 (cbmc-6.11.0)
 CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
@@ -41,46 +41,46 @@ Unwinding loop _RINvXs2J_NtNtCs8xvirJzNMvV_4core5slice4iterINtB7_4IterNtNtNtCsjj
 Unwinding loop _RNvMs_NtCs7mShrGJZyDI_3rse6hitmapNtB4_6HitMap3hit.0 iteration 1 file src/hitmap.rs line 200 column 9 function hitmap::HitMap::hit thread 0
 Unwinding loop _RNvMs_NtCs7mShrGJZyDI_3rse6hitmapNtB4_6HitMap3hit.0 iteration 2 file src/hitmap.rs line 200 column 9 function hitmap::HitMap::hit thread 0
 aborting path on assume(false) at file src/hitmap.rs line 200 column 29 function hitmap::HitMap::hit thread 0
-Runtime Symex: 0.776012s
+Runtime Symex: 0.569906s
 size of program expression: 21657 steps
 slicing removed 16281 assignments
 Generated 969 VCC(s), 58 remaining after simplification
-Runtime Postprocess Equation: 0.0089451s
+Runtime Postprocess Equation: 0.00801279s
 Passing problem to propositional reduction
 converting SSA
-Runtime Convert SSA: 0.063064s
+Runtime Convert SSA: 0.0476125s
 Running propositional reduction
 Post-processing
-Runtime Post-process: 8.696e-06s
+Runtime Post-process: 6.399e-06s
 Solving with CaDiCaL 3.0.0
 49118 variables, 64265 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.078553s
-Runtime decision procedure: 0.142967s
+Runtime Solver: 0.0515216s
+Runtime decision procedure: 0.100366s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 49119 variables, 64266 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.00302843s
-Runtime decision procedure: 0.00350059s
+Runtime Solver: 0.0023836s
+Runtime decision procedure: 0.00274065s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 49120 variables, 64267 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.0213424s
-Runtime decision procedure: 0.0218279s
+Runtime Solver: 0.016058s
+Runtime decision procedure: 0.0164129s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 49121 variables, 64268 clauses
 SAT checker: instance is SATISFIABLE
-Runtime Solver: 0.00079139s
-Runtime decision procedure: 0.0012913s
+Runtime Solver: 0.000667172s
+Runtime decision procedure: 0.00106601s
 Running propositional reduction
 Solving with CaDiCaL 3.0.0
 49122 variables, 64269 clauses
 SAT checker: instance is UNSATISFIABLE
-Runtime Solver: 0.0254605s
-Runtime decision procedure: 0.0257622s
+Runtime Solver: 0.0195249s
+Runtime decision procedure: 0.0197849s
 
 RESULTS:
 Check 1: <std::iter::Enumerate<std::slice::Iter<'_, hitmap::PaneArea>> as std::iter::Iterator>::next.unreachable.1
@@ -4639,7 +4639,7 @@ SUMMARY:
  ** 0 of 910 failed (3 unreachable)
 
 VERIFICATION:- SUCCESSFUL
-Verification Time: 2.1316547s
+Verification Time: 1.5456719s
 
 Manual Harness Summary:
 Complete - 1 successfully verified harnesses, 0 failures, 1 total.

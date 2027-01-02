@@ -13,22 +13,22 @@ info: cargo-llvm-cov currently setting cfg(coverage) and cfg(coverage_nightly); 
 [1m[92m   Compiling[0m quote v1.0.47
 [1m[92m   Compiling[0m libc v0.2.191
 [1m[92m   Compiling[0m cfg-if v1.0.5
-[1m[92m   Compiling[0m thiserror v2.0.21
 [1m[92m   Compiling[0m itoa v1.0.18
+[1m[92m   Compiling[0m thiserror v2.0.21
 [1m[92m   Compiling[0m bitflags v2.13.2
 [1m[92m   Compiling[0m log v0.4.34
-[1m[92m   Compiling[0m serde_core v1.0.230
-[1m[92m   Compiling[0m find-msvc-tools v0.1.15
-[1m[92m   Compiling[0m shlex v2.0.1
 [1m[92m   Compiling[0m rustix v1.1.6
+[1m[92m   Compiling[0m serde_core v1.0.230
+[1m[92m   Compiling[0m shlex v2.0.1
+[1m[92m   Compiling[0m find-msvc-tools v0.1.15
 [1m[92m   Compiling[0m cc v1.9.0
 [1m[92m   Compiling[0m syn v3.0.9
 [1m[92m   Compiling[0m syn v2.0.119
+[1m[92m   Compiling[0m foldhash v0.2.0
 [1m[92m   Compiling[0m equivalent v1.0.3
 [1m[92m   Compiling[0m proc-macro-hack v0.5.20+deprecated
 [1m[92m   Compiling[0m linux-raw-sys v0.12.1
 [1m[92m   Compiling[0m allocator-api2 v0.2.21
-[1m[92m   Compiling[0m foldhash v0.2.0
 [1m[92m   Compiling[0m hashbrown v0.17.1
 [1m[92m   Compiling[0m ring v0.17.14
 [1m[92m   Compiling[0m strsim v0.11.1
@@ -36,38 +36,38 @@ info: cargo-llvm-cov currently setting cfg(coverage) and cfg(coverage_nightly); 
 [1m[92m   Compiling[0m memchr v2.8.3
 [1m[92m   Compiling[0m thiserror-impl v2.0.21
 [1m[92m   Compiling[0m displaydoc v0.2.7
-[1m[92m   Compiling[0m zeroize v1.9.1
 [1m[92m   Compiling[0m rustversion v1.0.23
 [1m[92m   Compiling[0m heck v0.5.0
 [1m[92m   Compiling[0m tinystr v0.8.5
-[1m[92m   Compiling[0m unicode-width v0.2.2
+[1m[92m   Compiling[0m zeroize v1.9.1
 [1m[92m   Compiling[0m unic-langid-impl v0.9.6
+[1m[92m   Compiling[0m unicode-width v0.2.2
 [1m[92m   Compiling[0m rustls-pki-types v1.15.1
 [1m[92m   Compiling[0m getrandom v0.2.17
-[1m[92m   Compiling[0m httparse v1.10.1
 [1m[92m   Compiling[0m unic-langid-macros-impl v0.9.6
-[1m[92m   Compiling[0m crc32fast v1.5.3
 [1m[92m   Compiling[0m ident_case v1.0.1
 [1m[92m   Compiling[0m smallvec v1.16.3
-[1m[92m   Compiling[0m untrusted v0.9.0
+[1m[92m   Compiling[0m httparse v1.10.1
+[1m[92m   Compiling[0m crc32fast v1.5.3
 [1m[92m   Compiling[0m once_cell v1.21.4
+[1m[92m   Compiling[0m untrusted v0.9.0
 [1m[92m   Compiling[0m unic-langid-macros v0.9.6
 [1m[92m   Compiling[0m darling_core v0.24.1
 [1m[92m   Compiling[0m errno v0.3.14
-[1m[92m   Compiling[0m either v1.19.0
-[1m[92m   Compiling[0m simd-adler32 v0.3.10
-[1m[92m   Compiling[0m signal-hook v0.3.18
-[1m[92m   Compiling[0m zmij v1.0.23
+[1m[92m   Compiling[0m parking_lot_core v0.9.12
 [1m[92m   Compiling[0m adler2 v2.0.1
 [1m[92m   Compiling[0m rustls v0.23.46
-[1m[92m   Compiling[0m version_check v0.9.5
 [1m[92m   Compiling[0m bytes v1.12.1
-[1m[92m   Compiling[0m parking_lot_core v0.9.12
+[1m[92m   Compiling[0m either v1.19.0
+[1m[92m   Compiling[0m signal-hook v0.3.18
+[1m[92m   Compiling[0m version_check v0.9.5
+[1m[92m   Compiling[0m zmij v1.0.23
+[1m[92m   Compiling[0m simd-adler32 v0.3.10
 [1m[92m   Compiling[0m generic-array v0.14.7
 [1m[92m   Compiling[0m miniz_oxide v0.9.1
 [1m[92m   Compiling[0m http v1.5.0
-[1m[92m   Compiling[0m castaway v0.2.4
 [1m[92m   Compiling[0m itertools v0.14.0
+[1m[92m   Compiling[0m castaway v0.2.4
 [1m[92m   Compiling[0m signal-hook-registry v1.4.8
 [1m[92m   Compiling[0m rustls-webpki v0.103.16
 [1m[92m   Compiling[0m darling_macro v0.24.1
@@ -75,78 +75,78 @@ info: cargo-llvm-cov currently setting cfg(coverage) and cfg(coverage_nightly); 
 [1m[92m   Compiling[0m strum_macros v0.28.0
 [1m[92m   Compiling[0m convert_case v0.10.0
 [1m[92m   Compiling[0m serde_json v1.0.157
+[1m[92m   Compiling[0m base64 v0.23.1
 [1m[92m   Compiling[0m subtle v2.6.1
-[1m[92m   Compiling[0m scopeguard v1.2.0
 [1m[92m   Compiling[0m ryu v1.0.23
+[1m[92m   Compiling[0m scopeguard v1.2.0
 [1m[92m   Compiling[0m serde v1.0.230
 [1m[92m   Compiling[0m static_assertions v1.1.0
-[1m[92m   Compiling[0m base64 v0.23.1
 [1m[92m   Compiling[0m compact_str v0.9.1
-[1m[92m   Compiling[0m lock_api v0.4.14
 [1m[92m   Compiling[0m ureq-proto v0.6.5
+[1m[92m   Compiling[0m lock_api v0.4.14
 [1m[92m   Compiling[0m derive_more-impl v2.1.1
-[1m[92m   Compiling[0m unicode-truncate v2.0.1
 [1m[92m   Compiling[0m flate2 v1.1.10
-[1m[92m   Compiling[0m strum v0.28.0
+[1m[92m   Compiling[0m unicode-truncate v2.0.1
 [1m[92m   Compiling[0m darling v0.24.1
+[1m[92m   Compiling[0m strum v0.28.0
 [1m[92m   Compiling[0m webpki-roots v1.0.10
 [1m[92m   Compiling[0m kasuari v0.4.13
 [1m[92m   Compiling[0m serde_derive v1.0.230
 [1m[92m   Compiling[0m lru v0.18.5
 [1m[92m   Compiling[0m mio v1.2.4
 [1m[92m   Compiling[0m librse v0.3.0 (./librse)
+[1m[92m   Compiling[0m percent-encoding v2.3.2
 [1m[92m   Compiling[0m typenum v1.20.1
 [1m[92m   Compiling[0m utf8-zero v0.8.1
-[1m[92m   Compiling[0m percent-encoding v2.3.2
-[1m[92m   Compiling[0m indoc v2.0.8
 [1m[92m   Compiling[0m getrandom v0.4.3
+[1m[92m   Compiling[0m indoc v2.0.8
 [1m[92m   Compiling[0m litrs v1.0.1
 [1m[92m   Compiling[0m document-features v0.2.12
-[1m[92m   Compiling[0m ureq v3.5.0
 [1m[92m   Compiling[0m instability v0.3.14
+[1m[92m   Compiling[0m ureq v3.5.0
 [1m[92m   Compiling[0m signal-hook-mio v0.2.5
 [1m[92m   Compiling[0m ratatui-core v0.1.2
 [1m[92m   Compiling[0m parking_lot v0.12.5
 [1m[92m   Compiling[0m derive_more v2.1.1
 [1m[92m   Compiling[0m utf8parse v0.2.2
 [1m[92m   Compiling[0m rustc-hash v2.1.3
-[1m[92m   Compiling[0m anstyle-parse v1.0.0
 [1m[92m   Compiling[0m type-map v0.5.1
+[1m[92m   Compiling[0m anstyle-parse v1.0.0
 [1m[92m   Compiling[0m crossterm v0.29.0
 [1m[92m   Compiling[0m line-clipping v0.3.8
+[1m[92m   Compiling[0m is_terminal_polyfill v1.70.2
 [1m[92m   Compiling[0m crossbeam-utils v0.8.23
 [1m[92m   Compiling[0m anstyle v1.0.14
+[1m[92m   Compiling[0m fastrand v2.5.0
 [1m[92m   Compiling[0m anstyle-query v1.1.5
 [1m[92m   Compiling[0m same-file v1.0.6
-[1m[92m   Compiling[0m fastrand v2.5.0
 [1m[92m   Compiling[0m winnow v1.0.4
 [1m[92m   Compiling[0m colorchoice v1.0.5
-[1m[92m   Compiling[0m is_terminal_polyfill v1.70.2
 [1m[92m   Compiling[0m anstream v1.0.0
-[1m[92m   Compiling[0m tempfile v3.27.0
 [1m[92m   Compiling[0m toml_parser v1.1.5+spec-1.1.0
 [1m[92m   Compiling[0m ratatui-crossterm v0.1.2
+[1m[92m   Compiling[0m tempfile v3.27.0
 [1m[92m   Compiling[0m walkdir v2.5.0
 [1m[92m   Compiling[0m ratatui-widgets v0.3.2
 [1m[92m   Compiling[0m intl-memoizer v0.5.3
-[1m[92m   Compiling[0m inout v0.1.4
 [1m[92m   Compiling[0m crypto-common v0.1.7
+[1m[92m   Compiling[0m inout v0.1.4
 [1m[92m   Compiling[0m intl_pluralrules v7.0.2
 [1m[92m   Compiling[0m fluent-langneg v0.13.1
 [1m[92m   Compiling[0m fluent-syntax v0.12.0
-[1m[92m   Compiling[0m toml_datetime v1.1.2+spec-1.1.0
 [1m[92m   Compiling[0m serde_spanned v1.1.2
+[1m[92m   Compiling[0m toml_datetime v1.1.2+spec-1.1.0
 [1m[92m   Compiling[0m indexmap v2.14.2
+[1m[92m   Compiling[0m arrayvec v0.7.8
+[1m[92m   Compiling[0m self_cell v1.3.0
 [1m[92m   Compiling[0m unicase v2.10.0
 [1m[92m   Compiling[0m toml_writer v1.1.3+spec-1.1.0
 [1m[92m   Compiling[0m anyhow v1.0.104
 [1m[92m   Compiling[0m clap_lex v1.1.1
-[1m[92m   Compiling[0m arrayvec v0.7.8
-[1m[92m   Compiling[0m self_cell v1.3.0
+[1m[92m   Compiling[0m clap_builder v4.6.7
+[1m[92m   Compiling[0m toml v1.1.8+spec-1.1.0
 [1m[92m   Compiling[0m fluent-bundle v0.16.0
 [1m[92m   Compiling[0m vte v0.15.0
-[1m[92m   Compiling[0m toml v1.1.8+spec-1.1.0
-[1m[92m   Compiling[0m clap_builder v4.6.7
 [1m[92m   Compiling[0m ratatui v0.30.2
 [1m[92m   Compiling[0m cipher v0.4.4
 [1m[92m   Compiling[0m fluent-template-macros v0.15.1
@@ -156,35 +156,35 @@ info: cargo-llvm-cov currently setting cfg(coverage) and cfg(coverage_nightly); 
 [1m[92m   Compiling[0m cpufeatures v0.2.17
 [1m[92m   Compiling[0m jiff-core v1.0.1
 [1m[92m   Compiling[0m clap v4.6.7
-[1m[92m   Compiling[0m jiff v1.0.2
 [1m[92m   Compiling[0m aes v0.8.4
+[1m[92m   Compiling[0m jiff v1.0.2
 [1m[92m   Compiling[0m rpassword v7.5.4
 [1m[92m   Compiling[0m crossbeam-channel v0.5.17
 [1m[92m   Compiling[0m fluent-templates v0.15.1
-[1m[92m   Compiling[0m layeredcfg v0.2.1
 [1m[92m   Compiling[0m lazyui-ratatui v0.3.0
 [1m[92m   Compiling[0m vt100 v0.18.1
+[1m[92m   Compiling[0m layeredcfg v0.2.1
 [1m[92m   Compiling[0m sys-locale v0.3.2
 [1m[92m   Compiling[0m console v0.16.6
 [1m[92m   Compiling[0m similar v2.7.0
 [1m[92m   Compiling[0m insta v1.49.0
-[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 46.03s
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 39.05s
 [1m[92m     Running[0m unittests src/lib.rs (target/llvm-cov-target/debug/build/librse/9ed2ed87147854a4/out/librse-9ed2ed87147854a4)
 
 running 89 tests
 test command::tests::a_copy_that_fails_leaves_nothing ... ok
+test command::tests::a_copy_ends_and_is_taken_away_when_its_input_closes ... ok
 test command::tests::a_copy_keeps_permissions_or_takes_the_umask_away ... ok
-test command::tests::a_machine_is_asked_once_whether_it_has_sh ... ok
 test command::tests::a_path_in_the_login_directory_starts_there ... ok
 test command::tests::a_path_that_names_nothing_gets_no_command ... ok
 test command::tests::a_stopped_command_says_so ... ok
-test command::tests::a_copy_ends_and_is_taken_away_when_its_input_closes ... ok
+test command::tests::a_machine_is_asked_once_whether_it_has_sh ... ok
 test command::tests::a_stopped_copy_leaves_nothing ... ok
 test command::tests::a_command_ends_when_its_input_closes ... ok
 test command::tests::entries_of_any_name_are_copied_whole_but_never_onto_another ... ok
 test command::tests::entries_of_any_name_are_moved_but_never_onto_another ... ok
 test command::tests::the_script_keeps_to_what_every_login_shell_passes_on ... ok
-test command::tests::entries_of_any_name_are_deleted_with_all_they_hold ... ok
+test command::tests::what_the_command_says_is_the_error ... ok
 test rclone::api::tests::chunkable_reads_the_reply ... ok
 test rclone::api::tests::copy_params_name_rse_copy_parameters ... ok
 test rclone::api::tests::list_decodes_rclone_reply ... ok
@@ -201,7 +201,7 @@ test rclone::backend::tests::remotes_with_settings_of_their_own_are_told_from_co
 test rclone::backend::tests::requests_to_this_machine_skip_proxies_and_redirects ... ok
 test rclone::rcd::tests::the_first_rclone_that_runs_is_found ... ok
 test rclone::tests::versions_are_compared_as_numbers ... ok
-test command::tests::what_the_command_says_is_the_error ... ok
+test command::tests::entries_of_any_name_are_deleted_with_all_they_hold ... ok
 test command::tests::rsync_gets_its_arguments_as_they_are ... ok
 test resume::apart::tests::the_end_of_a_file_is_shared_out_evenly ... ok
 test resume::spec::tests::an_fs_string_is_taken_apart_as_rclone_does ... ok
@@ -212,8 +212,8 @@ test resume::sums::tests::a_file_or_a_shell_that_is_not_there_gives_no_hash ... 
 test resume::sums::tests::a_program_that_writes_line_breaks_as_they_are_hashes_all_files_too ... ok
 test command::tests::a_copy_that_outlives_a_signal_ends_all_the_same ... ok
 test resume::sums::tests::files_with_a_line_break_in_the_name_are_hashed_last_and_as_input ... ok
-test resume::sums::tests::a_silent_server_holds_nobody_once_stopped ... ok
 test resume::sums::tests::one_shell_hashes_all_files_whatever_their_names ... ok
+test resume::sums::tests::a_silent_server_holds_nobody_once_stopped ... ok
 test resume::tests::a_probe_tells_the_permissions_a_new_file_gets_and_leaves_nothing ... ok
 test resume::tests::what_is_not_a_regular_file_is_never_written ... ok
 test resume::tests::a_partial_file_is_cut_written_on_and_put_in_place ... ok
@@ -237,131 +237,131 @@ test rsync::tests::the_fs_root_is_joined_as_rclone_joins_it ... ok
 test rsync::tests::the_other_servers_rsync_runs_what_the_transfer_asks_for ... ok
 test rsync::tests::what_a_server_adds_to_the_command_line_is_refused ... ok
 test sftp::file::tests::a_file_is_read_in_order_and_may_be_left_halfway ... ok
-test resume::apart::tests::a_file_whose_source_ends_early_is_cut_to_what_is_whole ... ok
+test rsync::tests::dropping_a_run_stops_it ... ok
 test sftp::file::tests::a_source_that_fails_leaves_the_file_whole_up_to_what_it_gave ... ok
 test sftp::file::tests::a_stopped_write_sends_no_more_and_says_where_the_file_ends ... ok
-test sftp::file::tests::lanes_give_a_file_between_them ... ok
+test sftp::file::tests::a_file_is_written_from_where_it_was_cut_and_renamed_over_its_target ... ok
 test sftp::file::tests::what_is_not_there_and_what_is_in_the_way ... ok
 test sftp::tests::a_file_a_link_and_what_is_not_there ... ok
 test sftp::tests::a_listing_is_read_and_only_single_components_are_names ... ok
 test sftp::tests::a_path_in_the_login_directory_starts_there ... ok
 test sftp::tests::a_path_that_names_nothing_is_never_removed ... ok
 test sftp::tests::a_program_that_speaks_no_sftp_is_an_error ... ok
-test rsync::tests::dropping_a_run_stops_it ... ok
-test sftp::file::tests::a_file_is_written_from_where_it_was_cut_and_renamed_over_its_target ... ok
+test sftp::tests::a_stopped_removal_ends_at_once ... ok
+test sftp::file::tests::lanes_give_a_file_between_them ... ok
 test sftp::tests::what_cannot_be_removed_is_said_and_the_rest_goes ... ok
 test tests::a_name_is_one_plain_path_component ... ok
 test tests::the_names_given_are_the_ones_used ... ok
-test sftp::tests::a_tree_goes_with_all_it_holds_and_nothing_else ... ok
 test transfer::tests::a_delete_here_runs_and_ends ... ok
+test transfer::tests::a_server_removes_its_empty_directories ... ok
 test transfer::tests::a_transfer_nothing_here_fits_is_handed_back ... ok
-test transfer::tests::deletes_and_moves_inside_this_machine_run_here ... ok
+test sftp::tests::a_tree_goes_with_all_it_holds_and_nothing_else ... ok
 test transfer::tests::empty_directories_go_and_others_stay ... ok
 test transfer::tests::places_join_as_rclone_joins_them ... ok
-test transfer::tests::a_server_removes_its_empty_directories ... ok
+test transfer::tests::deletes_and_moves_inside_this_machine_run_here ... ok
 test resume::apart::tests::a_file_is_put_together_from_its_parts ... ok
-test sftp::tests::a_stopped_removal_ends_at_once ... ok
+test resume::apart::tests::a_file_whose_source_ends_early_is_cut_to_what_is_whole ... ok
 
-test result: ok. 89 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.08s
+test result: ok. 89 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.20s
 
 [1m[92m     Running[0m tests/copy.rs (target/llvm-cov-target/debug/build/librse/4ba1d1d602f35a75/out/copy-4ba1d1d602f35a75)
 
 running 19 tests
-2027/01/02 01:01:03 NOTICE: Config file "~/.config/rclone/rclone.conf" not found - using defaults
-2027/01/02 01:01:03 NOTICE: :sftp{8RV_P}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:03 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:03 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:03 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-test a_corrupt_partial_file_is_copied_again ... ok
-2027/01/02 01:01:03 NOTICE: :sftp{JVvv0}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:03 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:03 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:03 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:03 NOTICE: :sftp{JVvv0}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:03 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Config file "~/.config/rclone/rclone.conf" not found - using defaults
+2027/01/02 10:58:25 NOTICE: :sftp{KhoPR}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{KhoPR}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_copy_inside_a_server_stays_there ... ok
-2027/01/02 01:01:04 NOTICE: :sftp{JlO0h}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:04 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: :sftp{JlO0h}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:04 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{f59Ty}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{f59Ty}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_copy_inside_a_server_without_sh_goes_through_here ... ok
-2027/01/02 01:01:04 NOTICE: :sftp{DjErD}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:04 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{Xfmz0}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+test a_corrupt_partial_file_is_copied_again ... ok
+2027/01/02 10:58:25 NOTICE: :sftp{pSD3t}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_directory_goes_with_all_but_partial_files ... ok
-2027/01/02 01:01:04 NOTICE: :sftp{0lnL3}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:04 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: :sftp{xqYtQ}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:04 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:04 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: :sftp{5-i5Z}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:05 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: :sftp{5-i5Z}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:05 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:05 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{avyZJ}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: :sftp{6iLeX}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:25 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:25 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: :sftp{yBp8A}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:26 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: :sftp{yBp8A}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:26 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:26 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_large_file_of_a_server_is_read_over_several_sessions ... ok
 test a_large_file_of_any_remote_is_read_over_several_connections ... ok
-2027/01/02 01:01:06 NOTICE: :sftp{J5Fh8}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:06 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:06 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:06 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: :sftp{J5Fh8}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:07 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: :sftp{UrASn}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:27 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: :sftp{UrASn}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:27 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_partial_file_is_resumed_and_only_the_rest_is_sent ... ok
-2027/01/02 01:01:07 NOTICE: :sftp{pFe4O}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:07 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: :sftp{e0i1R}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:27 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_partial_file_that_is_none_is_refused ... ok
 test a_source_that_breaks_off_is_read_on ... ok
-2027/01/02 01:01:07 NOTICE: :sftp{8q0vg}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:07 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: :sftp{8q0vg}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:07 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:07 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: :sftp{-Feu8}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:27 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: :sftp{-Feu8}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:27 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:27 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_stopped_copy_inside_a_server_ends_there ... ok
-2027/01/02 01:01:08 NOTICE: Bandwidth limit set to {6Mi 6Mi}
-2027/01/02 01:01:08 NOTICE: Bandwidth limit reset to unlimited
-2027/01/02 01:01:08 NOTICE: Bandwidth limit set to {6Mi 6Mi}
-2027/01/02 01:01:08 NOTICE: :sftp{qW0QL}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:08 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:09 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:09 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Bandwidth limit reset to unlimited
+2027/01/02 10:58:27 NOTICE: Bandwidth limit set to {6Mi 6Mi}
+2027/01/02 10:58:28 NOTICE: Bandwidth limit reset to unlimited
+2027/01/02 10:58:28 NOTICE: Bandwidth limit set to {6Mi 6Mi}
+2027/01/02 10:58:28 NOTICE: :sftp{1pxqB}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:28 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:28 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:28 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:29 NOTICE: Bandwidth limit reset to unlimited
 test a_stopped_copy_leaves_what_the_next_resumes ... ok
 test directories_get_the_permissions_of_their_source ... ok
-2027/01/02 01:01:10 NOTICE: :sftp{Yjvhp}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:10 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:29 NOTICE: :sftp{dFTtu}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:29 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:29 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:29 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test files_get_the_permissions_of_their_source ... ok
-2027/01/02 01:01:10 NOTICE: :sftp{pgfU5}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:10 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: :sftp{pgfU5}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:10 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:10 ERROR : a‛‛b: Failed to read hash: hash: failed to open: open /tmp/.tmp8ufRfJ/src/a‛‛b: no such file or directory
+2027/01/02 10:58:30 NOTICE: :sftp{xTEDK}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:30 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:30 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:30 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:30 NOTICE: :sftp{xTEDK}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:30 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:30 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:30 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:30 ERROR : a‛‛b: Failed to read hash: hash: failed to open: open /tmp/.tmp9HQ3xF/src/a‛‛b: no such file or directory
 test odd_files_and_names_are_copied_too ... ok
 test one_file_that_fails_leaves_the_others ... ok
 test other_targets_are_left_to_rclone ... ok
@@ -369,18 +369,18 @@ test partial_files_are_named_as_the_caller_says ... ok
 test the_same_file_is_skipped ... ok
 test what_is_no_part_of_the_source_starts_over ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.84s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.43s
 
 [1m[92m     Running[0m tests/rcd.rs (target/llvm-cov-target/debug/build/librse/97aeaffb2adcb5f9/out/rcd-97aeaffb2adcb5f9)
 
 running 7 tests
+test an_rcd_that_serves_no_files_is_not_read_from ... ok
 test a_large_file_is_read_over_several_connections_and_resumed ... ok
 test a_stock_rclone_reads_for_copies_that_resume ... ok
-test an_rcd_that_serves_no_files_is_not_read_from ... ok
 test what_rclone_refuses_to_serve_is_not_read ... ok
-test an_rclone_that_does_not_start_says_why ... ok
-test an_rclone_too_old_is_told_and_stopped ... ok
 test it_is_started_with_a_password_and_stopped_when_dropped ... ok
+test an_rclone_too_old_is_told_and_stopped ... ok
+test an_rclone_that_does_not_start_says_why ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
@@ -388,19 +388,19 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 398 tests
 test agent::tests::keys_are_read_as_rclone_keeps_them ... ok
-test agent::tests::an_agent_with_no_key_or_on_a_path_ssh_reads_otherwise_is_an_error ... ok
 test app::tests::a_batch_that_ends_at_once_says_how_it_went ... ok
-test agent::tests::a_key_goes_in_from_memory_and_everything_goes_at_the_end ... ok
 test app::tests::a_batch_still_running_is_not_announced_later ... ok
+test agent::tests::an_agent_with_no_key_or_on_a_path_ssh_reads_otherwise_is_an_error ... ok
+test agent::tests::a_key_goes_in_from_memory_and_everything_goes_at_the_end ... ok
 test app::tests::a_click_on_the_track_goes_on_as_a_drag ... ok
 test app::tests::a_click_right_after_a_conflict_joins_is_ignored ... ok
 test app::tests::a_click_on_the_scrollbar_keeps_the_marks_and_the_cursor ... ok
 test app::tests::a_batch_with_failures_says_where_to_look ... ok
 test app::tests::a_changed_engine_flashes_three_times ... ok
-test app::tests::a_copy_keeps_permissions_when_ticked ... ok
 test app::tests::a_delete_of_entries_all_gone_only_says_so ... ok
-test app::tests::a_drop_leaves_a_dialog_that_came_up_during_the_drag ... ok
 test app::tests::a_drop_checks_its_source_too ... ok
+test app::tests::a_drop_leaves_a_dialog_that_came_up_during_the_drag ... ok
+test app::tests::a_copy_keeps_permissions_when_ticked ... ok
 test app::tests::a_conflict_waits_for_the_dialog_in_front_of_it ... ok
 test app::tests::a_failed_job_is_retried_by_itself_before_the_user_is_asked ... ok
 test app::tests::a_file_and_a_directory_of_one_name_are_marked_apart ... ok
@@ -409,32 +409,32 @@ test app::tests::a_failed_job_asks_whether_to_retry_now_in_chunks_or_later ... o
 test app::tests::a_file_dropped_on_the_scrollbar_goes_to_that_pane ... ok
 test app::tests::a_job_conflict_offers_to_keep_permissions ... ok
 test app::tests::a_file_beside_a_directory_of_its_name_keeps_the_cursor ... ok
-test app::tests::a_file_that_arrives_before_the_job_starts_is_not_overwritten ... ok
 test app::tests::a_job_kept_failed_checks_its_source_again_when_retried ... ok
+test app::tests::a_file_that_arrives_before_the_job_starts_is_not_overwritten ... ok
 test app::tests::a_job_that_fails_as_its_source_goes_is_not_retried ... ok
 test app::tests::a_job_waits_for_an_earlier_one_writing_its_name ... ok
 test app::tests::a_login_script_at_work_is_said ... ok
 test app::tests::a_login_is_answered_in_its_terminal_until_it_ends ... ok
 test app::tests::a_long_listing_says_how_long_it_has_waited ... ok
-test app::tests::a_narrow_drop_menu_shortens_and_marks_what_it_cuts ... ok
 test app::tests::a_job_whose_source_went_while_it_waited_asks_what_to_do ... ok
+test app::tests::a_narrow_drop_menu_shortens_and_marks_what_it_cuts ... ok
 test app::tests::a_new_host_key_is_trusted_only_by_choice ... ok
+test app::tests::a_refresh_says_when_and_what_changed ... ok
 test app::tests::a_password_is_asked_in_its_dialog_between ... ok
 test app::tests::a_rename_of_an_entry_that_has_gone_says_so ... ok
-test app::tests::a_refresh_says_when_and_what_changed ... ok
 test app::tests::a_right_click_on_the_star_opens_the_menu_in_its_half ... ok
 test app::tests::a_server_by_address_changes_its_host_with_the_mouse ... ok
 test app::tests::a_silent_server_is_told_with_its_keepalives ... ok
 test app::tests::a_rename_onto_a_name_only_the_server_has_is_refused ... ok
-test app::tests::a_terminal_turned_off_never_opens ... ok
 test app::tests::a_retry_checks_the_target_again ... ok
-test app::tests::address_bar_is_edited_below_it_with_one_refresh_or_go_button ... ok
+test app::tests::a_terminal_turned_off_never_opens ... ok
 test app::tests::alt_and_esc_with_a_digit_stand_for_function_keys ... ok
 test app::tests::alt_modifier_can_replace_ctrl ... ok
-test app::tests::a_typed_value_that_is_none_of_its_setting_stays_to_be_corrected ... ok
-test app::tests::cancel_queues_nothing_when_entries_have_gone ... ok
+test app::tests::address_bar_is_edited_below_it_with_one_refresh_or_go_button ... ok
 test app::tests::an_unchanged_host_is_tried_again_and_a_click_elsewhere_cancels ... ok
+test app::tests::a_typed_value_that_is_none_of_its_setting_stays_to_be_corrected ... ok
 test app::tests::cancel_leaves_every_job_not_yet_decided_failed ... ok
+test app::tests::cancel_queues_nothing_when_entries_have_gone ... ok
 test app::tests::click_moves_cursor_and_clears_marks ... ok
 test app::tests::clicking_a_column_header_sorts_by_it_and_again_the_other_way ... ok
 test app::tests::clicking_a_key_hint_runs_it ... ok
@@ -445,42 +445,42 @@ test app::tests::conflict_check_lists_a_target_no_pane_shows ... ok
 test app::tests::clicking_a_queue_cross_cancels ... ok
 test app::tests::conflict_check_lists_the_target_again ... ok
 test app::tests::conflicts_ask_per_item ... ok
-test app::tests::copy_file_asks_then_submits_copyfile ... ok
 test app::tests::copy_dir_uses_rse_copy_and_merges_note ... ok
+test app::tests::copy_file_asks_then_submits_copyfile ... ok
 test app::tests::copy_to_the_same_directory_is_refused ... ok
-test app::tests::copying_a_directory_into_itself_is_refused ... ok
 test app::tests::ctrl_a_marks_all_and_then_none ... ok
+test app::tests::copying_a_directory_into_itself_is_refused ... ok
 test app::tests::ctrl_click_and_right_click_toggle_marks ... ok
 test app::tests::dot_files_are_shown_on_the_server_of_the_active_pane ... ok
 test app::tests::double_click_asks_before_it_replaces_a_file ... ok
 test app::tests::delete_defaults_to_cancel ... ok
-test app::tests::dot_files_can_be_shown_in_both_panes_at_once ... ok
 test app::tests::double_click_copies_from_the_right_pane_too ... ok
+test app::tests::dot_files_can_be_shown_in_both_panes_at_once ... ok
 test app::tests::double_click_enters_directories_and_parent ... ok
 test app::tests::double_click_copies_that_file_to_the_other_pane ... ok
-test app::tests::double_click_with_the_same_directory_on_both_sides_copies_nothing ... ok
 test app::tests::double_click_on_copy_does_not_hit_the_conflict_dialog ... ok
+test app::tests::double_click_with_the_same_directory_on_both_sides_copies_nothing ... ok
 test app::tests::drag_follows_the_entry_not_the_row ... ok
 test app::tests::double_enter_on_confirm_skips_instead_of_overwriting ... ok
 test app::tests::drag_rests_on_bottom_edge_autoscrolls ... ok
 test app::tests::drag_menu_move_still_confirms ... ok
-test app::tests::drag_to_other_pane_offers_copy_or_move ... ok
 test app::tests::drag_menu_offers_to_keep_permissions ... ok
+test app::tests::drag_to_other_pane_offers_copy_or_move ... ok
 test app::tests::dragging_a_marked_entry_drags_all_marked ... ok
-test app::tests::dragging_the_thumb_keeps_the_hold_on_it ... ok
 test app::tests::dragging_an_unmarked_entry_drags_only_it ... ok
+test app::tests::dragging_the_thumb_keeps_the_hold_on_it ... ok
 test app::tests::dragging_the_thumb_scrolls_the_pane_wherever_the_pointer_goes ... ok
-test app::tests::drop_into_subdirectory_of_the_same_pane ... ok
 test app::tests::dragging_the_thumb_moves_the_view_not_the_cursor ... ok
+test app::tests::drop_into_subdirectory_of_the_same_pane ... ok
 test app::tests::drop_action_copy_skips_the_menu ... ok
 test app::tests::enter_and_parent_restore_the_cursor ... ok
 test app::tests::esc_cancels_a_drag ... ok
 test app::tests::esc_ends_a_scrollbar_drag ... ok
-test app::tests::goto_accepts_remote_paths ... ok
 test app::tests::each_pane_has_its_own_terminal_under_it ... ok
+test app::tests::goto_accepts_remote_paths ... ok
+test app::tests::help_and_error_log_open_and_close ... ok
 test app::tests::entries_gone_before_confirming_are_named_and_can_be_skipped ... ok
 test app::tests::holding_the_star_opens_the_menu_and_bookmarks_nothing ... ok
-test app::tests::help_and_error_log_open_and_close ... ok
 test app::tests::initial_listing_sorts_dirs_first_and_hides_dot_files ... ok
 test app::tests::invalid_drops_do_nothing ... ok
 test app::tests::jobs_in_conflict_together_are_decided_together ... ok
@@ -490,10 +490,10 @@ test app::tests::help_scroll_stops_at_the_end ... ok
 test app::tests::leaving_the_star_with_the_button_down_does_nothing ... ok
 test app::tests::letter_aliases_navigate_too ... ok
 test app::tests::listing_error_is_shown_in_the_pane_and_logged ... ok
-test app::tests::leaving_an_endpoint_pauses_its_jobs_until_it_is_shown_again ... ok
-test app::tests::late_target_check_does_not_replace_an_open_dialog ... ok
 test app::tests::login_asks_once_per_server_and_again_after_a_failure ... ok
+test app::tests::leaving_an_endpoint_pauses_its_jobs_until_it_is_shown_again ... ok
 test app::tests::marks_show_in_the_corner_and_clear_with_esc_or_a_blank_click ... ok
+test app::tests::late_target_check_does_not_replace_an_open_dialog ... ok
 test app::tests::messages_go_after_a_while ... ok
 test app::tests::marks_toggle_and_mark_all ... ok
 test app::tests::mkdir_creates_and_selects ... ok
@@ -501,12 +501,12 @@ test app::tests::more_jobs_at_once_start_those_waiting ... ok
 test app::tests::mkdir_rejects_existing_and_slash ... ok
 test app::tests::move_across_remotes_warns ... ok
 test app::tests::moved_directory_source_is_removed ... ok
-test app::tests::a_dialog_holds_the_refresh_until_it_closes ... ok
+test app::tests::names_differing_only_in_case_conflict ... ok
 test app::tests::names_that_lead_out_of_a_directory_are_left_out ... ok
 test app::tests::nothing_selected_on_parent_row ... ok
-test app::tests::names_differing_only_in_case_conflict ... ok
 test app::tests::nothing_to_scroll_means_a_click_on_the_border_is_an_ordinary_one ... ok
 test app::tests::number_keys_focus_the_windows_named_in_their_corners ... ok
+test app::tests::a_dialog_holds_the_refresh_until_it_closes ... ok
 test app::tests::only_a_refresh_asked_for_is_shown ... ok
 test app::tests::only_a_server_not_reached_shows_its_host ... ok
 test app::tests::overwrite_all_copies_everything ... ok
@@ -520,12 +520,12 @@ test app::tests::quit_with_a_job_that_cannot_resume_asks_and_q_again_pauses_it .
 test app::tests::quit_with_jobs_that_resume_is_immediate ... ok
 test app::tests::quit_without_jobs_is_immediate ... ok
 test app::tests::remote_picker_filters_and_switches ... ok
-test app::tests::one_listing_per_pane_in_flight ... ok
+test app::tests::rename_file_and_directory ... ok
 test app::tests::right_click_takes_the_cursor_and_the_focus_to_the_row ... ok
+test app::tests::one_listing_per_pane_in_flight ... ok
 test app::tests::shift_click_and_alt_click_mark_a_range ... ok
 test app::tests::size_sort_puts_largest_files_first ... ok
 test app::tests::slow_second_click_is_not_a_double_click ... ok
-test app::tests::rename_file_and_directory ... ok
 test app::tests::ssh_errors_get_a_login_hint ... ok
 test app::tests::sort_filter_and_hidden_files ... ok
 test app::tests::ssh_passwords_can_be_remembered ... ok
@@ -687,15 +687,15 @@ test rclone::system_ssh::tests::a_key_accepted_on_first_use_is_pinned_in_rclone_
 test rclone::login_script::tests::a_script_does_not_hold_the_login ... ok
 test rclone::system_ssh::tests::algorithm_lists_become_ssh_options ... ok
 test rclone::system_ssh::tests::connection_string_params ... ok
-test rclone::system_ssh::tests::a_stalled_login_is_given_up ... ok
+test rclone::system_ssh::tests::falling_back_keeps_checking_host_keys ... ok
 test rclone::system_ssh::tests::host_key_changes_are_not_fallen_back_from ... ok
 test rclone::system_ssh::tests::host_key_questions_are_confirmations ... ok
-test rclone::system_ssh::tests::falling_back_keeps_checking_host_keys ... ok
+test rclone::system_ssh::tests::no_socket_dir_keeps_checking_host_keys ... ok
 test rclone::system_ssh::tests::openssh_versions ... ok
 test rclone::system_ssh::tests::options_become_ssh_arguments ... ok
 test rclone::system_ssh::tests::options_ssh_takes_over_leave_the_fs ... ok
+test rclone::system_ssh::tests::a_stalled_login_is_given_up ... ok
 test rclone::system_ssh::tests::passwords_are_remembered_after_a_login ... ok
-test rclone::system_ssh::tests::quoted_values_split_back_unchanged ... ok
 test rclone::system_ssh::tests::quoting_for_rclone ... ok
 test rclone::system_ssh::tests::refused_conf_secrets_are_explained ... ok
 test rclone::system_ssh::tests::remembered_passwords_answer_only_this_logins_password_question ... ok
@@ -710,7 +710,7 @@ test rclone::system_ssh::tests::transfers_forward_nothing_and_settings_keep_mast
 test rclone::system_ssh::tests::unreadable_secrets_are_asked_for_saying_why ... ok
 test rclone::system_ssh::tests::untouched_fs_strings ... ok
 test rclone::system_ssh::tests::what_ssh_says_tells_why_it_asks_again ... ok
-test rclone::system_ssh::tests::no_socket_dir_keeps_checking_host_keys ... ok
+test rclone::system_ssh::tests::quoted_values_split_back_unchanged ... ok
 test rclone::system_ssh::tests::whose_question ... ok
 test rsync::tests::the_fs_root_is_joined_as_rclone_joins_it ... ok
 test server::tests::a_connection_string_keeps_its_other_options ... ok
@@ -733,7 +733,7 @@ test state::tests::a_server_is_saved_without_its_password ... ok
 test state::tests::jobs_come_back_as_saved_and_no_jobs_remove_the_file ... ok
 test state::tests::the_queue_is_held_by_one_rse_at_a_time ... ok
 test terminal::tests::a_directory_becomes_the_panes_path ... ok
-test rclone::heartbeat::tests::the_watcher_tells_an_unanswered_keepalive_and_its_end ... ok
+test terminal::tests::a_process_says_where_it_is ... ok
 test terminal::tests::cd_is_quoted_for_the_shell ... ok
 test terminal::tests::directories_join_the_root ... ok
 test terminal::tests::keys_become_xterm_bytes ... ok
@@ -747,53 +747,53 @@ test ui::panes::tests::a_full_line_takes_no_characters_of_no_width ... ok
 test ui::panes::tests::breadcrumb_joins_the_levels ... ok
 test ui::panes::tests::long_breadcrumb_shows_only_the_current_directory ... ok
 test ui::panes::tests::wrap_breaks_on_words_and_cuts_long_ones ... ok
-test terminal::tests::a_process_says_where_it_is ... ok
-test ui::tests::a_job_without_a_total_shows_what_it_has_listed ... ok
 test rclone::system_ssh::tests::whether_a_server_has_rsync ... ok
-test rclone::heartbeat::tests::the_watcher_ends_a_wait_whose_answer_the_log_lost ... ok
-test ui::tests::cut_queue_hints_end_in_a_reverse_ellipsis ... ok
+test ui::tests::a_job_without_a_total_shows_what_it_has_listed ... ok
 test ui::tests::a_double_click_shows_a_jobs_details_and_its_redos_as_a_tree ... ok
+test ui::tests::a_login_terminal ... ok
+test ui::tests::cut_queue_hints_end_in_a_reverse_ellipsis ... ok
 test ui::tests::a_server_not_reached_in_chinese ... ok
 test ui::tests::delete_confirmation_dialog ... ok
-test ui::tests::every_hint_has_a_priority ... ok
 test ui::tests::empty_queue_shows_idle ... ok
-test ui::tests::a_login_terminal ... ok
+test ui::tests::every_hint_has_a_priority ... ok
+test rclone::heartbeat::tests::the_watcher_tells_an_unanswered_keepalive_and_its_end ... ok
+test ui::tests::delete_confirmation_and_help_in_chinese ... ok
 test ui::tests::failed_and_done_jobs ... ok
 test ui::tests::focused_queue_expands_with_current_file ... ok
 test ui::tests::job_details_in_chinese ... ok
-test ui::tests::delete_confirmation_and_help_in_chinese ... ok
 test ui::tests::long_path_keeps_name_column_and_ellipsizes_title ... ok
-test ui::tests::main_screen_160x30_shows_times ... ok
-test ui::tests::help_is_always_among_the_hints ... ok
 test ui::tests::long_remote_filter_scrolls_inside_the_picker ... ok
+test ui::tests::help_is_always_among_the_hints ... ok
 test ui::tests::main_screen_80x24 ... ok
+test ui::tests::main_screen_160x30_shows_times ... ok
 test ui::tests::main_screen_in_chinese ... ok
-test ui::tests::pane_names_follow_a_swap ... ok
-test ui::tests::overwrite_mode_row_in_chinese ... ok
 test ui::tests::narrow_panes_hide_the_time_column ... ok
-test ui::tests::the_readmes_show_the_screen_as_rse_draws_it ... ok
+test ui::tests::overwrite_mode_row_in_chinese ... ok
+test ui::tests::pane_names_follow_a_swap ... ok
 test ui::tests::r_redoes_a_done_job_and_marks_it_redone ... ok
-test ui::tests::tiny_terminal_does_not_panic ... ok
 test ui::tests::settings_page ... ok
+test ui::tests::the_readmes_show_the_screen_as_rse_draws_it ... ok
+test ui::tests::settings_page_on_a_wide_screen ... ok
+test ui::text::tests::emoji_and_control_characters_match_the_drawn_width ... ok
 test ui::text::tests::extension_rules ... ok
 test ui::text::tests::middle_ellipsis_keeps_both_ends ... ok
-test ui::tests::wide_file_names_line_up ... ok
-test ui::text::tests::sizes_and_durations ... ok
 test ui::text::tests::name_ellipsis_keeps_extension ... ok
-test ui::text::tests::emoji_and_control_characters_match_the_drawn_width ... ok
+test ui::text::tests::sizes_and_durations ... ok
+test ui::text::tests::time_in_given_zone ... ok
 test ui::text::tests::what_cannot_be_seen_is_shown_as_a_mark ... ok
 test ui::text::tests::wide_characters_count_double ... ok
-test ui::text::tests::time_in_given_zone ... ok
-test ui::tests::settings_page_on_a_wide_screen ... ok
+test ui::tests::wide_file_names_line_up ... ok
+test ui::tests::tiny_terminal_does_not_panic ... ok
+test rclone::heartbeat::tests::the_watcher_ends_a_wait_whose_answer_the_log_lost ... ok
 
-test result: ok. 398 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.34s
+test result: ok. 398 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.69s
 
 [1m[92m     Running[0m unittests src/main.rs (target/llvm-cov-target/debug/build/rse/7cfebb6f1c192920/out/rse-7cfebb6f1c192920)
 
 running 5 tests
-test tests::the_sigwinch_handler_is_installed_before_go_starts ... ok
 test tests::a_single_local_path_opens_on_the_left ... ok
 test tests::a_single_remote_opens_on_the_right ... ok
+test tests::the_sigwinch_handler_is_installed_before_go_starts ... ok
 test tests::two_locations_keep_their_order ... ok
 test tests::the_manuals_cover_the_options_settings_and_keys ... ok
 
@@ -802,24 +802,24 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[92m     Running[0m tests/addresses.rs (target/llvm-cov-target/debug/build/rse/8121ecf3f89b0432/out/addresses-8121ecf3f89b0432)
 
 running 1 test
-2027/01/02 01:01:18 ERROR : rc: "operations/list": error: read metadata failed: 401 Unauthorized
+2027/01/02 10:58:38 ERROR : rc: "operations/list": error: read metadata failed: 401 Unauthorized
 test webdav_with_a_password ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
 [1m[92m     Running[0m tests/cancel.rs (target/llvm-cov-target/debug/build/rse/fa2ecd884d1ec1cd/out/cancel-fa2ecd884d1ec1cd)
 
 running 2 tests
-2027/01/02 01:01:18 NOTICE: Bandwidth limit set to {8Mi 8Mi}
-2027/01/02 01:01:18 NOTICE: Bandwidth limit set to {8Mi 8Mi}
-2027/01/02 01:01:23 ERROR : big.bin: Failed to copy: failed to update memory object: context canceled
-2027/01/02 01:01:23 ERROR : big.bin: Not deleting source as copy failed: failed to update memory object: context canceled
-2027/01/02 01:01:23 ERROR : cancel-move: error listing: directory not found
-2027/01/02 01:01:23 ERROR : rc: "operations/list": error: error in ListJSON: directory not found
+2027/01/02 10:58:38 NOTICE: Bandwidth limit set to {8Mi 8Mi}
+2027/01/02 10:58:38 NOTICE: Bandwidth limit set to {8Mi 8Mi}
+2027/01/02 10:58:44 ERROR : big.bin: Failed to copy: failed to update memory object: context canceled
+2027/01/02 10:58:44 ERROR : big.bin: Not deleting source as copy failed: failed to update memory object: context canceled
+2027/01/02 10:58:45 ERROR : cancel-move: error listing: directory not found
+2027/01/02 10:58:45 ERROR : rc: "operations/list": error: error in ListJSON: directory not found
 test cancelled_transfers_leave_only_partial_files ... ok
 test shutdown_stops_running_jobs ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.70s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.32s
 
 [1m[92m     Running[0m tests/concurrency.rs (target/llvm-cov-target/debug/build/rse/535c68b226f16eed/out/concurrency-535c68b226f16eed)
 
@@ -827,7 +827,7 @@ running 2 tests
 test many_threads_get_their_own_results ... ok
 test stats_latency_is_independent_of_concurrent_listing ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.13s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.49s
 
 [1m[92m     Running[0m tests/install_scripts.rs (target/llvm-cov-target/debug/build/rse/e19d13aa2421b37c/out/install_scripts-e19d13aa2421b37c)
 
@@ -836,7 +836,7 @@ test a_bad_option_an_unwritable_prefix_or_a_missing_program_stops_it ... ok
 test destdir_stages_and_uninstall_takes_the_same_options ... ok
 test install_and_uninstall_under_each_posix_shell ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
 
 [1m[92m     Running[0m tests/installed_rclone.rs (target/llvm-cov-target/debug/build/rse/7461e5fb6dad7b65/out/installed_rclone-7461e5fb6dad7b65)
 
@@ -847,142 +847,142 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[92m     Running[0m tests/listing_jobs.rs (target/llvm-cov-target/debug/build/rse/3dcf12c435120d60/out/listing_jobs-3dcf12c435120d60)
 
 running 2 tests
-2027/01/02 01:01:31 ERROR : error listing: directory not found
+2027/01/02 10:58:50 ERROR : error listing: directory not found
 test a_listing_job_lists_a_directory_and_tells_of_a_missing_one ... ok
-2027/01/02 01:01:32 ERROR : error listing: error listing "": failed to readDir: Get "http://127.0.0.1:46809/": context canceled
+2027/01/02 10:58:51 ERROR : error listing: error listing "": failed to readDir: Get "http://127.0.0.1:40657/": context canceled
 test a_listing_of_a_server_that_never_answers_is_stopped ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
 
 [1m[92m     Running[0m tests/rclone_ops.rs (target/llvm-cov-target/debug/build/rse/2e4729ac06e5178a/out/rclone_ops-2e4729ac06e5178a)
 
 running 11 tests
+test copy_overwrites_an_existing_file ... ok
 test copy_file_and_directory_locally ... ok
 test delete_file_and_purge_directory ... ok
-test copy_overwrites_an_existing_file ... ok
+2027/01/02 10:58:51 ERROR : definitely/not/here/x1: error listing: directory not found
+2027/01/02 10:58:51 ERROR : rc: "operations/list": error: error in ListJSON: directory not found
+test listing_reports_errors_for_missing_directories ... ok
+2027/01/02 10:58:51 ERROR : rc: "operations/rmdir": error: stat /tmp/.tmpPNXgwe/d: no such file or directory
+2027/01/02 10:58:51 ERROR : rc: "operations/movefile": error: object not found
+test mkdir_and_rename_on_the_browse_workers ... ok
 test copy_to_memory_backend_and_back ... ok
 test directory_copy_merges_into_existing ... ok
-2027/01/02 01:01:32 ERROR : definitely/not/here/x1: error listing: directory not found
-2027/01/02 01:01:32 ERROR : rc: "operations/list": error: error in ListJSON: directory not found
-test listing_reports_errors_for_missing_directories ... ok
 test failures_carry_rclones_error ... ok
-2027/01/02 01:01:32 ERROR : rc: "operations/rmdir": error: stat /tmp/.tmpONI8wX/d: no such file or directory
-2027/01/02 01:01:32 ERROR : rc: "operations/rmdir": error: remove /tmp/.tmp1Gt5g2/d: directory not empty
+2027/01/02 10:58:51 ERROR : rc: "operations/rmdir": error: remove /tmp/.tmp4XLzQp/d: directory not empty
 test remove_empty_dir_refuses_a_non_empty_directory ... ok
-2027/01/02 01:01:32 ERROR : rc: "operations/movefile": error: object not found
-test mkdir_and_rename_on_the_browse_workers ... ok
-test move_file_and_directory_removes_the_source ... ok
-2027/01/02 01:01:32 ERROR : rc: "operations/rmdir": error: stat /tmp/.tmptSB5IH/d: no such file or directory
+2027/01/02 10:58:51 ERROR : rc: "operations/rmdir": error: stat /tmp/.tmpaIRZpC/d: no such file or directory
 test move_between_backends ... ok
+test move_file_and_directory_removes_the_source ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
 
 [1m[92m     Running[0m tests/resume.rs (target/llvm-cov-target/debug/build/rse/2a4a2a7ade3fdc31/out/resume-2a4a2a7ade3fdc31)
 
 running 1 test
-2027/01/02 01:01:32 NOTICE: Bandwidth limit set to {4Mi 4Mi}
-2027/01/02 01:01:33 NOTICE: box{nQYDb}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:35 NOTICE: Bandwidth limit reset to unlimited
+2027/01/02 10:58:51 NOTICE: Bandwidth limit set to {4Mi 4Mi}
+2027/01/02 10:58:51 NOTICE: box{HGJRQ}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:53 NOTICE: Bandwidth limit reset to unlimited
 test upload_to_sftp_over_system_ssh_resumes_after_stop ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.31s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.89s
 
 [1m[92m     Running[0m tests/rsync.rs (target/llvm-cov-target/debug/build/rse/fd406a8150f982a2/out/rsync-fd406a8150f982a2)
 
 running 7 tests
-2027/01/02 01:01:41 ERROR : rc: "operations/list": error: couldn't parse known_hosts_file: open /tmp/.tmpLa92vK/known_hosts: no such file or directory
-2027/01/02 01:01:41 NOTICE: :sftp{BZ654}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:41 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 ERROR : rc: "operations/list": error: couldn't parse known_hosts_file: open /tmp/.tmpeUfXjo/known_hosts: no such file or directory
+2027/01/02 10:58:59 NOTICE: :sftp{m40y7}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test a_tree_on_a_server_without_a_shell_is_removed_over_sftp ... ok
-2027/01/02 01:01:41 NOTICE: :sftp{JMDxj}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: :sftp{UvSPU}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
 test a_server_that_comes_up_is_used_with_rsync_once_tried_again ... ok
-2027/01/02 01:01:41 NOTICE: :sftp{l97Z5}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: :sftp{rQwCx}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: :sftp{JLxwx}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test an_inline_certificate_logs_in_through_the_system_ssh ... ok
-2027/01/02 01:01:41 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: :sftp{nk4bI}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:41 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: :sftp{buoQJ}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:58:59 NOTICE: :sftp{fBhOH}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:58:59 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:59:00 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:00 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test pinned_host_keys_are_checked_by_the_system_ssh ... ok
-2027/01/02 01:01:41 NOTICE: :sftp{aKQYg}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:41 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:41 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:00 NOTICE: :sftp{01Eul}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:00 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:00 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test an_inline_key_logs_in_through_a_private_agent ... ok
-2027/01/02 01:01:49 NOTICE: :sftp{Uy7_n}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:49 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:49 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:49 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:07 NOTICE: :sftp{33ti5}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:07 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:59:07 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:07 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test rsync_through_the_master_connection ... ok
 test rsync_between_two_servers ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.96s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.75s
 
 [1m[92m     Running[0m tests/sftp_ssh.rs (target/llvm-cov-target/debug/build/rse/5c51b679ddb34926/out/sftp_ssh-5c51b679ddb34926)
 
 running 7 tests
-2027/01/02 01:01:57 NOTICE: box{b4xX9}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:57 ERROR : sftp://runner@:22//tmp/.tmpXgUCVY/served: Discarding closed SSH connection: exit status 255
-2027/01/02 01:01:58 ERROR : sftp://runner@:22//tmp/.tmpXgUCVY/served: Discarding closed SSH connection: exit status 255
-test a_login_script_answers_for_the_user ... ok
 test a_terminal_runs_the_login_shell_through_the_master ... ok
-2027/01/02 01:01:59 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:59 NOTICE: :sftp{NSCUU}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:59 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:01:59 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:59 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
-2027/01/02 01:01:59 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:01:59 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:00 NOTICE: badkey: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 ERROR : rc: "operations/list": error: NewFs: couldn't initialise SFTP: error receiving version packet from server: server unexpectedly closed connection: unexpected EOF
-test browse_and_copy_over_openssh ... ok
-2027/01/02 01:02:11 ERROR : rc: "operations/list": error: NewFs: couldn't connect SSH: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain
-2027/01/02 01:02:11 NOTICE: box{Tyreq}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 NOTICE: box{Tyreq}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 NOTICE: box{Tyreq}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 NOTICE: box{Tyreq}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 NOTICE: :sftp{dyJvN}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:11 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
-2027/01/02 01:02:12 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
-2027/01/02 01:02:12 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:16 NOTICE: box{CLoYP}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:16 ERROR : sftp://runner@:22//tmp/.tmpWsBOkt/served: Discarding closed SSH connection: exit status 255
+2027/01/02 10:59:17 ERROR : sftp://runner@:22//tmp/.tmpWsBOkt/served: Discarding closed SSH connection: exit status 255
+test a_login_script_answers_for_the_user ... ok
+2027/01/02 10:59:17 ERROR : rc: "operations/list": error: NewFs: couldn't connect SSH: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain
+2027/01/02 10:59:17 NOTICE: box{FatIm}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: box{FatIm}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: box{FatIm}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: box{FatIm}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: :sftp{FBKda}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:59:17 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:17 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
 test builtin_sftp_remotes_share_one_system_ssh_login ... ok
-2027/01/02 01:02:12 NOTICE: stored{085FW}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:12 NOTICE: asked{kbPmE}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:13 NOTICE: unobscured{085FW}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
-2027/01/02 01:02:13 NOTICE: wrong{085FW}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:17 NOTICE: :sftp{Zvx4v}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:18 NOTICE: Can't save config "shell_type" for on the fly backend ":sftp"
+2027/01/02 10:59:18 NOTICE: Can't save config "md5sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:18 NOTICE: Can't save config "sha1sum_command" for on the fly backend ":sftp"
+2027/01/02 10:59:18 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:18 NOTICE: viassh: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:18 NOTICE: badkey: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:29 ERROR : rc: "operations/list": error: NewFs: couldn't initialise SFTP: error receiving version packet from server: server unexpectedly closed connection: unexpected EOF
+test browse_and_copy_over_openssh ... ok
+2027/01/02 10:59:30 NOTICE: stored{tTIgA}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:30 NOTICE: asked{uRiV9}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:30 NOTICE: unobscured{tTIgA}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:31 NOTICE: wrong{tTIgA}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
 test passphrases_come_from_rclone_conf_or_the_user ... ok
-2027/01/02 01:02:18 ERROR : rc: "operations/list": error: couldn't connect to ssh-agent: SSH agent requested but SSH_AUTH_SOCK not-specified
+2027/01/02 10:59:36 ERROR : rc: "operations/list": error: couldn't connect to ssh-agent: SSH agent requested but SSH_AUTH_SOCK not-specified
 test ssh_says_why_it_asks_again ... ok
-2027/01/02 01:02:18 NOTICE: box{_1mX0}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
+2027/01/02 10:59:36 NOTICE: box{r63BJ}: No host key validation is being performed. Set known_hosts_file (to "none" to silence this notice) or use --sftp-pin-host-key to enable it. See: https://rclone.org/sftp/#host-key-validation
 test the_keepalives_of_a_silent_server_are_told_until_ssh_gives_up ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.69s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.60s
 
 [1m[92m     Running[0m tests/startup.rs (target/llvm-cov-target/debug/build/rse/09e04ed485d38579/out/startup-09e04ed485d38579)
 
 running 10 tests
-2027/01/02 01:02:24 ERROR : Couldn't decrypt configuration, most likely wrong password.
-2027/01/02 01:02:24 CRITICAL: Failed to load config file "/tmp/.tmpmJ50mu/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
-2027/01/02 01:02:24 ERROR : rc: job 4 panic: fatal error: Failed to load config file "/tmp/.tmpmJ50mu/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
+2027/01/02 10:59:41 ERROR : Couldn't decrypt configuration, most likely wrong password.
+2027/01/02 10:59:41 CRITICAL: Failed to load config file "/tmp/.tmpmJwyS3/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
+2027/01/02 10:59:41 ERROR : rc: job 4 panic: fatal error: Failed to load config file "/tmp/.tmpmJwyS3/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
 goroutine 17 [running, locked to thread]:
 runtime/debug.Stack()
 	runtime/debug/stack.go:26 +0x5e
 github.com/rclone/rclone/fs/rc/jobs.(*Job).run.func1()
 	github.com/rclone/rclone@v1.75.2/fs/rc/jobs/job.go:114 +0x45
-panic({0x564dc5766f00?, 0x11642ba1850?})
+panic({0x557e85667f00?, 0x1bee299127d0?})
 	runtime/panic.go:860 +0x13a
-github.com/rclone/rclone/fs.panicIfRcJob({0x0, 0x0}, {0x564dc15805c0, 0x21}, {0x116421457a0, 0x2, 0x2})
+github.com/rclone/rclone/fs.panicIfRcJob({0x0, 0x0}, {0x557e814815c0, 0x21}, {0x1bee298117a0, 0x2, 0x2})
 	github.com/rclone/rclone@v1.75.2/fs/log.go:241 +0x1b9
-github.com/rclone/rclone/fs.Fatalf({0x0, 0x0}, {0x564dc15805c0, 0x21}, {0x116421457a0, 0x2, 0x2})
+github.com/rclone/rclone/fs.Fatalf({0x0, 0x0}, {0x557e814815c0, 0x21}, {0x1bee298117a0, 0x2, 0x2})
 	github.com/rclone/rclone@v1.75.2/fs/log.go:260 +0xb0
 github.com/rclone/rclone/fs/config.LoadedData()
 	github.com/rclone/rclone@v1.75.2/fs/config/config.go:378 +0x1b3
@@ -990,31 +990,31 @@ github.com/rclone/rclone/fs/config.GetRemotes()
 	github.com/rclone/rclone@v1.75.2/fs/config/config.go:484 +0x251
 github.com/rclone/rclone/fs/config.GetRemoteNames()
 	github.com/rclone/rclone@v1.75.2/fs/config/config.go:504 +0x1f
-github.com/rclone/rclone/fs/config.rcListRemotes({0x564dc5de6101?, 0x11642145b10?}, 0x564dc3361e33?)
+github.com/rclone/rclone/fs/config.rcListRemotes({0x557e85ce7101?, 0x1bee29811b10?}, 0x557e83262e33?)
 	github.com/rclone/rclone@v1.75.2/fs/config/rc.go:108 +0x17
-github.com/rclone/rclone/fs/rc/jobs.(*Job).run(0x116427ee3c0, {0x564dc5ef2f78?, 0x116427cb8f0?}, 0x564dc6300720?, 0x564dc5767300?)
+github.com/rclone/rclone/fs/rc/jobs.(*Job).run(0x1bee29240a80, {0x557e85df3f78?, 0x1bee29b299b0?}, 0x557e86201720?, 0x557e85668300?)
 	github.com/rclone/rclone@v1.75.2/fs/rc/jobs/job.go:118 +0x5f
-github.com/rclone/rclone/fs/rc/jobs.(*Jobs).NewJob(0x564dc601b440, {0x564dc5ef2ed0, 0x564dc6300720}, 0x564dc5ead4a0, 0x116427cb830)
+github.com/rclone/rclone/fs/rc/jobs.(*Jobs).NewJob(0x557e85f1c440, {0x557e85df3ed0, 0x557e86201720}, 0x557e85dae4a0, 0x1bee29b298f0)
 	github.com/rclone/rclone@v1.75.2/fs/rc/jobs/job.go:309 +0x705
 github.com/rclone/rclone/fs/rc/jobs.NewJob(...)
 	github.com/rclone/rclone@v1.75.2/fs/rc/jobs/job.go:319
-github.com/rclone/rclone/librclone/librclone.RPC({0x116427c91b8, 0x12}, {0x116429dd3a0, 0x2})
+github.com/rclone/rclone/librclone/librclone.RPC({0x1bee29b82ea0, 0x12}, {0x1bee291828f0, 0x2})
 	github.com/rclone/rclone@v1.75.2/librclone/librclone/librclone.go:117 +0x48a
-main.RcloneRPC(0x7f2db0001070?, 0x7f2db00010c0)
+main.RcloneRPC(0x7fb00c001070?, 0x7fb00c0010c0)
 	github.com/lutianyu2001/remote-sync-explorer/librclone-rse/main.go:60 +0x4f
-2027/01/02 01:02:24 ERROR : rc: "config/listremotes": error: panic received: fatal error: Failed to load config file "/tmp/.tmpmJ50mu/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
+2027/01/02 10:59:41 ERROR : rc: "config/listremotes": error: panic received: fatal error: Failed to load config file "/tmp/.tmpmJwyS3/rclone.conf": unable to decrypt configuration and not allowed to ask for password - set RCLONE_CONFIG_PASS to your configuration password
 test encrypted_config_needs_unlocking ... ok
 test an_rcd_elsewhere_over_plain_http_is_refused ... ok
 test bad_config_file_is_an_error ... ok
 test env_password_unlocks_the_config ... ok
-test forget_password_deletes_a_remembered_one ... ok
 test locked_config_is_reported_before_the_interface_starts ... ok
+test forget_password_deletes_a_remembered_one ... ok
 test language_in_the_config_file_applies_from_the_command_line_on ... ok
 test version_names_both_versions ... ok
 test command_line_help_and_errors_follow_the_language ... ok
 test printing_into_a_closed_pipe_is_no_error ... ok
 
-test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
 
 $ cargo +nightly-2026-10-28 llvm-cov report --html
 
