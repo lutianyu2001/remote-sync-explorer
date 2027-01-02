@@ -27,8 +27,10 @@ const MODULES: &[&str] = &[
 /// What the tests are built with: here `--lib` without the default features, which bring
 /// in librclone.
 pub const BUILD: &[&str] = &["--no-default-features", "--lib"];
-/// Tests too slow under Miri: the exhaustive base64 test.
-const SKIP: &[&str] = &["base64_round_trips_every_short_input"];
+/// Tests too slow under Miri (the exhaustive base64 test), and one that starts a process,
+/// which Miri cannot: it asks the local disk's `/bin/sh` whether it is there.
+const SKIP: &[&str] =
+    &["base64_round_trips_every_short_input", "deletes_and_moves_inside_the_local_disk_run_there"];
 
 pub fn run(root: &Path) -> Result<(), String> {
     // Filters that match nothing run nothing, and pass.
