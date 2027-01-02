@@ -1,6 +1,6 @@
-result: failed: no test to run: list them in xtask/src/tasks/asan.rs
-started: 2027-01-02 00:59 UTC
-seconds: 0
-commit: 5d1e6b9fec0131f456d90e1104e770a7a10773b5
+result: succeeded
+started: 2027-01-02 05:19 UTC
+seconds: 111
+commit: d59106eb384896a2f17f4cf31f89b13941037b1d
 args: 
 tools: nightly-2026-10-28
