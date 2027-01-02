@@ -29,7 +29,7 @@ pub const BUILD: &[&str] = &[
 ];
 /// The tests run, as test-name filters: the modules end in `::`, since a filter matches any
 /// part of a name. Here every test of BUILD's.
-const FILTER: &[&str] = &[];
+const FILTER: &[&str] = &[""];
 
 /// The hosts `AddressSanitizer` runs on here: Rust supports it on more, but these are the ones
 /// its runtime is known to work on without building the standard library.
