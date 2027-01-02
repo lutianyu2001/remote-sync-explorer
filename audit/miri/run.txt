@@ -1,6 +1,6 @@
-result: failed: cargo +nightly-2026-10-28 miri test --locked --no-default-features --lib -- rclone::obscure:: rclone::ssh_passwords:: config:: jobs:: event:: keymap:: location:: endpoint:: ui::text:: ui::panes::tests:: hitmap:: state:: engine:: --skip base64_round_trips_every_short_input: exit status: 1
-started: 2027-01-02 00:59 UTC
-seconds: 858
-commit: 5d1e6b9fec0131f456d90e1104e770a7a10773b5
+result: succeeded
+started: 2027-01-02 05:24 UTC
+seconds: 1056
+commit: c9635121f043b4b961e143892df5469baad6ba94
 args: 
 tools: nightly-2026-10-28

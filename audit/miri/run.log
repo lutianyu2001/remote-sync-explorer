@@ -2,18 +2,18 @@ $ cargo +nightly-2026-10-28 miri setup
 Preparing a sysroot for Miri (target: x86_64-unknown-linux-gnu)...
 [1m[92m    Updating[0m crates.io index
 [1m[92m Downloading[0m crates ...
-[1m[92m  Downloaded[0m foldhash v0.2.0
-[1m[92m  Downloaded[0m cfg-if v1.0.4
+[1m[92m  Downloaded[0m getopts v0.2.24
 [1m[92m  Downloaded[0m adler2 v2.0.1
+[1m[92m  Downloaded[0m cfg-if v1.0.4
+[1m[92m  Downloaded[0m rustc-literal-escaper v0.0.8
+[1m[92m  Downloaded[0m foldhash v0.2.0
 [1m[92m  Downloaded[0m rustc-demangle v0.1.28
-[1m[92m  Downloaded[0m object v0.39.1
 [1m[92m  Downloaded[0m addr2line v0.27.1
 [1m[92m  Downloaded[0m miniz_oxide v0.9.1
 [1m[92m  Downloaded[0m memchr v2.8.3
-[1m[92m  Downloaded[0m gimli v0.34.0
-[1m[92m  Downloaded[0m getopts v0.2.24
-[1m[92m  Downloaded[0m rustc-literal-escaper v0.0.8
 [1m[92m  Downloaded[0m hashbrown v0.17.1
+[1m[92m  Downloaded[0m gimli v0.34.0
+[1m[92m  Downloaded[0m object v0.39.1
 [1m[92m  Downloaded[0m libc v0.2.191
 [1m[92m   Compiling[0m compiler_builtins v0.1.160 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
 [1m[92m   Compiling[0m core v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
@@ -23,8 +23,8 @@ Preparing a sysroot for Miri (target: x86_64-unknown-linux-gnu)...
 [1m[92m   Compiling[0m test v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/test)
 [1m[92m   Compiling[0m rustc-std-workspace-core v1.99.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-core)
 [1m[92m   Compiling[0m alloc v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
-[1m[92m   Compiling[0m memchr v2.8.3
 [1m[92m   Compiling[0m adler2 v2.0.1
+[1m[92m   Compiling[0m memchr v2.8.3
 [1m[92m   Compiling[0m rustc-demangle v0.1.28
 [1m[92m   Compiling[0m cfg-if v1.0.4
 [1m[92m   Compiling[0m rustc-literal-escaper v0.0.8
@@ -33,182 +33,182 @@ Preparing a sysroot for Miri (target: x86_64-unknown-linux-gnu)...
 [1m[92m   Compiling[0m panic_abort v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_abort)
 [1m[92m   Compiling[0m panic_unwind v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_unwind)
 [1m[92m   Compiling[0m gimli v0.34.0
+[1m[92m   Compiling[0m std_detect v0.1.5 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std_detect)
 [1m[92m   Compiling[0m miniz_oxide v0.9.1
 [1m[92m   Compiling[0m hashbrown v0.17.1
-[1m[92m   Compiling[0m std_detect v0.1.5 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std_detect)
 [1m[92m   Compiling[0m addr2line v0.27.1
 [1m[92m   Compiling[0m rustc-std-workspace-std v1.99.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-std)
 [1m[92m   Compiling[0m proc_macro v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/proc_macro)
 [1m[92m   Compiling[0m getopts v0.2.24
 [1m[92m   Compiling[0m sysroot v0.0.0 (~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/sysroot)
-[1m[92m   Compiling[0m custom-local-sysroot v0.0.0 (/tmp/rustc-build-sysroot-t4vu0O)
-[1m[92m    Finished[0m `custom_sysroot` profile [optimized] target(s) in 15.00s
+[1m[92m   Compiling[0m custom-local-sysroot v0.0.0 (/tmp/rustc-build-sysroot-R7a8el)
+[1m[92m    Finished[0m `custom_sysroot` profile [optimized] target(s) in 17.09s
 A sysroot for Miri is now available in `~/.cache/miri`.
-$ cargo +nightly-2026-10-28 miri test --locked --no-default-features --lib -- rclone::obscure:: rclone::ssh_passwords:: config:: jobs:: event:: keymap:: location:: endpoint:: ui::text:: ui::panes::tests:: hitmap:: state:: engine:: --skip base64_round_trips_every_short_input
+$ cargo +nightly-2026-10-28 miri test --locked --no-default-features --lib -- rclone::obscure:: rclone::ssh_passwords:: config:: jobs:: event:: keymap:: location:: endpoint:: ui::text:: ui::panes::tests:: hitmap:: state:: engine:: --skip base64_round_trips_every_short_input --skip deletes_and_moves_inside_the_local_disk_run_there
 [1m[92m   Compiling[0m proc-macro2 v1.0.107
 [1m[92m   Compiling[0m unicode-ident v1.0.27
 [1m[92m   Compiling[0m quote v1.0.47
 [1m[92m   Compiling[0m libc v0.2.191
 [1m[92m   Compiling[0m cfg-if v1.0.5
 [1m[92m   Compiling[0m proc-macro-hack v0.5.20+deprecated
-[1m[92m   Compiling[0m itoa v1.0.18
 [1m[92m   Compiling[0m thiserror v2.0.21
-[1m[92m   Compiling[0m allocator-api2 v0.2.21
+[1m[92m   Compiling[0m itoa v1.0.18
 [1m[92m   Compiling[0m bitflags v2.13.2
 [1m[92m   Compiling[0m syn v3.0.9
 [1m[92m   Compiling[0m syn v2.0.119
-[1m[92m   Compiling[0m foldhash v0.2.0
+[1m[92m   Compiling[0m allocator-api2 v0.2.21
 [1m[92m   Compiling[0m equivalent v1.0.3
+[1m[92m   Compiling[0m foldhash v0.2.0
 [1m[92m   Compiling[0m log v0.4.34
-[1m[92m   Compiling[0m hashbrown v0.17.1
 [1m[92m   Compiling[0m errno v0.3.14
-[1m[92m   Compiling[0m shlex v2.0.1
-[1m[92m   Compiling[0m heck v0.5.0
-[1m[92m   Compiling[0m unicode-width v0.2.2
-[1m[92m   Compiling[0m serde_core v1.0.230
-[1m[92m   Compiling[0m rustversion v1.0.23
+[1m[92m   Compiling[0m hashbrown v0.17.1
 [1m[92m   Compiling[0m find-msvc-tools v0.1.15
 [1m[92m   Compiling[0m rustix v1.1.6
+[1m[92m   Compiling[0m shlex v2.0.1
+[1m[92m   Compiling[0m unicode-width v0.2.2
+[1m[92m   Compiling[0m rustversion v1.0.23
+[1m[92m   Compiling[0m serde_core v1.0.230
+[1m[92m   Compiling[0m heck v0.5.0
 [1m[92m   Compiling[0m cc v1.9.0
-[1m[92m   Compiling[0m linux-raw-sys v0.12.1
 [1m[92m   Compiling[0m smallvec v1.16.3
+[1m[92m   Compiling[0m linux-raw-sys v0.12.1
 [1m[92m   Compiling[0m strsim v0.11.1
 [1m[92m   Compiling[0m ident_case v1.0.1
-[1m[92m   Compiling[0m ring v0.17.14
 [1m[92m   Compiling[0m darling_core v0.24.1
-[1m[92m   Compiling[0m parking_lot_core v0.9.12
+[1m[92m   Compiling[0m ring v0.17.14
 [1m[92m   Compiling[0m displaydoc v0.2.7
 [1m[92m   Compiling[0m thiserror-impl v2.0.21
 [1m[92m   Compiling[0m tinystr v0.8.5
 [1m[92m   Compiling[0m unic-langid-impl v0.9.6
 [1m[92m   Compiling[0m unic-langid-macros-impl v0.9.6
+[1m[92m   Compiling[0m parking_lot_core v0.9.12
 [1m[92m   Compiling[0m unicode-segmentation v1.13.3
+[1m[92m   Compiling[0m signal-hook v0.3.18
 [1m[92m   Compiling[0m memchr v2.8.3
 [1m[92m   Compiling[0m version_check v0.9.5
 [1m[92m   Compiling[0m either v1.19.0
-[1m[92m   Compiling[0m signal-hook v0.3.18
-[1m[92m   Compiling[0m itertools v0.14.0
 [1m[92m   Compiling[0m generic-array v0.14.7
 [1m[92m   Compiling[0m convert_case v0.10.0
 [1m[92m   Compiling[0m unic-langid-macros v0.9.6
+[1m[92m   Compiling[0m itertools v0.14.0
+[1m[92m   Compiling[0m darling_macro v0.24.1
 [1m[92m   Compiling[0m castaway v0.2.4
 [1m[92m   Compiling[0m strum_macros v0.28.0
-[1m[92m   Compiling[0m darling_macro v0.24.1
 [1m[92m   Compiling[0m signal-hook-registry v1.4.8
-[1m[92m   Compiling[0m zeroize v1.9.1
 [1m[92m   Compiling[0m static_assertions v1.1.0
-[1m[92m   Compiling[0m ryu v1.0.23
 [1m[92m   Compiling[0m scopeguard v1.2.0
-[1m[92m   Compiling[0m lock_api v0.4.14
-[1m[92m   Compiling[0m compact_str v0.9.1
-[1m[92m   Compiling[0m unicode-truncate v2.0.1
+[1m[92m   Compiling[0m ryu v1.0.23
+[1m[92m   Compiling[0m zeroize v1.9.1
 [1m[92m   Compiling[0m rustls-pki-types v1.15.1
+[1m[92m   Compiling[0m unicode-truncate v2.0.1
+[1m[92m   Compiling[0m compact_str v0.9.1
+[1m[92m   Compiling[0m lock_api v0.4.14
 [1m[92m   Compiling[0m darling v0.24.1
 [1m[92m   Compiling[0m derive_more-impl v2.1.1
 [1m[92m   Compiling[0m unic-langid v0.9.6
+[1m[92m   Compiling[0m strum v0.28.0
 [1m[92m   Compiling[0m kasuari v0.4.13
 [1m[92m   Compiling[0m lru v0.18.5
-[1m[92m   Compiling[0m getrandom v0.2.17
-[1m[92m   Compiling[0m strum v0.28.0
 [1m[92m   Compiling[0m mio v1.2.4
+[1m[92m   Compiling[0m getrandom v0.2.17
+[1m[92m   Compiling[0m untrusted v0.9.0
+[1m[92m   Compiling[0m litrs v1.0.1
+[1m[92m   Compiling[0m indoc v2.0.8
 [1m[92m   Compiling[0m crc32fast v1.5.3
 [1m[92m   Compiling[0m typenum v1.20.1
-[1m[92m   Compiling[0m litrs v1.0.1
 [1m[92m   Compiling[0m httparse v1.10.1
-[1m[92m   Compiling[0m indoc v2.0.8
-[1m[92m   Compiling[0m untrusted v0.9.0
 [1m[92m   Compiling[0m once_cell v1.21.4
-[1m[92m   Compiling[0m instability v0.3.14
 [1m[92m   Compiling[0m document-features v0.2.12
-[1m[92m   Compiling[0m signal-hook-mio v0.2.5
+[1m[92m   Compiling[0m instability v0.3.14
 [1m[92m   Compiling[0m derive_more v2.1.1
+[1m[92m   Compiling[0m signal-hook-mio v0.2.5
 [1m[92m   Compiling[0m ratatui-core v0.1.2
 [1m[92m   Compiling[0m parking_lot v0.12.5
-[1m[92m   Compiling[0m rustc-hash v2.1.3
-[1m[92m   Compiling[0m adler2 v2.0.1
-[1m[92m   Compiling[0m rustls v0.23.46
-[1m[92m   Compiling[0m getrandom v0.4.3
 [1m[92m   Compiling[0m zmij v1.0.23
 [1m[92m   Compiling[0m simd-adler32 v0.3.10
 [1m[92m   Compiling[0m bytes v1.12.1
+[1m[92m   Compiling[0m rustc-hash v2.1.3
+[1m[92m   Compiling[0m getrandom v0.4.3
 [1m[92m   Compiling[0m utf8parse v0.2.2
+[1m[92m   Compiling[0m rustls v0.23.46
+[1m[92m   Compiling[0m adler2 v2.0.1
 [1m[92m   Compiling[0m anstyle-parse v1.0.0
 [1m[92m   Compiling[0m miniz_oxide v0.9.1
-[1m[92m   Compiling[0m rustls-webpki v0.103.16
 [1m[92m   Compiling[0m http v1.5.0
+[1m[92m   Compiling[0m rustls-webpki v0.103.16
 [1m[92m   Compiling[0m type-map v0.5.1
 [1m[92m   Compiling[0m crossterm v0.29.0
 [1m[92m   Compiling[0m line-clipping v0.3.8
-[1m[92m   Compiling[0m serde_json v1.0.157
-[1m[92m   Compiling[0m colorchoice v1.0.5
 [1m[92m   Compiling[0m anstyle v1.0.14
-[1m[92m   Compiling[0m winnow v1.0.4
-[1m[92m   Compiling[0m serde v1.0.230
-[1m[92m   Compiling[0m base64 v0.23.1
-[1m[92m   Compiling[0m crossbeam-utils v0.8.23
 [1m[92m   Compiling[0m subtle v2.6.1
-[1m[92m   Compiling[0m is_terminal_polyfill v1.70.2
+[1m[92m   Compiling[0m serde_json v1.0.157
+[1m[92m   Compiling[0m serde v1.0.230
+[1m[92m   Compiling[0m winnow v1.0.4
 [1m[92m   Compiling[0m anstyle-query v1.1.5
+[1m[92m   Compiling[0m base64 v0.23.1
+[1m[92m   Compiling[0m colorchoice v1.0.5
+[1m[92m   Compiling[0m crossbeam-utils v0.8.23
 [1m[92m   Compiling[0m same-file v1.0.6
+[1m[92m   Compiling[0m is_terminal_polyfill v1.70.2
+[1m[92m   Compiling[0m toml_parser v1.1.5+spec-1.1.0
 [1m[92m   Compiling[0m anstream v1.0.0
 [1m[92m   Compiling[0m walkdir v2.5.0
 [1m[92m   Compiling[0m ureq-proto v0.6.5
-[1m[92m   Compiling[0m toml_parser v1.1.5+spec-1.1.0
 [1m[92m   Compiling[0m ratatui-crossterm v0.1.2
 [1m[92m   Compiling[0m ratatui-widgets v0.3.2
 [1m[92m   Compiling[0m flate2 v1.1.10
 [1m[92m   Compiling[0m intl-memoizer v0.5.3
 [1m[92m   Compiling[0m inout v0.1.4
 [1m[92m   Compiling[0m crypto-common v0.1.7
-[1m[92m   Compiling[0m fluent-langneg v0.13.1
 [1m[92m   Compiling[0m intl_pluralrules v7.0.2
+[1m[92m   Compiling[0m fluent-langneg v0.13.1
 [1m[92m   Compiling[0m webpki-roots v1.0.10
-[1m[92m   Compiling[0m fluent-syntax v0.12.0
 [1m[92m   Compiling[0m serde_spanned v1.1.2
 [1m[92m   Compiling[0m toml_datetime v1.1.2+spec-1.1.0
+[1m[92m   Compiling[0m fluent-syntax v0.12.0
 [1m[92m   Compiling[0m serde_derive v1.0.230
 [1m[92m   Compiling[0m indexmap v2.14.2
-[1m[92m   Compiling[0m anyhow v1.0.104
-[1m[92m   Compiling[0m unicase v2.10.0
 [1m[92m   Compiling[0m librse v0.3.0 (./librse)
+[1m[92m   Compiling[0m unicase v2.10.0
 [1m[92m   Compiling[0m fastrand v2.5.0
+[1m[92m   Compiling[0m anyhow v1.0.104
+[1m[92m   Compiling[0m self_cell v1.3.0
 [1m[92m   Compiling[0m utf8-zero v0.8.1
 [1m[92m   Compiling[0m percent-encoding v2.3.2
-[1m[92m   Compiling[0m arrayvec v0.7.8
 [1m[92m   Compiling[0m clap_lex v1.1.1
-[1m[92m   Compiling[0m self_cell v1.3.0
 [1m[92m   Compiling[0m toml_writer v1.1.3+spec-1.1.0
+[1m[92m   Compiling[0m arrayvec v0.7.8
 [1m[92m   Compiling[0m toml v1.1.8+spec-1.1.0
+[1m[92m   Compiling[0m vte v0.15.0
 [1m[92m   Compiling[0m clap_builder v4.6.7
 [1m[92m   Compiling[0m fluent-bundle v0.16.0
 [1m[92m   Compiling[0m ureq v3.5.0
-[1m[92m   Compiling[0m vte v0.15.0
 [1m[92m   Compiling[0m tempfile v3.27.0
 [1m[92m   Compiling[0m ratatui v0.30.2
 [1m[92m   Compiling[0m cipher v0.4.4
 [1m[92m   Compiling[0m fluent-template-macros v0.15.1
 [1m[92m   Compiling[0m clap_derive v4.6.7
-[1m[92m   Compiling[0m console v0.16.6
 [1m[92m   Compiling[0m rtoolbox v0.0.6
+[1m[92m   Compiling[0m console v0.16.6
 [1m[92m   Compiling[0m rse v0.1.2 (.)
 [1m[92m   Compiling[0m similar v2.7.0
-[1m[92m   Compiling[0m jiff-core v1.0.1
 [1m[92m   Compiling[0m cpufeatures v0.2.17
-[1m[92m   Compiling[0m aes v0.8.4
+[1m[92m   Compiling[0m jiff-core v1.0.1
 [1m[92m   Compiling[0m insta v1.49.0
+[1m[92m   Compiling[0m aes v0.8.4
 [1m[92m   Compiling[0m jiff v1.0.2
 [1m[92m   Compiling[0m clap v4.6.7
-[1m[92m   Compiling[0m rpassword v7.5.4
 [1m[92m   Compiling[0m fluent-templates v0.15.1
+[1m[92m   Compiling[0m rpassword v7.5.4
 [1m[92m   Compiling[0m crossbeam-channel v0.5.17
 [1m[92m   Compiling[0m lazyui-ratatui v0.3.0
-[1m[92m   Compiling[0m vt100 v0.18.1
 [1m[92m   Compiling[0m layeredcfg v0.2.1
+[1m[92m   Compiling[0m vt100 v0.18.1
 [1m[92m   Compiling[0m sys-locale v0.3.2
-[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 17.67s
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 20.92s
 [1m[92m     Running[0m unittests src/lib.rs (target/miri/x86_64-unknown-linux-gnu/debug/build/rse/c0751651e9c3a0f8/out/rse-c0751651e9c3a0f8)
 
-running 96 tests
+running 95 tests
 test config::tests::a_full_config_parses ... ok
 test config::tests::a_mistake_in_the_environment_or_on_the_command_line_says_so ... ok
 test config::tests::login_scripts_are_set_for_any_host ... ok
@@ -220,43 +220,91 @@ test endpoint::tests::fs_strings_per_backend ... ok
 test endpoint::tests::logins_and_ports ... ok
 test endpoint::tests::schemes_and_aliases ... ok
 test endpoint::tests::sftp_paths_follow_url_conventions ... ok
-test engine::tests::deletes_and_moves_inside_the_local_disk_run_there ... error: unsupported operation: can't call foreign function `posix_spawnattr_init` on OS `linux`
-   --> ~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/process/unix/unix.rs:706:20
-    |
-706 |             cvt_nz(libc::posix_spawnattr_init(attrs.get()))?;
-    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported operation occurred here
-    |
-    = help: this means the program tried to do something Miri does not support; it does not indicate a bug in the program
-    = note: this is on thread `engine::tests::`
-    = note: stack backtrace:
-            0: std::sys::process::unix::unix::<impl std::sys::process::unix::common::Command>::posix_spawn
-                at ~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/process/unix/unix.rs:706:20: 706:59
-            1: std::sys::process::unix::unix::<impl std::sys::process::unix::common::Command>::spawn
-                at ~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/process/unix/unix.rs:73:28: 73:68
-            2: std::process::Command::spawn
-                at ~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/process.rs:1096:9: 1096:52
-            3: librse::command::probe_command
-                at librse/src/command.rs:319:21: 325:17
-            4: librse::command::probe
-                at librse/src/command.rs:312:5: 312:62
-            5: librse::command::Hosts::has_sh
-                at librse/src/command.rs:261:28: 261:64
-            6: librse::transfer::Engines::host_command
-                at librse/src/transfer.rs:194:9: 194:39
-            7: engine::Engines::host_command
-                at src/engine.rs:118:9: 118:42
-            8: engine::tests::deletes_and_moves_inside_the_local_disk_run_there
-                at src/engine.rs:198:13: 198:76
-            9: engine::tests::deletes_and_moves_inside_the_local_disk_run_there::{closure#0}
-                at src/engine.rs:195:59: 195:59
+test engine::tests::terminals_on_the_local_disk_need_no_ssh ... ok
+test engine::tests::terminals_turned_off_reach_no_server ... ok
+test engine::tests::without_the_system_ssh_rclone_does_everything ... ok
+test hitmap::tests::column_headers_sort ... ok
+test hitmap::tests::dialog_captures_everything ... ok
+test hitmap::tests::rows_account_for_scroll_offset ... ok
+test hitmap::tests::the_scrollbar_is_the_column_right_of_the_entries ... ok
+test hitmap::tests::title_queue_and_hints ... ok
+test jobs::tests::a_cancel_while_pausing_cancels ... ok
+test jobs::tests::a_cancelled_check_makes_room_and_its_answer_is_ignored ... ok
+test jobs::tests::a_failed_check_is_tried_again_and_a_taken_target_is_not ... ok
+test jobs::tests::a_failed_job_has_its_source_checked ... ok
+test jobs::tests::a_failed_job_is_tried_again_after_a_wait_that_doubles ... ok
+test jobs::tests::a_job_whose_source_has_gone_fails_without_retries ... ok
+test jobs::tests::a_paused_job_skips_the_check_and_a_retried_one_does_not ... ok
+test jobs::tests::a_retried_job_waits_for_a_later_one_under_way ... ok
+test jobs::tests::a_start_without_a_free_target_seen_may_replace ... ok
+test jobs::tests::a_taken_target_fails_the_job_until_the_user_chooses ... ok
+test jobs::tests::cancel_queued_is_local_and_running_goes_through_rclone ... ok
+test jobs::tests::chunked_retries_ask_rclone_for_chunks ... ok
+test jobs::tests::clear_removes_only_finished ... ok
+test jobs::tests::concurrency_limit_queues_the_rest ... ok
+test jobs::tests::copies_and_moves_use_the_right_rc_calls ... ok
+test jobs::tests::copy_without_target_fails_instead_of_deleting ... ok
+test jobs::tests::failure_keeps_the_error_and_retry_requeues ... ok
+test jobs::tests::interrupted_by_names_running_jobs_that_cannot_resume ... ok
+test jobs::tests::jobs_run_only_while_their_endpoints_are_shown ... ok
+test jobs::tests::jobs_that_change_one_entry_never_run_at_once ... ok
+test jobs::tests::newest_first_and_waiting_jobs_can_be_retried_or_cancelled ... ok
+test jobs::tests::overwrite_mode_starts_jobs_without_a_check ... ok
+test jobs::tests::pause_all_stops_running_and_keeps_every_job ... ok
+test jobs::tests::progress_updates_running_jobs ... ok
+test jobs::tests::shown_servers_lend_jobs_their_fs_strings ... ok
+test jobs::tests::the_target_is_checked_before_a_job_starts ... ok
+test jobs::tests::touched_directories ... ok
+test jobs::tests::waits_double_up_to_a_limit_or_stay_the_same ... ok
+test keymap::tests::a_key_in_a_sentence_is_quoted_by_its_length ... ok
+test keymap::tests::bad_overrides_are_rejected ... ok
+test keymap::tests::default_keys_map_to_their_actions ... ok
+test keymap::tests::full_width_punctuation_acts_as_its_ascii_form ... ok
+test keymap::tests::help_lists_every_action ... ok
+test keymap::tests::overrides_replace_defaults ... ok
+test keymap::tests::parses_key_names ... ok
+test keymap::tests::vi_help_lists_every_action_and_counts ... ok
+test keymap::tests::vi_keys_do_not_overlap ... ok
+test keymap::tests::vi_keys_follow_vifm ... ok
+test keymap::tests::vi_mode_checks_keys_but_leaves_them_to_the_default_mode ... ok
+test location::tests::addresses_with_a_tag_or_a_password ... ok
+test location::tests::connection_string_values_may_hold_slashes_and_quoted_colons ... ok
+test location::tests::contains_is_component_wise ... ok
+test location::tests::fs_string_and_display ... ok
+test location::tests::only_names_of_one_entry_are_safe ... ok
+test location::tests::parent_and_join_round_trip ... ok
+test location::tests::parses_local_and_remote_forms ... ok
+test location::tests::path_text_reads_back_on_the_same_server ... ok
+test location::tests::rc_pair_keeps_absolute_paths_in_the_fs ... ok
+test location::tests::scp_style_destinations_are_sftp ... ok
+test location::tests::segments_lead_to_each_level ... ok
+test location::tests::servers_by_address_are_shown_as_urls ... ok
+test rclone::obscure::tests::decodes_only_the_text_rclone_writes ... ok
+test rclone::obscure::tests::obscures_like_rclone ... ok
+test rclone::obscure::tests::rejects_other_text ... ok
+test rclone::obscure::tests::reveals_what_rclone_obscured ... ok
+test rclone::ssh_passwords::tests::keeps_other_lines ... ok
+test rclone::ssh_passwords::tests::refuses_a_file_others_can_read ... ok
+test rclone::ssh_passwords::tests::remembers_and_forgets ... ok
+test rclone::ssh_passwords::tests::reports_a_damaged_entry ... ok
+test state::tests::a_file_of_another_version_is_an_error ... ok
+test state::tests::a_server_is_saved_without_its_password ... ok
+test state::tests::jobs_come_back_as_saved_and_no_jobs_remove_the_file ... ok
+test state::tests::the_queue_is_held_by_one_rse_at_a_time ... ok
+test ui::panes::tests::a_character_too_wide_for_the_indent_goes_without_it ... ok
+test ui::panes::tests::a_full_line_takes_no_characters_of_no_width ... ok
+test ui::panes::tests::breadcrumb_joins_the_levels ... ok
+test ui::panes::tests::long_breadcrumb_shows_only_the_current_directory ... ok
+test ui::panes::tests::wrap_breaks_on_words_and_cuts_long_ones ... ok
+test ui::text::tests::emoji_and_control_characters_match_the_drawn_width ... ok
+test ui::text::tests::extension_rules ... ok
+test ui::text::tests::middle_ellipsis_keeps_both_ends ... ok
+test ui::text::tests::name_ellipsis_keeps_extension ... ok
+test ui::text::tests::sizes_and_durations ... ok
+test ui::text::tests::time_in_given_zone ... ok
+test ui::text::tests::what_cannot_be_seen_is_shown_as_a_mark ... ok
+test ui::text::tests::wide_characters_count_double ... ok
 
-note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+test result: ok. 95 passed; 0 failed; 0 ignored; 0 measured; 301 filtered out; finished in 1000.71s
 
-error: aborting due to 1 previous error
-
-[1m[91merror[0m: test failed, to rerun pass `--lib`
-
-Caused by:
-  process didn't exit successfully: `~/.rustup/toolchains/nightly-2026-10-28-x86_64-unknown-linux-gnu/bin/cargo-miri runner ./target/miri/x86_64-unknown-linux-gnu/debug/build/rse/c0751651e9c3a0f8/out/rse-c0751651e9c3a0f8 'rclone::obscure::' 'rclone::ssh_passwords::' 'config::' 'jobs::' 'event::' 'keymap::' 'location::' 'endpoint::' 'ui::text::' 'ui::panes::tests::' 'hitmap::' 'state::' 'engine::' --skip base64_round_trips_every_short_input` (exit status: 1)
-[1m[92mnote[0m: test exited abnormally; to see the full output pass --no-capture to the harness.
-xtask: miri: failed: cargo +nightly-2026-10-28 miri test --locked --no-default-features --lib -- rclone::obscure:: rclone::ssh_passwords:: config:: jobs:: event:: keymap:: location:: endpoint:: ui::text:: ui::panes::tests:: hitmap:: state:: engine:: --skip base64_round_trips_every_short_input: exit status: 1
+xtask: miri: succeeded

@@ -46,7 +46,7 @@ cb136e413e7893ee272003fbeb38119ebf38e037	scripts/build-librclone.sh
 970ef2f515ac616294b126bc686862195ba3f800	src/app/settings.rs
 dd288d7b7f75dc8ef22b753f37ea36d7903ae97d	src/app/term.rs
 c920d94504756f0b5846bd0ef828067710b47298	src/app/vi.rs
-dc8c5eb2db4c26579f049e27a443b138bfeafce6	src/app_tests.rs
+11b68179e9688c4f75996ebfccfbe9915c351740	src/app_tests.rs
 f276fa7ad643cee541800537c70e9c09eaf2be3b	src/bookmarks.rs
 6dc5df8c60327ff44d68fe8bc713eb3d85ae444f	src/config.rs
 da8ac8120f37e4c6639553fb6b7a25353c4d5d21	src/defaults.toml
@@ -109,5 +109,5 @@ b0e7e1c3369dce3ce6bedb49e565bef5b721c3b7	src/ui/text.rs
 4c2e4f5ee4049364970ae460748291e36140fbbb	xtask/Cargo.toml
 5490097859016aae2b99873447bbf8f29f3ceb24	xtask/src/main.rs
 6c19c1cd0127dcf163aeef5434d6ccad4e9f5451	xtask/src/run.rs
-da48f423769d31c57a4db85fde4a00f385857c32	xtask/src/tasks/miri.rs
+4cb714baabd58e380d4a1d60f86c7a1bba8479b8	xtask/src/tasks/miri.rs
 29664fcec3e1fb7e165e4f665386bd9f3bd1b9e6	xtask/src/tasks/mod.rs
