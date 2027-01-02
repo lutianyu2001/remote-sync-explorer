@@ -66,10 +66,14 @@ fuzz_target!(|input: (bool, Vec<(String, String)>)| {
         }
         if TAKEN.contains(&k.as_str()) {
             assert!(v.is_empty() || v == "false", "{k}={v} left in {fs}");
+        } else if k == "encoding" && !params.contains_key(k) {
+            // Not given, it is set so that rclone lists names as they are on the server.
+            assert_eq!(v, "Slash,Del,Ctl,Dot", "{fs}");
         } else {
             assert_eq!(params.get(k), Some(v), "{k} changed in {fs}");
         }
     }
+    assert!(parts.iter().any(|(k, _)| k == "encoding"), "no encoding in {fs}");
 });
 
 /// The first record of `s` as Go's encoding/csv reads it with `Comma = ' '`, which is how
