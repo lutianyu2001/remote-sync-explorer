@@ -1,13 +1,14 @@
 # Rust as tokens, TOML as values, the rest as git blobs, own versions and unread metadata left out (2)
 ea30e7752b0a869d9d0d8530380575fcd0ae9e6a	.cargo/config.toml
-9292e381a8f0ed2b9c86f1f85648892ca72bb4f5	Cargo.lock
-d62f3fb57a8da26a5e5dd255e7a492499304ea54	Cargo.toml
+c75fac07dd709200814c94ee34323585e87c622e	Cargo.lock
+c384f5ebe03296f3a5849a083d0cf48e41f2f313	Cargo.toml
+c4560e2464e22deba3b24b3b52b1a4ac24772eb9	librse/Cargo.toml
 9ec55b3b621dbc75fc68817cd51b96e407d3c94c	rust-toolchain.toml
-fea2e3863b75d6560ec51052b2fcd2f862720425	supply-chain/audits.toml
-156cca56a700933750c7f6ed1f4c3f741e33c4be	supply-chain/config.toml
-72e8dea345981cbcc80f7820a5af65afc2415609	supply-chain/imports.lock
+eb6ef8da1d0b85f18e43d0cfb1168df444cee37d	supply-chain/audits.toml
+9e79127506486ed6d7a38cd0bbfcd3bc1026dc60	supply-chain/config.toml
+10b0bb3d9d765f4324495bdf550a4091e21e8e64	supply-chain/imports.lock
 4c2e4f5ee4049364970ae460748291e36140fbbb	xtask/Cargo.toml
-22aaed7d011d313ff0348c3e6e073a70798180c3	xtask/src/main.rs
-c1930b545baab252c81e949bf4b04144be5c14e9	xtask/src/run.rs
-f1d0b858ab3684f596e33e1f3820205f79ffe3af	xtask/src/tasks/mod.rs
+5490097859016aae2b99873447bbf8f29f3ceb24	xtask/src/main.rs
+6c19c1cd0127dcf163aeef5434d6ccad4e9f5451	xtask/src/run.rs
+29664fcec3e1fb7e165e4f665386bd9f3bd1b9e6	xtask/src/tasks/mod.rs
 c67c76e148a59e0c5aa9c4553ece4c187d56e02f	xtask/src/tasks/vet.rs

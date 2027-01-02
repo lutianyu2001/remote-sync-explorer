@@ -1,2 +1,15 @@
-each file that wants a review is reviewed as it is (6)
-xtask: review: succeeded
+librse/src/rclone/ffi.rs: changed since its review in audit/reviews/unsafe.md
+src/i18n.rs: changed since its review in audit/reviews/unsafe.md
+src/main.rs: changed since its review in audit/reviews/unsafe.md
+src/rclone/system_ssh.rs: changed since its review in audit/reviews/unsafe.md
+src/signals.rs: changed since its review in audit/reviews/unsafe.md
+src/terminal.rs: changed since its review in audit/reviews/unsafe.md
+
+Once the code is reviewed, put these lines in the header of a review in audit/reviews/ (a new one, audit/reviews/<name>.md, also has `- reviewer: `, `- date: ` and `- commit: ` lines, then the findings):
+- file: librse/src/rclone/ffi.rs sha256:4fc34ec704a5a49fab8b81436417e639ec6dd3e2c3fa71e68badc1630087d635
+- file: src/i18n.rs sha256:cb8da73e8a584a7c9aff1e589636fcbf26b5c2ef8396ad71efb07bc50fdab12a
+- file: src/main.rs sha256:bb8fda363782195f217ce43d7489ee969bba8fdc9e74c45774476204671f77f5
+- file: src/rclone/system_ssh.rs sha256:ab593db79c7ded5f1c6a59cead92996b8c5732565bd2d39490e480e35bce787c
+- file: src/signals.rs sha256:11d604585fe991d65032479103473bc619d97466bd891917429b960839a305f9
+- file: src/terminal.rs sha256:0d9672ea154b1b03fb24a13611f4eec62c6aab807ba28a8898ecac1b5f7a3ca9
+xtask: review: failed: 6 problems with the reviews (see above)

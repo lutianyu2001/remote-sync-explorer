@@ -1,3 +1,3 @@
 $ cargo vet --locked
-Vetting Succeeded (220 fully audited)
+Vetting Succeeded (205 fully audited)
 xtask: vet: succeeded
